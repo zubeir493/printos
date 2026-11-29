@@ -21,7 +21,7 @@ use Livewire\Livewire;
 uses(RefreshDatabase::class);
 
 it('creates dispatch stock movement while lazy loading is prevented', function () {
-    Filament::setCurrentPanel(Filament::getPanel('warehouse'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
 
     $this->actingAs(User::factory()->create([
         'role' => UserRole::Warehouse,
@@ -107,7 +107,7 @@ it('creates dispatch stock movement while lazy loading is prevented', function (
 });
 
 it('halts dispatch creation with a notification when stock is insufficient', function () {
-    Filament::setCurrentPanel(Filament::getPanel('warehouse'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
 
     $this->actingAs(User::factory()->create([
         'role' => UserRole::Warehouse,
@@ -181,7 +181,7 @@ it('halts dispatch creation with a notification when stock is insufficient', fun
 });
 
 it('halts dispatch editing with a notification when the increase exceeds available stock', function () {
-    Filament::setCurrentPanel(Filament::getPanel('warehouse'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
 
     $this->actingAs(User::factory()->create([
         'role' => UserRole::Warehouse,
@@ -259,7 +259,7 @@ it('halts dispatch editing with a notification when the increase exceeds availab
 });
 
 it('updates dispatch status from table actions', function (string $action, string $expectedStatus) {
-    Filament::setCurrentPanel(Filament::getPanel('warehouse'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
 
     $this->actingAs(User::factory()->create([
         'role' => UserRole::Warehouse,

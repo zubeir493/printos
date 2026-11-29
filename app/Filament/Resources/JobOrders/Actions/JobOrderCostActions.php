@@ -19,7 +19,7 @@ class JobOrderCostActions
 {
     public static function worksheet(bool $actual = false): Action
     {
-        $permission = fn (JobOrder $record): bool => Gate::allows('editCostWorksheet', $record)
+        $permission = fn (JobOrder $record): bool => Gate::allows('editCostWorksheet', [$record, $actual ? 'record_actual_costs' : 'record_estimated_costs'])
             && ($actual ? in_array((string) $record->status, ['production', 'completed'], true)
                 : ! $record->proforma_task_id && in_array((string) $record->status, ['draft', 'design'], true));
 
@@ -45,7 +45,7 @@ class JobOrderCostActions
 
     public static function linkEstimate(): Action
     {
-        $permission = fn (JobOrder $record): bool => Gate::allows('editCostWorksheet', $record) && ! $record->proforma_task_id
+        $permission = fn (JobOrder $record): bool => Gate::allows('editCostWorksheet', [$record, 'link_cost_estimate']) && ! $record->proforma_task_id
             && in_array((string) $record->status, ['draft', 'design'], true);
 
         return Action::make('link_cost_estimate')->label('Use a finalized cost estimate')->icon('heroicon-o-link')
@@ -63,7 +63,7 @@ class JobOrderCostActions
 
     public static function approveEstimate(): Action
     {
-        $permission = fn (JobOrder $record): bool => Gate::allows('reviewProductionCost', $record)
+        $permission = fn (JobOrder $record): bool => Gate::allows('reviewProductionCost', [$record, 'approve_production_estimate'])
             && ! $record->cost_reviewed_at && ! $record->proforma_task_id
             && in_array((string) $record->status, ['draft', 'design'], true) && array_sum($record->estimated_production_costs ?? []) > 0;
 
@@ -77,7 +77,7 @@ class JobOrderCostActions
 
     public static function receive(): Action
     {
-        $permission = fn (JobOrder $record): bool => Gate::allows('reviewProductionCost', $record)
+        $permission = fn (JobOrder $record): bool => Gate::allows('reviewProductionCost', [$record, 'receive_finished_stock'])
             && $record->requiresCostedStockReceipt() && (string) $record->status === 'production'
             && filled($record->production_completed_at) && ! $record->stock_received_at;
 
@@ -116,7 +116,7 @@ class JobOrderCostActions
 
     public static function productTax(): Action
     {
-        $permission = fn (JobOrder $record): bool => Gate::allows('reviewProductionCost', $record)
+        $permission = fn (JobOrder $record): bool => Gate::allows('reviewProductionCost', [$record, 'set_product_sales_tax'])
             && filled($record->stock_received_at) && filled($record->output_inventory_item_id);
 
         return Action::make('set_product_sales_tax')->label('Update product sales tax code')->icon('heroicon-o-receipt-percent')
@@ -124,7 +124,7 @@ class JobOrderCostActions
             ->fillForm(fn (JobOrder $record): array => ['sales_tax_code' => $record->outputInventoryItem?->sales_tax_code])
             ->schema([Select::make('sales_tax_code')->options(InventoryItem::salesTaxOptions())->required()])
             ->action(function (JobOrder $record, array $data): void {
-                Gate::authorize('reviewProductionCost', $record);
+                Gate::authorize('reviewProductionCost', [$record, 'set_product_sales_tax']);
                 $record->outputInventoryItem()->firstOrFail()->update(['sales_tax_code' => $data['sales_tax_code']]);
                 Notification::make()->title('Sales tax code updated')->success()->send();
             });

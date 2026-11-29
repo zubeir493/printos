@@ -6,6 +6,7 @@ use App\Filament\Exports\InventoryBalanceExporter;
 use App\Filament\Widgets\StockOverviewStats;
 use App\Models\InventoryBalance;
 use App\Support\Money;
+use App\Support\Permissions;
 use App\Support\WarehouseAccess;
 use BackedEnum;
 use Filament\Actions\ActionGroup;
@@ -29,6 +30,11 @@ class StockOverview extends Page implements HasForms, HasTable
     protected static ?int $navigationSort = 65;
 
     protected string $view = 'filament.pages.stock-overview';
+
+    public static function canAccess(): bool
+    {
+        return Permissions::allows(static::getSlug(), 'viewAny');
+    }
 
     use Forms\Concerns\InteractsWithForms;
     use Tables\Concerns\InteractsWithTable;

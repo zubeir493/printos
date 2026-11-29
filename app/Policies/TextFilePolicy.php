@@ -5,45 +5,50 @@ namespace App\Policies;
 use App\Models\JobOrder;
 use App\Models\TextFile;
 use App\Models\User;
+use App\Support\Permissions;
 use App\UserRole;
 
 class TextFilePolicy
 {
     public function viewAny(User $user): bool
     {
-        return in_array($user->role, [UserRole::Admin, UserRole::Operations, UserRole::Typist, UserRole::Production, UserRole::Warehouse], true);
+        return Permissions::allows('text-files', 'viewAny', in_array(Permissions::legacyRole($user), [UserRole::Admin, UserRole::Operations, UserRole::Typist, UserRole::Production, UserRole::Warehouse], true), $user);
     }
 
     public function create(User $user): bool
     {
-        return in_array($user->role, [UserRole::Admin, UserRole::Operations, UserRole::Typist], true);
+        return Permissions::allows('text-files', 'create', in_array(Permissions::legacyRole($user), [UserRole::Admin, UserRole::Operations, UserRole::Typist], true), $user);
     }
 
     public function update(User $user, TextFile $textFile): bool
     {
-        return $this->uploadToJob($user, $textFile->jobOrder);
+        return Permissions::allows('text-files', 'update', in_array(Permissions::legacyRole($user), [UserRole::Admin, UserRole::Operations, UserRole::Typist], true), $user) && $this->canChangeJobFile($user, $textFile->jobOrder);
     }
 
     public function uploadToJob(User $user, ?JobOrder $jobOrder): bool
     {
-        return $jobOrder && (string) $jobOrder->status !== 'cancelled'
-            && (in_array($user->role, [UserRole::Admin, UserRole::Operations], true)
-                || ($user->role === UserRole::Typist && $jobOrder->typist_id === $user->id));
+        return Permissions::allows('text-files', 'uploadToJob', in_array(Permissions::legacyRole($user), [UserRole::Admin, UserRole::Operations, UserRole::Typist], true), $user) && $this->canChangeJobFile($user, $jobOrder);
     }
 
     public function approve(User $user, TextFile $textFile): bool
     {
         return $textFile->jobOrder && (string) $textFile->jobOrder->status !== 'cancelled'
-            && in_array($user->role, [UserRole::Admin, UserRole::Operations], true);
+            && Permissions::allows('text-files', 'approve', in_array(Permissions::legacyRole($user), [UserRole::Admin, UserRole::Operations], true), $user);
     }
 
     public function delete(User $user, TextFile $textFile): bool
     {
-        return $this->update($user, $textFile);
+        return Permissions::allows('text-files', 'delete', in_array(Permissions::legacyRole($user), [UserRole::Admin, UserRole::Operations, UserRole::Typist], true), $user) && $this->canChangeJobFile($user, $textFile->jobOrder);
     }
 
     public function deleteAny(User $user): bool
     {
-        return $this->create($user);
+        return Permissions::allows('text-files', 'deleteAny', in_array(Permissions::legacyRole($user), [UserRole::Admin, UserRole::Operations, UserRole::Typist], true), $user);
+    }
+
+    private function canChangeJobFile(User $user, ?JobOrder $jobOrder): bool
+    {
+        return $jobOrder && (string) $jobOrder->status !== 'cancelled'
+            && (! $user->hasOperationalRole(UserRole::Typist) || $jobOrder->typist_id === $user->id);
     }
 }

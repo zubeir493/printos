@@ -2,9 +2,9 @@
 
 namespace App\Filament\Resources\TextFiles\Pages;
 
+use App\Filament\Resources\Pages\ListRecords;
 use App\Filament\Resources\TextFiles\TextFileResource;
 use Filament\Actions\CreateAction;
-use Filament\Resources\Pages\ListRecords;
 
 class ListTextFiles extends ListRecords
 {

@@ -47,13 +47,13 @@ it('shows the actual unmatched FP list with counts and excludes already mapped n
     expect($rows)->toHaveCount(1)->and($rows->first()->punch_count)->toBe(2);
 });
 
-it('deep links notifications into the right panel and repairs older notification links without losing read status', function (): void {
+it('deep links notifications into the shared panel and repairs older notification links without losing read status', function (): void {
     AttendanceDevicePunch::factory()->create(['device_id' => 'office-mb360', 'device_user_id' => '00077']);
     $hr = User::factory()->create(['role' => UserRole::HR]);
     app(NotifyUnmatchedAttendanceNumbers::class)->handle('office-mb360');
     foreach ([auth()->user(), $hr] as $recipient) {
         $notification = $recipient->notifications()->sole();
-        $expectedPath = $recipient->role === UserRole::Admin ? '/attendance-segments' : '/hr/attendance-segments';
+        $expectedPath = '/attendance-segments';
         expect(parse_url($notification->data['actions'][0]['url'], PHP_URL_PATH))->toBe($expectedPath)
             ->and($notification->data['actions'][0]['url'])->toContain('action=unmatchedNumbers');
         $old = $notification->data;

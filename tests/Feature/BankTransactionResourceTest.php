@@ -18,7 +18,7 @@ use Livewire\Livewire;
 uses(RefreshDatabase::class);
 
 test('bank transaction resource lists balance affecting payments and completed transfers', function (): void {
-    Filament::setCurrentPanel(Filament::getPanel('finance'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
 
     $this->actingAs(User::factory()->create([
         'role' => UserRole::Finance,

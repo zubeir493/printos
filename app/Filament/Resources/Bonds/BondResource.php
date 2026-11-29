@@ -7,17 +7,16 @@ use App\Filament\Resources\Bonds\Pages\ViewBond;
 use App\Filament\Resources\Bonds\Schemas\BondInfolist;
 use App\Filament\Resources\Bonds\Tables\BondsTable;
 use App\Filament\Support\PanelAccess;
+use App\Filament\Support\PermissionResource;
 use App\Models\Bond;
 use BackedEnum;
-use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
-use UnitEnum;
 
-class BondResource extends Resource
+class BondResource extends PermissionResource
 {
     protected static ?string $model = Bond::class;
 
@@ -25,24 +24,24 @@ class BondResource extends Resource
 
     protected static ?string $navigationParentItem = 'Bids';
 
-    public static function canCreate(): bool
+    protected static function allowsCreate(): bool
     {
         return false;
     }
 
-    public static function canEdit(Model $record): bool
+    protected static function allowsEdit(Model $record): bool
     {
         return false;
     }
 
-    public static function canDelete(Model $record): bool
+    protected static function allowsDelete(Model $record): bool
     {
         return false;
     }
 
-    public static function canViewAny(): bool
+    protected static function allowsViewAny(): bool
     {
-        return PanelAccess::canAccessFinanceSection();
+        return static::permits('viewAny', PanelAccess::canAccessFinanceSection());
     }
 
     public static function infolist(Schema $schema): Schema
@@ -53,7 +52,7 @@ class BondResource extends Resource
     public static function table(Table $table): Table
     {
         return BondsTable::configure($table)
-            ->recordUrl(fn($record) => static::getUrl('view', ['record' => $record]));
+            ->recordUrl(static::recordViewUrl(...));
     }
 
     public static function getEloquentQuery(): Builder

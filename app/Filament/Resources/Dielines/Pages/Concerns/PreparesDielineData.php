@@ -5,6 +5,7 @@ namespace App\Filament\Resources\Dielines\Pages\Concerns;
 use App\Models\Dieline;
 use App\Services\Dielines\DielineExportService;
 use App\Services\Dielines\DielineGeometryService;
+use App\Support\Permissions;
 use Filament\Actions\Action;
 use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -31,6 +32,8 @@ trait PreparesDielineData
 
     protected function downloadInstant(string $format): StreamedResponse
     {
+        abort_unless(Permissions::allows('dielines', 'instant_formats'), 403);
+
         return app(DielineExportService::class)->downloadFromData(
             $this->prepareDielineData($this->form->getState()),
             $format,
@@ -39,6 +42,8 @@ trait PreparesDielineData
 
     protected function saveAndDownload(string $format): StreamedResponse
     {
+        abort_unless(Permissions::allows('dielines', 'save_download_formats'), 403);
+
         $data = $this->prepareDielineData($this->form->getState());
         $record = $this->record ?? null;
 

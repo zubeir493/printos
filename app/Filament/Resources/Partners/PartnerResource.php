@@ -11,15 +11,15 @@ use App\Filament\Resources\Partners\RelationManagers\JobOrdersRelationManager;
 use App\Filament\Resources\Partners\Schemas\PartnerForm;
 use App\Filament\Resources\Partners\Tables\PartnersTable;
 use App\Filament\Support\PanelAccess;
+use App\Filament\Support\PermissionResource;
 use App\Models\Partner;
 use BackedEnum;
-use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 
-class PartnerResource extends Resource
+class PartnerResource extends PermissionResource
 {
     protected static ?string $model = Partner::class;
 
@@ -27,14 +27,14 @@ class PartnerResource extends Resource
 
     protected static ?int $navigationSort = 10;
 
-    public static function canCreate(): bool
+    protected static function allowsCreate(): bool
     {
-        return PanelAccess::canManagePartners();
+        return static::permits('create', PanelAccess::canManagePartners());
     }
 
-    public static function canEdit($record): bool
+    protected static function allowsEdit($record): bool
     {
-        return PanelAccess::canManagePartners();
+        return static::permits('update', PanelAccess::canManagePartners());
     }
 
     public static function form(Schema $schema): Schema
@@ -45,7 +45,7 @@ class PartnerResource extends Resource
     public static function table(Table $table): Table
     {
         return PartnersTable::configure($table)
-            ->recordUrl(fn ($record) => static::getUrl('view', ['record' => $record]));
+            ->recordUrl(static::recordViewUrl(...));
     }
 
     public static function getRelations(): array

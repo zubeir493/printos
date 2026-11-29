@@ -13,7 +13,7 @@ use Livewire\Livewire;
 uses(RefreshDatabase::class);
 
 test('purchase order form saves every item from the repeater', function (): void {
-    Filament::setCurrentPanel(Filament::getPanel('operations'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
 
     $this->actingAs(User::factory()->create([
         'role' => UserRole::Operations,

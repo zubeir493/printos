@@ -3,8 +3,8 @@
 namespace App\Filament\Resources\MaterialRequests\Pages;
 
 use App\Filament\Resources\MaterialRequests\MaterialRequestResource;
+use App\Filament\Resources\Pages\ManageRecords;
 use Filament\Actions\CreateAction;
-use Filament\Resources\Pages\ManageRecords;
 
 class ManageMaterialRequests extends ManageRecords
 {

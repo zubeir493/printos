@@ -8,14 +8,14 @@ use App\Filament\Resources\JournalEntries\Pages\ViewJournalEntry;
 use App\Filament\Resources\JournalEntries\Schemas\JournalEntryForm;
 use App\Filament\Resources\JournalEntries\Tables\JournalEntriesTable;
 use App\Filament\Support\PanelAccess;
+use App\Filament\Support\PermissionResource;
 use App\Models\JournalEntry;
 use BackedEnum;
-use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
 
-class JournalEntryResource extends Resource
+class JournalEntryResource extends PermissionResource
 {
     protected static ?string $model = JournalEntry::class;
 
@@ -28,15 +28,15 @@ class JournalEntryResource extends Resource
         return JournalEntryForm::configure($schema);
     }
 
-    public static function canViewAny(): bool
+    protected static function allowsViewAny(): bool
     {
-        return PanelAccess::canAccessFinanceSection();
+        return static::permits('viewAny', PanelAccess::canAccessFinanceSection());
     }
 
     public static function table(Table $table): Table
     {
         return JournalEntriesTable::configure($table)
-            ->recordUrl(fn ($record) => static::getUrl('view', ['record' => $record]));
+            ->recordUrl(static::recordViewUrl(...));
     }
 
     public static function getRelations(): array

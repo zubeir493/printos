@@ -1,5 +1,6 @@
 <?php
 
+use App\Filament\Resources\JobOrders\JobOrderResource;
 use App\Filament\Resources\JobOrders\Pages\CreateJobOrder;
 use App\Filament\Resources\JobOrders\Pages\EditJobOrder;
 use App\Models\CostEstimate;
@@ -12,13 +13,14 @@ use App\UserRole;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\TextInput;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
 
 uses(RefreshDatabase::class);
 
 beforeEach(function (): void {
-    Filament::setCurrentPanel(Filament::getPanel('operations'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
     $this->actingAs(User::factory()->create(['role' => UserRole::Operations]));
 });
 
@@ -46,15 +48,25 @@ it('can add material and deliverable rows using the initial row actions', functi
         ->and($component->get('data.deliverables'))->toHaveCount(2);
 });
 
-it('creates a draft without adding any material or file requirements', function (): void {
-    Livewire::test(CreateJobOrder::class)
-        ->fillForm([...jobOrderFormData(), 'unit_price' => 5])
-        ->call('create')->assertHasNoFormErrors();
+it('creates a draft without material or file requirements and opens it in strict mode', function (): void {
+    $wasPreventingMissingAttributes = Model::preventsAccessingMissingAttributes();
+    Model::preventAccessingMissingAttributes();
+    try {
+        $page = Livewire::test(CreateJobOrder::class)
+            ->fillForm([...jobOrderFormData(), 'unit_price' => 5])
+            ->call('create')->assertHasNoFormErrors();
 
-    $job = JobOrder::query()->sole();
-    expect((string) $job->status)->toBe('draft')
-        ->and($job->paper)->toBe([])
-        ->and($job->deliverables)->toBe([]);
+        $job = JobOrder::query()->sole();
+        $url = JobOrderResource::getUrl('view', ['record' => $job]);
+        $page->assertRedirect($url);
+        $this->get($url)->assertOk()->assertSee($job->job_order_number);
+
+        expect((string) $job->status)->toBe('draft')
+            ->and($job->paper)->toBe([])
+            ->and($job->deliverables)->toBe([]);
+    } finally {
+        Model::preventAccessingMissingAttributes($wasPreventingMissingAttributes);
+    }
 });
 
 it('clears customer billing fields when a draft becomes an internal job', function (): void {

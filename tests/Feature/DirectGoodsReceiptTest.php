@@ -38,7 +38,7 @@ function receiptInputs(Warehouse $warehouse, InventoryItem $item): array
 }
 
 it('posts a supplier delivery from the receipt list in inventory units and retains its source', function (): void {
-    Filament::setCurrentPanel(Filament::getPanel('warehouse'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
     $warehouse = Warehouse::factory()->create();
     $user = User::factory()->create(['role' => UserRole::Warehouse]);
     $user->warehouses()->attach($warehouse);

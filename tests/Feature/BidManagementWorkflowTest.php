@@ -25,7 +25,7 @@ use Livewire\Livewire;
 uses(RefreshDatabase::class);
 
 test('finance can read and filter bids without mutation actions', function (): void {
-    Filament::setCurrentPanel(Filament::getPanel('finance'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
 
     $this->actingAs(User::factory()->create([
         'role' => UserRole::Finance,
@@ -81,7 +81,7 @@ test('finance can read and filter bids without mutation actions', function (): v
 });
 
 test('bid bond amount cannot exceed estimated bid value', function (): void {
-    Filament::setCurrentPanel(Filament::getPanel('operations'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
 
     $this->actingAs(User::factory()->create([
         'role' => UserRole::Operations,
@@ -103,7 +103,7 @@ test('bid bond amount cannot exceed estimated bid value', function (): void {
 });
 
 test('bids are editable only while draft', function (): void {
-    Filament::setCurrentPanel(Filament::getPanel('operations'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
 
     $this->actingAs(User::factory()->create([
         'role' => UserRole::Operations,
@@ -157,7 +157,7 @@ test('bid view groups header actions', function (): void {
 });
 
 test('bid workflow actions manage status and submission date', function (): void {
-    Filament::setCurrentPanel(Filament::getPanel('operations'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
 
     $this->actingAs(User::factory()->create([
         'role' => UserRole::Admin,
@@ -183,7 +183,7 @@ test('bid workflow actions manage status and submission date', function (): void
 });
 
 test('bid table workflow actions manage status', function (): void {
-    Filament::setCurrentPanel(Filament::getPanel('operations'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
 
     $this->actingAs(User::factory()->create([
         'role' => UserRole::Admin,
@@ -613,7 +613,7 @@ test('bid table actions are hidden outside valid states', function (): void {
 });
 
 test('bond tracker lists bonds and returns active bonds', function (): void {
-    Filament::setCurrentPanel(Filament::getPanel('finance'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
 
     $this->actingAs(User::factory()->create([
         'role' => UserRole::Finance,

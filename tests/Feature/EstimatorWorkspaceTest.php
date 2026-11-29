@@ -58,8 +58,8 @@ it('saves verified machine setup and sheet capabilities from the resource', func
         ->and((float) $machine->max_sheet_width_mm)->toBe(520.0)->and($machine->speed_unit)->toBe('sheets_per_hour');
 });
 
-it('keeps costing inaccessible in a panel without financial access', function (): void {
-    Filament::setCurrentPanel(Filament::getPanel('warehouse'));
+it('keeps costing inaccessible to users without financial access', function (): void {
+    $this->actingAs(User::factory()->create(['role' => UserRole::Warehouse]));
     expect(CostEstimateResource::canAccess())->toBeFalse()->and(CostEstimateResource::canCreate())->toBeFalse();
 });
 

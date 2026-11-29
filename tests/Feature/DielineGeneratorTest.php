@@ -35,7 +35,7 @@ it('opens the dieline list without colliding with a public asset directory', fun
         ->and(is_file(public_path('dieline-assets/thumbnails/reverse-tuck-flap-box.svg')))->toBeTrue();
 })->with([
     'admin' => [UserRole::Admin, '/dielines/'],
-    'design' => [UserRole::Design, '/design/dielines/'],
+    'design' => [UserRole::Design, '/dielines/'],
 ]);
 
 it('renders the dieline editor as a fullscreen canvas with a left settings sidebar', function (): void {
@@ -71,13 +71,13 @@ it('links admins back to the dashboard from the dieline editor', function (): vo
 });
 
 it('links designers back to their dieline list from the editor', function (): void {
-    Filament::setCurrentPanel(Filament::getPanel('design'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
     $this->actingAs(User::factory()->create(['role' => UserRole::Design]));
     $dieline = Dieline::factory()->create();
 
     Livewire::test(EditDieline::class, ['record' => $dieline->getKey()])
         ->assertSee('Back to dielines')
-        ->assertSeeHtml('href="'.route('filament.design.resources.dielines.index').'"');
+        ->assertSeeHtml('href="'.route('filament.admin.resources.dielines.index').'"');
 });
 
 it('creates dieline drafts from a setup modal then saves dimensions and geometry', function (): void {

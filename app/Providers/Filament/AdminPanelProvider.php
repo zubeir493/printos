@@ -3,18 +3,21 @@
 namespace App\Providers\Filament;
 
 use App\Filament\AvatarProviders\PrimaryColorAvatarProvider;
+use App\Filament\Finance\Pages\AccountStatementReport;
+use App\Filament\Finance\Pages\BalanceSheetReport;
+use App\Filament\Finance\Pages\GeneralLedgerReport;
+use App\Filament\Finance\Pages\IncomeStatementReport;
+use App\Filament\Finance\Pages\PayablesAgingReport;
+use App\Filament\Finance\Pages\ProfitLossStatementReport;
+use App\Filament\Finance\Pages\ReceivablesAgingReport;
+use App\Filament\Finance\Pages\TrialBalanceReport;
 use App\Filament\Pages\Auth\EditProfile;
-use App\Filament\Widgets\AdminHealthStats;
-use App\Filament\Widgets\BankBalanceMixWidget;
-use App\Filament\Widgets\ExecutivePulseWidget;
-use App\Filament\Widgets\OperationalBottlenecksWidget;
-use App\Http\Middleware\RedirectToCorrectPanel;
+use App\Filament\Pages\Dashboard;
 use Filament\Enums\ThemeMode;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
-use Filament\Pages\Dashboard;
 use Filament\Panel;
 use Filament\PanelProvider;
 use Filament\Support\Colors\Color;
@@ -52,13 +55,16 @@ class AdminPanelProvider extends PanelProvider
             ->discoverPages(in: app_path('Filament/Pages'), for: 'App\Filament\Pages')
             ->pages([
                 Dashboard::class,
+                AccountStatementReport::class,
+                BalanceSheetReport::class,
+                GeneralLedgerReport::class,
+                IncomeStatementReport::class,
+                PayablesAgingReport::class,
+                ProfitLossStatementReport::class,
+                ReceivablesAgingReport::class,
+                TrialBalanceReport::class,
             ])
-            ->widgets([
-                AdminHealthStats::class,
-                ExecutivePulseWidget::class,
-                OperationalBottlenecksWidget::class,
-                BankBalanceMixWidget::class,
-            ])
+            ->widgets(collect(config('permissions.dashboard_widgets'))->flatten()->unique()->all())
             ->globalSearch(true)
             ->middleware([
                 EncryptCookies::class,
@@ -73,7 +79,6 @@ class AdminPanelProvider extends PanelProvider
             ])
             ->authMiddleware([
                 Authenticate::class,
-                RedirectToCorrectPanel::class,
             ])
             ->plugins([
                 //

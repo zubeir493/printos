@@ -3,9 +3,9 @@
 namespace App\Filament\Resources\Dispatches\Pages;
 
 use App\Filament\Resources\Dispatches\DispatchResource;
+use App\Filament\Resources\Pages\ListRecords;
 use App\Filament\Widgets\DispatchesStatsWidget;
 use Filament\Actions\CreateAction;
-use Filament\Resources\Pages\ListRecords;
 
 class ListDispatches extends ListRecords
 {

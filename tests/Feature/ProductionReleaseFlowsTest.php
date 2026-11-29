@@ -68,7 +68,7 @@ test('cached configuration preserves trusted proxies without trusting other call
 
 test('finance and operations can navigate to and open proforma screens', function (UserRole $role): void {
     $this->actingAs(User::factory()->create(['role' => $role]));
-    Filament::setCurrentPanel(Filament::getPanel($role->value));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
     $proforma = Proforma::factory()->create(['status' => 'draft']);
 
     $navigationUrls = collect(Filament::getNavigation())
@@ -86,7 +86,7 @@ test('finance and operations can navigate to and open proforma screens', functio
 test('email history remains visible but cannot be manually created or changed', function (UserRole $role): void {
     $user = User::factory()->create(['role' => $role]);
     $this->actingAs($user);
-    Filament::setCurrentPanel(Filament::getPanel($role->value));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
     $emailLog = EmailLog::create([
         'recipient_email' => 'printer@example.com',
         'subject' => 'Artwork delivery',
@@ -109,7 +109,7 @@ test('designers can still send artwork and generate a delivery log', function ()
     Mail::fake();
     $designer = User::factory()->create(['role' => UserRole::Design]);
     $this->actingAs($designer);
-    Filament::setCurrentPanel(Filament::getPanel('design'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
     $jobOrder = JobOrder::factory()->create(['designer_id' => $designer->id, 'status' => 'design']);
     $artwork = Artwork::create([
         'job_order_id' => $jobOrder->id,

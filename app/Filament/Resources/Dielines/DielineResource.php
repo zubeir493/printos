@@ -6,15 +6,15 @@ use App\Filament\Resources\Dielines\Pages\EditDieline;
 use App\Filament\Resources\Dielines\Pages\ListDielines;
 use App\Filament\Resources\Dielines\Schemas\DielineForm;
 use App\Filament\Resources\Dielines\Tables\DielinesTable;
+use App\Filament\Support\PermissionResource;
 use App\Models\Dieline;
 use BackedEnum;
-use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 
-class DielineResource extends Resource
+class DielineResource extends PermissionResource
 {
     protected static ?string $model = Dieline::class;
 

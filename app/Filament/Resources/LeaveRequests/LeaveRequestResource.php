@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\LeaveRequests;
 
 use App\Filament\Resources\LeaveRequests\Pages\ManageLeaveRequests;
+use App\Filament\Support\PermissionResource;
 use App\Filament\Tables\Filters\DateRangeFilter;
 use App\Models\LeaveRequest;
 use App\Models\LeaveType;
@@ -16,14 +17,13 @@ use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\TimePicker;
 use Filament\Forms\Components\Toggle;
-use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Support\Facades\Gate;
 
-class LeaveRequestResource extends Resource
+class LeaveRequestResource extends PermissionResource
 {
     protected static ?string $model = LeaveRequest::class;
 

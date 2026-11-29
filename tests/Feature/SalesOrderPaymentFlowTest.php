@@ -175,7 +175,7 @@ test('credit orders with full initial payment complete only after item submissio
 });
 
 test('sales order creation form exposes checkout and initial payment fields', function (): void {
-    Filament::setCurrentPanel(Filament::getPanel('sales'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
 
     $this->actingAs(User::factory()->create([
         'role' => UserRole::Sales,
@@ -192,7 +192,7 @@ test('sales order creation form exposes checkout and initial payment fields', fu
 });
 
 test('sales order form shows settlement-specific fields', function (): void {
-    Filament::setCurrentPanel(Filament::getPanel('sales'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
 
     $this->actingAs(User::factory()->create([
         'role' => UserRole::Sales,
@@ -232,7 +232,7 @@ test('sales order form shows settlement-specific fields', function (): void {
 });
 
 test('sales order form recalculates totals live when items change', function (): void {
-    Filament::setCurrentPanel(Filament::getPanel('sales'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
 
     $this->actingAs(User::factory()->create([
         'role' => UserRole::Sales,
@@ -263,7 +263,7 @@ test('sales order form recalculates totals live when items change', function ():
 });
 
 test('sales order form validates bank accounts for bank settlements', function (): void {
-    Filament::setCurrentPanel(Filament::getPanel('sales'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
 
     $this->actingAs(User::factory()->create([
         'role' => UserRole::Sales,
@@ -312,7 +312,7 @@ test('sales order form validates bank accounts for bank settlements', function (
 });
 
 test('paid-now orders cannot receive a relation-manager payment', function (): void {
-    Filament::setCurrentPanel(Filament::getPanel('finance'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
 
     $this->actingAs(User::factory()->create([
         'role' => UserRole::Finance,
@@ -364,7 +364,7 @@ test('later bank payments complete submitted credit orders', function (): void {
 });
 
 test('credit order records its initial payment during creation', function (): void {
-    Filament::setCurrentPanel(Filament::getPanel('sales'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
 
     $this->actingAs(User::factory()->create([
         'role' => UserRole::Sales,
@@ -414,7 +414,7 @@ test('credit order records its initial payment during creation', function (): vo
 });
 
 test('creating a paid-now bank order completes it through the checkout form', function (): void {
-    Filament::setCurrentPanel(Filament::getPanel('sales'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
 
     $this->actingAs(User::factory()->create([
         'role' => UserRole::Sales,

@@ -5,11 +5,11 @@ namespace App\Filament\Resources\JournalEntries\Pages;
 use App\Filament\Exports\JournalEntryExporter;
 use App\Filament\Imports\JournalEntryImporter;
 use App\Filament\Resources\JournalEntries\JournalEntryResource;
+use App\Filament\Resources\Pages\ListRecords;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\CreateAction;
 use Filament\Actions\ExportAction;
 use Filament\Actions\ImportAction;
-use Filament\Resources\Pages\ListRecords;
 
 class ListJournalEntries extends ListRecords
 {

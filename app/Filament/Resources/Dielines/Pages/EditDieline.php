@@ -10,6 +10,7 @@ use App\Services\Dielines\DielineGeometryService;
 use App\Services\Dielines\DielineImpositionService;
 use App\Services\Dielines\DielineTemplateRegistry;
 use App\Services\Dielines\Renderers\SvgDielineRenderer;
+use App\Support\Permissions;
 use App\UserRole;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\EditRecord;
@@ -78,7 +79,7 @@ class EditDieline extends EditRecord
 
     private function impositionDraft(): DielineImposition
     {
-        abort_unless(in_array(auth()->user()?->role, [UserRole::Admin, UserRole::Design], true), 403);
+        abort_unless(Permissions::allows('dielines', 'impose'), 403);
         $settings = $this->validate([
             'impositionSettings.width' => ['required', 'integer', 'min:1', 'max:5000'],
             'impositionSettings.height' => ['required', 'integer', 'min:1', 'max:5000'],
@@ -111,7 +112,7 @@ class EditDieline extends EditRecord
 
     public function startImposition(): void
     {
-        abort_unless(in_array(auth()->user()?->role, [UserRole::Admin, UserRole::Design], true), 403);
+        abort_unless(Permissions::allows('dielines', 'impose'), 403);
         if (in_array($this->currentImposition()?->status, ['queued', 'processing'], true)) {
             return;
         }
@@ -151,7 +152,7 @@ class EditDieline extends EditRecord
     public function backUrl(): string
     {
         return auth()->user()?->role === UserRole::Design
-            ? DielineResource::getUrl('index', panel: 'design')
+            ? DielineResource::getUrl('index')
             : url('/');
     }
 

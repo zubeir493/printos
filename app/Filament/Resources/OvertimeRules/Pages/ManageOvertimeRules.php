@@ -3,9 +3,9 @@
 namespace App\Filament\Resources\OvertimeRules\Pages;
 
 use App\Filament\Resources\OvertimeRules\OvertimeRuleResource;
+use App\Filament\Resources\Pages\ManageRecords;
 use App\Models\OvertimeRule;
 use Filament\Actions\CreateAction;
-use Filament\Resources\Pages\ManageRecords;
 use Illuminate\Support\Str;
 
 class ManageOvertimeRules extends ManageRecords

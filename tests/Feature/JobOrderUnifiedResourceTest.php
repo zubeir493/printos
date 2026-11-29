@@ -70,7 +70,7 @@ test('job order task global search eager loads result detail relations', functio
 });
 
 test('production queue lists only jobs that still need production', function () {
-    Filament::setCurrentPanel(Filament::getPanel('production'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
     $this->actingAs(User::factory()->create(['role' => UserRole::Production]));
     $active = JobOrder::factory()->create(['status' => 'production']);
     JobOrder::factory()->create(['status' => 'draft']);

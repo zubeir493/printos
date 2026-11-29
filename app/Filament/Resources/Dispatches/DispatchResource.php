@@ -9,16 +9,16 @@ use App\Filament\Resources\Dispatches\Pages\ViewDispatch;
 use App\Filament\Resources\Dispatches\Schemas\DispatchForm;
 use App\Filament\Resources\Dispatches\Tables\DispatchesTable;
 use App\Filament\Support\PanelAccess;
+use App\Filament\Support\PermissionResource;
 use App\Models\Dispatch;
 use App\Support\WarehouseAccess;
 use BackedEnum;
-use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 
-class DispatchResource extends Resource
+class DispatchResource extends PermissionResource
 {
     protected static ?string $model = Dispatch::class;
 
@@ -38,15 +38,15 @@ class DispatchResource extends Resource
         return DispatchForm::configure($schema);
     }
 
-    public static function canViewAny(): bool
+    protected static function allowsViewAny(): bool
     {
-        return PanelAccess::canAccessWarehouseSection();
+        return static::permits('viewAny', PanelAccess::canAccessWarehouseSection());
     }
 
     public static function table(Table $table): Table
     {
         return DispatchesTable::configure($table)
-            ->recordUrl(fn ($record) => static::getUrl('view', ['record' => $record]));
+            ->recordUrl(static::recordViewUrl(...));
     }
 
     public static function getEloquentQuery(): Builder

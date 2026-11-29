@@ -9,15 +9,15 @@ use App\Filament\Resources\Accounts\Pages\ViewAccount;
 use App\Filament\Resources\Accounts\Schemas\AccountForm;
 use App\Filament\Resources\Accounts\Tables\AccountsTable;
 use App\Filament\Support\PanelAccess;
+use App\Filament\Support\PermissionResource;
 use App\Models\Account;
 use BackedEnum;
-use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 
-class AccountResource extends Resource
+class AccountResource extends PermissionResource
 {
     protected static ?string $model = Account::class;
 
@@ -32,15 +32,15 @@ class AccountResource extends Resource
         return AccountForm::configure($schema);
     }
 
-    public static function canViewAny(): bool
+    protected static function allowsViewAny(): bool
     {
-        return PanelAccess::canAccessFinanceSection();
+        return static::permits('viewAny', PanelAccess::canAccessFinanceSection());
     }
 
     public static function table(Table $table): Table
     {
         return AccountsTable::configure($table)
-            ->recordUrl(fn ($record) => static::getUrl('view', ['record' => $record]));
+            ->recordUrl(static::recordViewUrl(...));
     }
 
     public static function getRelations(): array

@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\Shifts;
 
 use App\Filament\Resources\Shifts\Pages\ManageShifts;
+use App\Filament\Support\PermissionResource;
 use App\Models\Shift;
 use App\Support\ShiftDisplay;
 use BackedEnum;
@@ -14,7 +15,6 @@ use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\TimePicker;
 use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
-use Filament\Resources\Resource;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
@@ -29,7 +29,7 @@ use Illuminate\Database\QueryException;
 use Illuminate\Validation\ValidationException;
 use Livewire\Component;
 
-class ShiftResource extends Resource
+class ShiftResource extends PermissionResource
 {
     protected static ?string $model = Shift::class;
 

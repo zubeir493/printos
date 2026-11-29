@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\PayrollOvertimeEntries;
 
 use App\Filament\Resources\PayrollOvertimeEntries\Pages\ManagePayrollOvertimeEntries;
+use App\Filament\Support\PermissionResource;
 use App\Models\PayrollOvertimeEntry;
 use App\Services\Hr\ReviewOvertime;
 use App\UserRole;
@@ -10,7 +11,6 @@ use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Actions\BulkAction;
 use Filament\Forms\Components\Textarea;
-use Filament\Resources\Resource;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
@@ -18,7 +18,7 @@ use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
-class PayrollOvertimeEntryResource extends Resource
+class PayrollOvertimeEntryResource extends PermissionResource
 {
     protected static ?string $model = PayrollOvertimeEntry::class;
 

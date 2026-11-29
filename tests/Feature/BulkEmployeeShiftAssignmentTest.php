@@ -8,6 +8,7 @@ use App\Models\PayrollRun;
 use App\Models\PayrollRunEmployee;
 use App\Models\Shift;
 use App\Models\User;
+use App\Models\UserRole as UserRoleRecord;
 use App\Models\WorkSchedule;
 use App\Services\Hr\BulkAssignEmployeeShift;
 use App\Services\Hr\ResolveEmployeeWork;
@@ -24,7 +25,7 @@ uses(RefreshDatabase::class);
 beforeEach(function (): void {
     $this->travelTo(now()->setDate(2026, 11, 13)->setTime(12, 0));
     $this->actingAs(User::factory()->create(['role' => UserRole::HR]));
-    Filament::setCurrentPanel(Filament::getPanel('hr'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
     $this->policy = PayPolicy::factory()->create(['effective_from' => null]);
     $this->shift = Shift::factory()->create(['name' => 'Day', 'start_time' => '08:00:00', 'end_time' => '17:00:00', 'break_minutes' => 0, 'break_start' => null, 'break_end' => null]);
     $this->data = ['shift_id' => $this->shift->id, 'workdays' => [1, 2, 3, 4, 5, 6], 'effective_from' => '2026-11-13', 'reason' => 'Team shift change'];
@@ -93,8 +94,11 @@ it('protects approved payroll and clears draft attendance review after a shift c
 
 it('restricts bulk shift assignment to employees the user may edit', function (): void {
     $employee = Employee::factory()->create();
-    $this->actingAs(User::factory()->create(['role' => UserRole::Finance]));
-    Filament::setCurrentPanel(Filament::getPanel('admin'));
+    $readOnly = UserRoleRecord::factory()->create([
+        'permissions' => ['employees' => ['viewAny' => 'allow']],
+    ]);
+    $this->actingAs(User::factory()->for($readOnly)->create(['role' => UserRole::Finance]));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
     Livewire::test(ListEmployees::class)->assertActionHidden(TestAction::make('assignShift')->table()->bulk());
     expect(fn () => app(BulkAssignEmployeeShift::class)->handle(Employee::whereKey($employee->id)->get(), $this->data))->toThrow(AuthorizationException::class);
     expect(EmployeeWorkAssignment::count())->toBe(0);

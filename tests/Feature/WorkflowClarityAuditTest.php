@@ -43,7 +43,7 @@ test('material readiness distinguishes the base requirement reserve and units', 
 });
 
 test('production users do not receive financial readiness details', function (): void {
-    Filament::setCurrentPanel(Filament::getPanel('production'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
     $this->actingAs(User::factory()->create(['role' => UserRole::Production]));
     $job = JobOrder::factory()->create(['status' => 'production']);
     Livewire::test(ViewJobOrder::class, ['record' => $job->id])

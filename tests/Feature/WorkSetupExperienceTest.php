@@ -28,7 +28,7 @@ uses(RefreshDatabase::class);
 beforeEach(function (): void {
     $this->travelTo(now()->setDate(2026, 11, 11)->setTime(12, 0));
     $this->actingAs(User::factory()->create(['role' => UserRole::Admin]));
-    Filament::setCurrentPanel(Filament::getPanel('hr'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
 });
 
 it('deletes an unused shift from its actions menu after confirmation', function (): void {

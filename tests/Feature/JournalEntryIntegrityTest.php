@@ -16,7 +16,7 @@ use Livewire\Livewire;
 uses(RefreshDatabase::class);
 
 test('manual journal entries must balance before they are created', function (): void {
-    Filament::setCurrentPanel(Filament::getPanel('finance'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
 
     $this->actingAs(User::factory()->create([
         'role' => UserRole::Finance,
@@ -49,7 +49,7 @@ test('manual journal entries must balance before they are created', function ():
 });
 
 test('manual journal entry totals are recalculated on the server', function (): void {
-    Filament::setCurrentPanel(Filament::getPanel('finance'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
 
     $this->actingAs(User::factory()->create([
         'role' => UserRole::Finance,
@@ -89,7 +89,7 @@ test('manual journal entry totals are recalculated on the server', function (): 
 });
 
 test('journal entries cannot be bulk deleted from the table', function (): void {
-    Filament::setCurrentPanel(Filament::getPanel('finance'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
 
     $this->actingAs(User::factory()->create([
         'role' => UserRole::Finance,
@@ -100,7 +100,7 @@ test('journal entries cannot be bulk deleted from the table', function (): void 
 });
 
 test('journal entry view loads attachment state without missing attribute errors', function (): void {
-    Filament::setCurrentPanel(Filament::getPanel('finance'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
 
     $this->actingAs(User::factory()->create([
         'role' => UserRole::Finance,

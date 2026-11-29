@@ -295,7 +295,7 @@ it('previews mapping without writing attendance or synchronization state', funct
 });
 
 it('exposes status and queues manual synchronization for HR', function (): void {
-    Filament::setCurrentPanel(Filament::getPanel('hr'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
     $this->actingAs(User::factory()->create(['role' => UserRole::HR]));
     AttendanceDeviceSync::factory()->create(['device_id' => 'office-mb360', 'last_error' => 'Connection timed out', 'status' => 'failed']);
     Bus::fake();
@@ -304,7 +304,7 @@ it('exposes status and queues manual synchronization for HR', function (): void 
 });
 
 it('redirects the retired device screen to attendance for HR', function (): void {
-    Filament::setCurrentPanel(Filament::getPanel('hr'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
     $this->actingAs(User::factory()->create(['role' => UserRole::HR]));
     Livewire::test(AttendanceDevice::class)->assertRedirect(AttendanceSegmentResource::getUrl());
 });
@@ -321,7 +321,7 @@ it('compares enrolled device users using AC numbers while keeping the internal e
 });
 
 it('blocks non-HR roles and disables manual synchronization until enabled', function (): void {
-    Filament::setCurrentPanel(Filament::getPanel('hr'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
     $this->actingAs(User::factory()->create(['role' => UserRole::HR]));
     config(['attendance_device.enabled' => false]);
     Bus::fake();
@@ -329,7 +329,7 @@ it('blocks non-HR roles and disables manual synchronization until enabled', func
     Bus::assertNotDispatched(SyncJob::class);
     $this->actingAs(User::factory()->create(['role' => UserRole::Finance]));
     expect(AttendanceDevice::canAccess())->toBeFalse();
-    Livewire::test(AttendanceDevice::class)->assertRedirect();
+    Livewire::test(AttendanceDevice::class)->assertRedirect('/');
 });
 
 it('registers a five-minute queue schedule and records terminal failures', function (): void {

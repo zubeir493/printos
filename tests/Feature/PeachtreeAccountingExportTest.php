@@ -243,7 +243,7 @@ test('only admin and finance users can download completed exports', function ():
         ->and($response->headers->get('Content-Type'))->toBe('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
         ->and($response->headers->get('X-Content-Type-Options'))->toBe('nosniff');
 
-    Filament::setCurrentPanel(Filament::getPanel('finance'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
     Livewire::test(ListAccountingExports::class)
         ->assertTableActionHasUrl('download', route('accounting-exports.download', $export), $export);
 
@@ -280,7 +280,7 @@ test('the integration settings mappings and export history surfaces render', fun
     expect(AccountingIntegration::integrationFor(AccountingIntegration::PROVIDER_XERO))
         ->enabled->toBeTrue();
 
-    Filament::setCurrentPanel(Filament::getPanel('finance'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
     $this->actingAs($finance);
     Livewire::test(ListAccounts::class)->assertOk();
     Livewire::test(ListAccountingExports::class)
@@ -297,7 +297,7 @@ test('account override action follows active accounting integrations', function 
     $peachtree->update(['enabled' => false]);
     $xero->update(['enabled' => true]);
 
-    Filament::setCurrentPanel(Filament::getPanel('finance'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
     $this->actingAs($finance);
 
     Livewire::test(ListAccounts::class)

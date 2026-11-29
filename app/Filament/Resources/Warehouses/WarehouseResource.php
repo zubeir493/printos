@@ -9,18 +9,18 @@ use App\Filament\Resources\Warehouses\Pages\ViewWarehouse;
 use App\Filament\Resources\Warehouses\RelationManagers\StockMovementsRelationManager;
 use App\Filament\Resources\Warehouses\Schemas\WarehouseForm;
 use App\Filament\Resources\Warehouses\Tables\WarehousesTable;
+use App\Filament\Support\PermissionResource;
 use App\Models\Warehouse;
 use App\Support\WarehouseAccess;
 use App\UserRole;
 use BackedEnum;
-use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
-class WarehouseResource extends Resource
+class WarehouseResource extends PermissionResource
 {
     protected static ?string $model = Warehouse::class;
 
@@ -38,30 +38,30 @@ class WarehouseResource extends Resource
         return WarehouseAccess::scope(parent::getEloquentQuery(), 'warehouses.id');
     }
 
-    public static function canCreate(): bool
+    protected static function allowsCreate(): bool
     {
-        return auth()->user()?->role !== UserRole::Warehouse && parent::canCreate();
+        return static::permits('create', auth()->user()?->role !== UserRole::Warehouse);
     }
 
-    public static function canEdit(Model $record): bool
+    protected static function allowsEdit(Model $record): bool
     {
-        return auth()->user()?->role !== UserRole::Warehouse && parent::canEdit($record);
+        return static::permits('update', auth()->user()?->role !== UserRole::Warehouse);
     }
 
-    public static function canDelete(Model $record): bool
+    protected static function allowsDelete(Model $record): bool
     {
-        return auth()->user()?->role !== UserRole::Warehouse && parent::canDelete($record);
+        return static::permits('delete', auth()->user()?->role !== UserRole::Warehouse);
     }
 
-    public static function canDeleteAny(): bool
+    protected static function allowsDeleteAny(): bool
     {
-        return auth()->user()?->role !== UserRole::Warehouse && parent::canDeleteAny();
+        return static::permits('deleteAny', auth()->user()?->role !== UserRole::Warehouse);
     }
 
     public static function table(Table $table): Table
     {
         return WarehousesTable::configure($table)
-            ->recordUrl(fn ($record) => static::getUrl('view', ['record' => $record]));
+            ->recordUrl(static::recordViewUrl(...));
     }
 
     public static function getRelations(): array

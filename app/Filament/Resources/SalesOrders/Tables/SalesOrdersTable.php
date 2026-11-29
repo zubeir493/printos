@@ -9,6 +9,7 @@ use App\Filament\Tables\Filters\DateRangeFilter;
 use App\Models\SalesOrder;
 use App\Models\Warehouse;
 use App\Support\Money;
+use App\Support\Permissions;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\ExportBulkAction;
 use Filament\Tables\Columns\TextColumn;
@@ -84,7 +85,7 @@ class SalesOrdersTable
                 BulkActionGroup::make([
                     ExportBulkAction::make()
                         ->exporter(SalesOrderExporter::class)
-                        ->visible(fn () => PanelAccess::canManageSalesOrders()),
+                        ->visible(fn () => Permissions::allows('sales-orders', 'exportBulk', PanelAccess::canManageSalesOrders())),
                 ]),
             ]);
     }

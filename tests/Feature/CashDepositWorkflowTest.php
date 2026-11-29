@@ -177,7 +177,7 @@ test('a posted deposit cannot be posted or reversed twice', function (): void {
 });
 
 test('finance can create a pending deposit from the Filament form', function (): void {
-    Filament::setCurrentPanel(Filament::getPanel('finance'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
     $this->actingAs(User::factory()->create(['role' => UserRole::Finance]));
     $cashAccount = createCashBalance(1000);
     $bank = createDepositBank();
@@ -201,7 +201,7 @@ test('finance can create a pending deposit from the Filament form', function ():
 });
 
 test('finance can create a pending deposit from other sources without selecting an account', function (): void {
-    Filament::setCurrentPanel(Filament::getPanel('finance'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
     $this->actingAs(User::factory()->create(['role' => UserRole::Finance]));
     $bank = createDepositBank();
     $component = Livewire::test(CreateCashDeposit::class);
@@ -227,7 +227,7 @@ test('finance can create a pending deposit from other sources without selecting 
 });
 
 test('cash deposit form hides generated and automatically selected fields', function (): void {
-    Filament::setCurrentPanel(Filament::getPanel('finance'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
     $this->actingAs(User::factory()->create(['role' => UserRole::Finance]));
 
     Livewire::test(CreateCashDeposit::class)
@@ -237,7 +237,7 @@ test('cash deposit form hides generated and automatically selected fields', func
 });
 
 test('cash sales option shows the current cash on hand balance', function (): void {
-    Filament::setCurrentPanel(Filament::getPanel('finance'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
     $this->actingAs(User::factory()->create(['role' => UserRole::Finance]));
     createCashBalance(1234.5);
 
@@ -251,7 +251,7 @@ test('cash sales option shows the current cash on hand balance', function (): vo
 });
 
 test('cash deposit pages use the generated deposit number in their titles', function (): void {
-    Filament::setCurrentPanel(Filament::getPanel('finance'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
     $this->actingAs(User::factory()->create(['role' => UserRole::Finance]));
     $deposit = CashDeposit::factory()->create([
         'deposit_number' => 'CD-TITLE-001',
@@ -298,7 +298,7 @@ test('administrators can reconcile a negative cash balance from the view page', 
 });
 
 test('cash reconciliation is hidden from non-administrators', function (): void {
-    Filament::setCurrentPanel(Filament::getPanel('finance'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
     $this->actingAs(User::factory()->create(['role' => UserRole::Finance]));
     $cashAccount = createCashDeficit(1000);
     $deposit = CashDeposit::factory()->create([
@@ -328,7 +328,7 @@ test('cash deposit authorization is limited to finance and administrators', func
 });
 
 test('cash deposit status actions are available on view and edit pages', function (): void {
-    Filament::setCurrentPanel(Filament::getPanel('finance'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
     $this->actingAs(User::factory()->create(['role' => UserRole::Finance]));
     $deposit = CashDeposit::factory()->create([
         'bank_id' => createDepositBank(500)->id,
@@ -358,7 +358,7 @@ test('cash deposit status actions are available on view and edit pages', functio
 });
 
 test('cash deposit table does not show a view action', function (): void {
-    Filament::setCurrentPanel(Filament::getPanel('finance'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
     $this->actingAs(User::factory()->create(['role' => UserRole::Finance]));
     $deposit = CashDeposit::factory()->create([
         'bank_id' => createDepositBank()->id,

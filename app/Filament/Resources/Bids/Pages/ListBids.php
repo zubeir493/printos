@@ -3,8 +3,8 @@
 namespace App\Filament\Resources\Bids\Pages;
 
 use App\Filament\Resources\Bids\BidResource;
+use App\Filament\Resources\Pages\ListRecords;
 use Filament\Actions\CreateAction;
-use Filament\Resources\Pages\ListRecords;
 
 class ListBids extends ListRecords
 {

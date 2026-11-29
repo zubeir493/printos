@@ -9,6 +9,7 @@ use App\Models\JournalItem;
 use App\Models\Payment;
 use App\Models\PurchaseOrder;
 use App\Support\Money;
+use App\Support\Permissions;
 use BackedEnum;
 use Carbon\Carbon;
 use Filament\Actions\ActionGroup;
@@ -42,6 +43,11 @@ class PayablesAgingReport extends Page implements HasForms, HasTable
     protected static string|UnitEnum|null $navigationGroup = 'Financial Reports';
 
     protected string $view = 'filament.finance.pages.payables-aging-report';
+
+    public static function canAccess(): bool
+    {
+        return Permissions::allows(static::getSlug(), 'viewAny');
+    }
 
     public string $asOfDate;
 

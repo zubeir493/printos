@@ -35,16 +35,16 @@ beforeEach(function (): void {
 });
 
 it('redirects retired setup pages and renders overtime in its panel', function (): void {
-    Filament::setCurrentPanel(Filament::getPanel('hr'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
     Livewire::test(ManageWorkSchedules::class)->assertRedirect(ShiftResource::getUrl());
     Filament::setCurrentPanel(Filament::getPanel('admin'));
     Livewire::test(ManagePayPolicies::class)->assertRedirect(Settings::getUrl(parameters: ['section' => 'payroll']));
-    Filament::setCurrentPanel(Filament::getPanel('hr'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
     Livewire::test(ManagePayrollOvertimeEntries::class)->assertSuccessful()->assertSee('Generate from attendance');
 });
 
 it('revises company rules through finance settings', function (): void {
-    Filament::setCurrentPanel(Filament::getPanel('finance'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
     Livewire::test(Settings::class)->fillForm(['pay_rules.standard_daily_minutes' => 7])->call('save')->assertHasNoFormErrors();
     expect(PayPolicy::latest('id')->firstOrFail()->standard_daily_minutes)->toBe(420);
 });
@@ -81,7 +81,7 @@ it('keeps payroll and work setup resources in the flat app navigation', function
 });
 
 it('renders dated assignments and revises salary allowance and pension together', function (): void {
-    Filament::setCurrentPanel(Filament::getPanel('hr'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
     $employee = Employee::factory()->create();
     EmployeeWorkAssignment::factory()->create(['employee_id' => $employee->id]);
     Livewire::test(WorkAssignmentsRelationManager::class, ['ownerRecord' => $employee, 'pageClass' => EditEmployee::class])->assertSuccessful()->assertSee('Shifts');
@@ -95,7 +95,7 @@ it('renders dated assignments and revises salary allowance and pension together'
 
 it('ignores forged calculated amounts while saving an employee payroll adjustment', function (): void {
     $this->seed(PayrollTaxRuleSeeder::class);
-    Filament::setCurrentPanel(Filament::getPanel('finance'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
     $employee = Employee::factory()->create();
     EmployeeWorkAssignment::factory()->create(['employee_id' => $employee->id]);
     $run = PayrollRun::factory()->create();
@@ -114,7 +114,7 @@ it('ignores forged calculated amounts while saving an employee payroll adjustmen
 });
 
 it('creates a complete weekly schedule and assigns it through the employee workspace', function (): void {
-    Filament::setCurrentPanel(Filament::getPanel('hr'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
     $shift = Shift::factory()->create();
     $days = collect([1, 2, 3, 4, 5, 6, 0])->map(fn (int $day): array => ['day_of_week' => $day, 'shift_ids' => $day === 3 ? [] : [$shift->id]])->all();
     $schedule = app(ResolveAssignmentPattern::class)->handle($days);

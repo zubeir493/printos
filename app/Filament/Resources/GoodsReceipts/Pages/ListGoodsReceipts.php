@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\GoodsReceipts\Pages;
 
 use App\Filament\Resources\GoodsReceipts\GoodsReceiptResource;
+use App\Filament\Resources\Pages\ListRecords;
 use App\Models\InventoryItem;
 use App\Models\Partner;
 use App\Services\PostDirectGoodsReceipt;
@@ -14,7 +15,6 @@ use Filament\Forms\Components\Repeater\TableColumn;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
-use Filament\Resources\Pages\ListRecords;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;

@@ -5,11 +5,13 @@ namespace App\Filament\Resources\GoodsReceipts;
 use App\Filament\Resources\GoodsReceipts\Pages\ListGoodsReceipts;
 use App\Filament\Resources\Invoices\InvoiceResource;
 use App\Filament\Support\PanelAccess;
+use App\Filament\Support\PermissionResource;
 use App\Filament\Tables\Filters\DateRangeFilter;
 use App\Models\GoodsReceipt;
 use App\Models\GoodsReceiptItem;
 use App\Services\PostDirectGoodsReceipt;
 use App\Support\Money;
+use App\Support\Permissions;
 use App\Support\PrivateStorage;
 use App\Support\WarehouseAccess;
 use App\UserRole;
@@ -23,7 +25,6 @@ use Filament\Forms\Components\TextInput;
 use Filament\Infolists\Components\RepeatableEntry;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Notifications\Notification;
-use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables;
@@ -31,7 +32,7 @@ use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Validation\ValidationException;
 
-class GoodsReceiptResource extends Resource
+class GoodsReceiptResource extends PermissionResource
 {
     protected static ?string $model = GoodsReceipt::class;
 
@@ -47,7 +48,7 @@ class GoodsReceiptResource extends Resource
         return $count > 0 ? (string) $count : null;
     }
 
-    public static function canCreate(): bool
+    protected static function allowsCreate(): bool
     {
         return false;
     }
@@ -117,8 +118,7 @@ class GoodsReceiptResource extends Resource
                         ])->columns(3),
                 ]),
             Action::make('matchSupplierBill')->label('Match supplier bill')->icon('heroicon-o-link')
-                ->authorize(fn (): bool => PanelAccess::canAccessFinanceSection()
-                    && in_array(auth()->user()?->role, [UserRole::Admin, UserRole::Finance], true))
+                ->authorize(fn (): bool => Permissions::allows('goods-receipts', 'matchSupplierBill', PanelAccess::legacyRoleIs('admin', 'finance')))
                 ->visible(fn (GoodsReceipt $record): bool => $record->purchase_order_id === null && $record->supplier_id !== null
                     && $record->posted_at && ! $record->reversed_at && ! $record->supplierBill)
                 ->modalDescription('Create a draft supplier bill for Finance review. Enter the amounts from the bill and attach its PDF.')
@@ -138,8 +138,7 @@ class GoodsReceiptResource extends Resource
                     $schema, fn () => $service->recordSupplierBill($record, $data), 'Supplier bill matched',
                 )),
             Action::make('unmatchSupplierBill')->label('Unmatch draft bill')->icon('heroicon-o-link-slash')->color('gray')
-                ->authorize(fn (): bool => PanelAccess::canAccessFinanceSection()
-                    && in_array(auth()->user()?->role, [UserRole::Admin, UserRole::Finance], true))
+                ->authorize(fn (): bool => Permissions::allows('goods-receipts', 'unmatchSupplierBill', PanelAccess::legacyRoleIs('admin', 'finance')))
                 ->visible(fn (GoodsReceipt $record): bool => in_array($record->supplierBill?->status, ['draft', 'cancelled'], true))
                 ->modalDescription('Unlink the bill so you can match the correct one. Unmatching also cancels a draft bill.')
                 ->modalSubmitActionLabel('Unmatch bill')
@@ -148,7 +147,7 @@ class GoodsReceiptResource extends Resource
                     $schema, fn () => $service->unmatchSupplierBill($record, $data['reason']), 'Supplier bill unmatched',
                 )),
             Action::make('reverseDirectReceipt')->label('Reverse receipt')->icon('heroicon-o-arrow-uturn-left')->color('danger')
-                ->authorize(fn (GoodsReceipt $record): bool => in_array(auth()->user()?->role, [UserRole::Admin, UserRole::Operations], true)
+                ->authorize(fn (GoodsReceipt $record): bool => Permissions::allows('goods-receipts', 'reverseDirectReceipt', in_array(Permissions::legacyRole(), [UserRole::Admin, UserRole::Operations], true))
                     && WarehouseAccess::allows((int) $record->warehouse_id))
                 ->visible(fn (GoodsReceipt $record): bool => $record->purchase_order_id === null
                     && $record->posted_at && ! $record->reversed_at && ! $record->supplierBill)

@@ -9,16 +9,16 @@ use App\Filament\Resources\InventoryItems\Pages\ViewInventoryItem;
 use App\Filament\Resources\InventoryItems\Schemas\InventoryItemForm;
 use App\Filament\Resources\InventoryItems\Tables\InventoryItemsTable;
 use App\Filament\Support\PanelAccess;
+use App\Filament\Support\PermissionResource;
 use App\Models\InventoryItem;
 use App\Support\Money;
 use BackedEnum;
-use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 
-class InventoryItemResource extends Resource
+class InventoryItemResource extends PermissionResource
 {
     protected static ?string $model = InventoryItem::class;
 
@@ -34,7 +34,7 @@ class InventoryItemResource extends Resource
     public static function table(Table $table): Table
     {
         return InventoryItemsTable::configure($table)
-            ->recordUrl(fn ($record) => static::getUrl('view', ['record' => $record]));
+            ->recordUrl(static::recordViewUrl(...));
     }
 
     public static function getRelations(): array

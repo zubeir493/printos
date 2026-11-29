@@ -4,6 +4,7 @@ namespace App\Filament\Resources\OvertimeRules;
 
 use App\Filament\Forms\Components\TimeRangePicker;
 use App\Filament\Resources\OvertimeRules\Pages\ManageOvertimeRules;
+use App\Filament\Support\PermissionResource;
 use App\Models\OvertimeRule;
 use BackedEnum;
 use Carbon\CarbonImmutable;
@@ -19,7 +20,6 @@ use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\TimePicker;
 use Filament\Forms\Components\Toggle;
-use Filament\Resources\Resource;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
@@ -30,9 +30,9 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Support\Str;
 
-class OvertimeRuleResource extends Resource
+class OvertimeRuleResource extends PermissionResource
 {
-    public static function canAccess(): bool
+    protected static function allowsViewAny(): bool
     {
         return false;
     }

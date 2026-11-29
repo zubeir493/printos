@@ -68,7 +68,7 @@ class ProformasTable
                     ]),
             ])
             ->defaultSort('created_at', 'desc')
-            ->recordUrl(fn (Proforma $record): string => ProformaResource::getUrl('view', ['record' => $record]))
+            ->recordUrl(ProformaResource::recordViewUrl(...))
             ->recordActions([
                 ProformaActions::make(),
             ])

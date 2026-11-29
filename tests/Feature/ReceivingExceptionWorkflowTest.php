@@ -118,7 +118,7 @@ it('lets Finance match a supplier bill without receiving stock again', function 
 it('opens the supplier bill upload in strict mode and matches only a new PDF', function (): void {
     $receipt = app(PostDirectGoodsReceipt::class)->handle(exceptionReceiptInput());
     $this->actingAs(User::factory()->create(['role' => UserRole::Finance]));
-    Filament::setCurrentPanel(Filament::getPanel('finance'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
     $disk = Storage::fake(PrivateStorage::diskName());
     $existingDocument = 'invoices/supplier-bills/existing.pdf';
     $disk->put($existingDocument, '%PDF-existing');

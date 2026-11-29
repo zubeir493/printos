@@ -7,15 +7,15 @@ use App\Filament\Resources\ProductionReports\Pages\ListProductionReports;
 use App\Filament\Resources\ProductionReports\Pages\ViewProductionReport;
 use App\Filament\Resources\ProductionReports\Schemas\ProductionReportForm;
 use App\Filament\Resources\ProductionReports\Tables\ProductionReportsTable;
+use App\Filament\Support\PermissionResource;
 use App\Models\ProductionReport;
 use BackedEnum;
-use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 
-class ProductionReportResource extends Resource
+class ProductionReportResource extends PermissionResource
 {
     protected static ?string $model = ProductionReport::class;
 
@@ -31,7 +31,7 @@ class ProductionReportResource extends Resource
     public static function table(Table $table): Table
     {
         return ProductionReportsTable::configure($table)
-            ->recordUrl(fn ($record) => static::getUrl('view', ['record' => $record]));
+            ->recordUrl(static::recordViewUrl(...));
     }
 
     public static function getEloquentQuery(): Builder
@@ -46,17 +46,17 @@ class ProductionReportResource extends Resource
         ];
     }
 
-    public static function canCreate(): bool
+    protected static function allowsCreate(): bool
     {
         return false;
     }
 
-    public static function canEdit($record): bool
+    protected static function allowsEdit($record): bool
     {
         return $record?->status === 'draft';
     }
 
-    public static function canDelete($record): bool
+    protected static function allowsDelete($record): bool
     {
         return $record?->status === 'draft';
     }

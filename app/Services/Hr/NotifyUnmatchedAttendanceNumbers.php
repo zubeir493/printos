@@ -27,7 +27,7 @@ class NotifyUnmatchedAttendanceNumbers
 
     public static function notificationUrl(User $recipient): string
     {
-        return AttendanceSegmentResource::getUrl('index', ['action' => 'unmatchedNumbers'], panel: $recipient->role === UserRole::Admin ? 'admin' : 'hr');
+        return AttendanceSegmentResource::getUrl('index', ['action' => 'unmatchedNumbers']);
     }
 
     public function repairExistingNotifications(): int

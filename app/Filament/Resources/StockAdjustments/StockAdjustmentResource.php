@@ -9,17 +9,17 @@ use App\Filament\Resources\StockAdjustments\Pages\ViewStockAdjustment;
 use App\Filament\Resources\StockAdjustments\Schemas\StockAdjustmentForm;
 use App\Filament\Resources\StockAdjustments\Tables\StockAdjustmentsTable;
 use App\Filament\Support\PanelAccess;
+use App\Filament\Support\PermissionResource;
 use App\Models\StockAdjustment;
 use App\Support\WarehouseAccess;
 use BackedEnum;
-use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
-class StockAdjustmentResource extends Resource
+class StockAdjustmentResource extends PermissionResource
 {
     protected static ?string $model = StockAdjustment::class;
 
@@ -39,12 +39,12 @@ class StockAdjustmentResource extends Resource
         return StockAdjustmentForm::configure($schema);
     }
 
-    public static function canViewAny(): bool
+    protected static function allowsViewAny(): bool
     {
-        return PanelAccess::canAccessWarehouseSection();
+        return static::permits('viewAny', PanelAccess::canAccessWarehouseSection());
     }
 
-    public static function canEdit(Model $record): bool
+    protected static function allowsEdit(Model $record): bool
     {
         return $record instanceof StockAdjustment
             && $record->status === 'draft'
@@ -55,7 +55,7 @@ class StockAdjustmentResource extends Resource
     public static function table(Table $table): Table
     {
         return StockAdjustmentsTable::configure($table)
-            ->recordUrl(fn ($record) => static::getUrl('view', ['record' => $record]));
+            ->recordUrl(static::recordViewUrl(...));
     }
 
     public static function getEloquentQuery(): Builder

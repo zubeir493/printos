@@ -5,6 +5,7 @@ namespace App\Filament\Resources\ExpenseTrackingItems;
 use App\Enums\ExpenseTrackingType;
 use App\Filament\Resources\ExpenseTrackingItems\Pages\ManageExpenseTrackingItems;
 use App\Filament\Support\PanelAccess;
+use App\Filament\Support\PermissionResource;
 use App\Models\ExpenseTrackingItem;
 use BackedEnum;
 use Filament\Actions\BulkActionGroup;
@@ -14,14 +15,13 @@ use Filament\Actions\EditAction;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
-use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 
-class ExpenseTrackingItemResource extends Resource
+class ExpenseTrackingItemResource extends PermissionResource
 {
     protected static ?string $model = ExpenseTrackingItem::class;
 
@@ -33,9 +33,9 @@ class ExpenseTrackingItemResource extends Resource
 
     protected static ?int $navigationSort = 214;
 
-    public static function canViewAny(): bool
+    protected static function allowsViewAny(): bool
     {
-        return PanelAccess::canAccessFinanceSection();
+        return static::permits('viewAny', PanelAccess::canAccessFinanceSection());
     }
 
     public static function form(Schema $schema): Schema
@@ -68,7 +68,7 @@ class ExpenseTrackingItemResource extends Resource
             ->columns([
                 TextColumn::make('type')
                     ->badge()
-                    ->formatStateUsing(fn(string $state): string => ExpenseTrackingType::tryFrom($state)?->label() ?? str($state)->headline()->toString())
+                    ->formatStateUsing(fn (string $state): string => ExpenseTrackingType::tryFrom($state)?->label() ?? str($state)->headline()->toString())
                     ->sortable(),
                 TextColumn::make('code')
                     ->searchable()
@@ -78,7 +78,7 @@ class ExpenseTrackingItemResource extends Resource
                     ->sortable(),
                 TextColumn::make('status')
                     ->badge()
-                    ->color(fn(string $state): string => $state === ExpenseTrackingItem::STATUS_ACTIVE ? 'success' : 'gray'),
+                    ->color(fn (string $state): string => $state === ExpenseTrackingItem::STATUS_ACTIVE ? 'success' : 'gray'),
             ])
             ->filters([
                 SelectFilter::make('type')

@@ -11,7 +11,6 @@ use App\Services\JobOrders\JobOrderWorkflow;
 use App\Services\JobOrders\LogJobOrderProduction;
 use App\UserRole;
 use Filament\Actions\Action;
-use Filament\Facades\Filament;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
@@ -24,12 +23,11 @@ class JobOrderWorkflowActions
     public static function assignDesigner(): Action
     {
         return Action::make('assign_designer')
-            ->label('Assign Designer')->authorize(fn ($record): bool => (string) $record->status === 'design' && Gate::allows('manageWorkflow', $record))
+            ->label('Assign Designer')->authorize(fn ($record): bool => (string) $record->status === 'design' && Gate::allows('runWorkflowAction', [$record, 'assign_designer']))
             ->icon('heroicon-o-user-plus')
             ->color('gray')
             ->visible(fn ($record): bool => blank($record->designer_id)
-                && (string) $record->status === 'design'
-                && in_array(Filament::getCurrentPanel()?->getId(), ['admin', 'operations'], true))
+                && (string) $record->status === 'design')
             ->form([
                 Select::make('designer_id')
                     ->label('Designer')
@@ -63,12 +61,11 @@ class JobOrderWorkflowActions
     public static function assignTypist(): Action
     {
         return Action::make('assign_typist')
-            ->label('Assign Typist')->authorize(fn ($record): bool => (string) $record->status === 'design' && Gate::allows('manageWorkflow', $record))
+            ->label('Assign Typist')->authorize(fn ($record): bool => (string) $record->status === 'design' && Gate::allows('runWorkflowAction', [$record, 'assign_typist']))
             ->icon('heroicon-o-document-text')
             ->color('gray')
             ->visible(fn ($record): bool => blank($record->typist_id)
-                && (string) $record->status === 'design'
-                && in_array(Filament::getCurrentPanel()?->getId(), ['admin', 'operations'], true))
+                && (string) $record->status === 'design')
             ->form([
                 Select::make('typist_id')
                     ->label('Typist')
@@ -93,11 +90,10 @@ class JobOrderWorkflowActions
     public static function sendToProduction(): Action
     {
         return Action::make('send_to_production')
-            ->label('Send to Production')->authorize(fn ($record): bool => (string) $record->status === 'design' && Gate::allows('manageWorkflow', $record))
+            ->label('Send to Production')->authorize(fn ($record): bool => (string) $record->status === 'design' && Gate::allows('runWorkflowAction', [$record, 'send_to_production']))
             ->icon('heroicon-o-arrow-up-tray')
             ->color('gray')
-            ->visible(fn ($record): bool => in_array(Filament::getCurrentPanel()?->getId(), ['admin', 'operations'], true)
-                && (string) $record->status === 'design'
+            ->visible(fn ($record): bool => (string) $record->status === 'design'
                 && $record->productionReleaseIssues() === []
             )
             ->requiresConfirmation()
@@ -124,8 +120,7 @@ class JobOrderWorkflowActions
         return Action::make('log_production')->label('Log Production')->icon('heroicon-o-archive-box-arrow-down')->color('gray')
             ->authorize(fn ($record): bool => (string) $record->status === 'production' && ! $record->production_completed_at && Gate::allows('logProduction', $record))
             ->visible(fn ($record): bool => (string) $record->status === 'production' && ! $record->production_completed_at
-                && (empty($record->deliverables) || $record->isReadyForProduction())
-                && in_array(Filament::getCurrentPanel()?->getId(), ['admin', 'operations', 'production'], true))
+                && (empty($record->deliverables) || $record->isReadyForProduction()))
             ->schema([
                 Select::make('warehouse_id')->label('Output warehouse')->options(fn () => Warehouse::orderBy('name')->pluck('name', 'id'))
                     ->visible(fn (JobOrder $record): bool => ! $record->requiresCostedStockReceipt())->required(),
@@ -153,10 +148,9 @@ class JobOrderWorkflowActions
     public static function requestMaterials(): Action
     {
         return Action::make('request_materials')->modalWidth('lg')->label('Request Materials')->icon('heroicon-o-document-plus')->color('gray')
-            ->authorize(fn ($record): bool => in_array((string) $record->status, ['design', 'production'], true) && ! $record->production_completed_at && Gate::allows('logProduction', $record))
+            ->authorize(fn ($record): bool => in_array((string) $record->status, ['design', 'production'], true) && ! $record->production_completed_at && Gate::allows('logProduction', [$record, 'request_materials']))
             ->visible(fn ($record): bool => in_array((string) $record->status, ['design', 'production'], true)
-                && ! $record->production_completed_at
-                && in_array(Filament::getCurrentPanel()?->getId(), ['admin', 'operations', 'production'], true))
+                && ! $record->production_completed_at)
             ->schema(fn ($record): array => MaterialRequestActionForms::requestMaterialsForm($record))
             ->action(function (array $data, $record): void {
                 MaterialRequestActionForms::createMaterialRequests($record, $data);

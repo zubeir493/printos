@@ -3,8 +3,8 @@
 namespace App\Filament\Resources\CashDeposits\Pages;
 
 use App\Filament\Resources\CashDeposits\CashDepositResource;
+use App\Filament\Resources\Pages\ListRecords;
 use Filament\Actions\CreateAction;
-use Filament\Resources\Pages\ListRecords;
 
 class ListCashDeposits extends ListRecords
 {

@@ -5,11 +5,10 @@ namespace App\Filament\Resources\MaintenanceStoreEntries;
 use App\Filament\Resources\MaintenanceStoreEntries\Actions\MaintenanceStoreActions;
 use App\Filament\Resources\MaintenanceStoreEntries\Pages\ManageMaintenanceStoreEntries;
 use App\Filament\Support\PanelAccess;
+use App\Filament\Support\PermissionResource;
 use App\Models\MaintenanceStoreEntry;
 use App\Support\WarehouseAccess;
-use App\UserRole;
 use BackedEnum;
-use Filament\Resources\Resource;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\Filter;
@@ -18,7 +17,7 @@ use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Number;
 
-class MaintenanceStoreEntryResource extends Resource
+class MaintenanceStoreEntryResource extends PermissionResource
 {
     protected static ?string $model = MaintenanceStoreEntry::class;
 
@@ -28,10 +27,9 @@ class MaintenanceStoreEntryResource extends Resource
 
     protected static ?string $slug = 'maintenance-store';
 
-    public static function canViewAny(): bool
+    protected static function allowsViewAny(): bool
     {
-        return PanelAccess::canAccessWarehouseSection()
-            && in_array(auth()->user()?->role, [UserRole::Admin, UserRole::Warehouse], true);
+        return static::permits('viewAny', PanelAccess::legacyRoleIs('admin', 'warehouse'));
     }
 
     public static function getEloquentQuery(): Builder

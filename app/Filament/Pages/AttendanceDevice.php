@@ -4,6 +4,7 @@ namespace App\Filament\Pages;
 
 use App\Filament\Resources\AttendanceSegments\AttendanceSegmentResource;
 use App\Models\AttendanceSegment;
+use App\Support\Permissions;
 use Filament\Pages\Page;
 use Illuminate\Support\Facades\Gate;
 
@@ -24,6 +25,6 @@ class AttendanceDevice extends Page
 
     public static function canAccess(): bool
     {
-        return Gate::allows('create', AttendanceSegment::class);
+        return Permissions::allows(static::getSlug(), 'viewAny', Gate::allows('create', AttendanceSegment::class));
     }
 }

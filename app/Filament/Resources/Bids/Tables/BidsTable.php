@@ -11,6 +11,7 @@ use App\Models\Bid;
 use App\Models\Bond;
 use App\Support\Money;
 use App\Support\PaymentMethod;
+use App\Support\Permissions;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\BulkActionGroup;
@@ -84,7 +85,7 @@ class BidsTable
                         ->visible(fn (Bid $record): bool => $record->status === Bid::STATUS_DRAFT
                             && (float) ($record->bid_bond_amount ?? 0) > 0
                             && blank($record->currentBidBond()?->issue_payment_id)
-                            && PanelAccess::canManageBidBonds())
+                            && Permissions::allows('bids', 'send_bond', PanelAccess::canManageBidBonds()))
                         ->schema(self::bidBondPaymentSchema())
                         ->modalDescription('This records the bond payment and marks the bid as submitted.')
                         ->modalSubmitActionLabel('Send bond')
@@ -107,7 +108,7 @@ class BidsTable
                         ->label('Submit Bid')
                         ->icon('heroicon-o-paper-airplane')
                         ->color('gray')
-                        ->visible(fn (Bid $record): bool => $record->status === Bid::STATUS_DRAFT && PanelAccess::canManageJobOrders())
+                        ->visible(fn (Bid $record): bool => $record->status === Bid::STATUS_DRAFT && Permissions::allows('bids', 'submit', PanelAccess::canManageJobOrders()))
                         ->requiresConfirmation()
                         ->action(function (Bid $record): void {
                             $record->markSubmitted();
@@ -121,7 +122,7 @@ class BidsTable
                         ->modalWidth('md')
                         ->visible(fn (Bid $record): bool => filled($record->currentBidBond()?->issue_payment_id)
                             && blank($record->currentBidBond()?->recovery_payment_id)
-                            && PanelAccess::canManageBidBonds())
+                            && Permissions::allows('bids', 'return_bond', PanelAccess::canManageBidBonds()))
                         ->schema(fn (Bid $record): array => self::bidBondPaymentSchema($record->currentBidBond()))
                         ->action(fn (Bid $record, array $data, Action $action): mixed => self::handleBidBondAction(
                             $action,
@@ -140,7 +141,7 @@ class BidsTable
                         ->label('Mark Awarded')
                         ->icon('heroicon-o-trophy')
                         ->color('gray')
-                        ->visible(fn (Bid $record): bool => $record->status === Bid::STATUS_SUBMITTED && PanelAccess::canManageJobOrders())
+                        ->visible(fn (Bid $record): bool => $record->status === Bid::STATUS_SUBMITTED && Permissions::allows('bids', 'award', PanelAccess::canManageJobOrders()))
                         ->requiresConfirmation()
                         ->action(function (Bid $record): void {
                             $record->markAwarded();
@@ -151,7 +152,7 @@ class BidsTable
                         ->label('Mark Lost')
                         ->icon('heroicon-o-x-circle')
                         ->color('gray')
-                        ->visible(fn (Bid $record): bool => $record->status === Bid::STATUS_SUBMITTED && PanelAccess::canManageJobOrders())
+                        ->visible(fn (Bid $record): bool => $record->status === Bid::STATUS_SUBMITTED && Permissions::allows('bids', 'mark_lost', PanelAccess::canManageJobOrders()))
                         ->requiresConfirmation()
                         ->action(function (Bid $record): void {
                             $record->markLost();
@@ -164,7 +165,7 @@ class BidsTable
                         ->color('gray')
                         ->visible(fn (Bid $record): bool => $record->status === Bid::STATUS_AWARDED
                             && blank($record->activePerformanceBond())
-                            && PanelAccess::canManageBidBonds())
+                            && Permissions::allows('bids', 'send_performance_bond', PanelAccess::canManageBidBonds()))
                         ->schema(self::performanceBondPaymentSchema())
                         ->modalSubmitActionLabel('Send bond')
                         ->action(fn (Bid $record, array $data, Action $action): mixed => self::handleBidBondAction(
@@ -190,7 +191,7 @@ class BidsTable
                         ->color('gray')
                         ->visible(fn (Bid $record): bool => in_array($record->status, [Bid::STATUS_AWARDED, Bid::STATUS_BOND_SENT], true)
                             && filled($record->activePerformanceBond())
-                            && PanelAccess::canManageBidBonds())
+                            && Permissions::allows('bids', 'return_performance_bond', PanelAccess::canManageBidBonds()))
                         ->schema(fn (Bid $record): array => self::bidBondPaymentSchema($record->activePerformanceBond()))
                         ->action(fn (Bid $record, array $data, Action $action): mixed => self::handleBidBondAction(
                             $action,

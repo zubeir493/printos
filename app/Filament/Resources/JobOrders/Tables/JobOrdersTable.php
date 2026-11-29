@@ -7,6 +7,7 @@ use App\Filament\Resources\JobOrders\Actions\JobOrderActions;
 use App\Filament\Support\PanelAccess;
 use App\Filament\Tables\Filters\DateRangeFilter;
 use App\Support\Money;
+use App\Support\Permissions;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\ExportBulkAction;
 use Filament\Support\Enums\FontWeight;
@@ -106,7 +107,7 @@ class JobOrdersTable
                 BulkActionGroup::make([
                     ExportBulkAction::make()
                         ->exporter(JobOrderExporter::class)
-                        ->visible(fn () => PanelAccess::canManageJobOrders()),
+                        ->visible(fn () => Permissions::allows('job-orders', 'exportBulk', PanelAccess::canManageJobOrders())),
                 ]),
             ]);
     }

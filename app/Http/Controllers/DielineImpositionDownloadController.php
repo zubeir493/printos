@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\DielineImposition;
+use App\Support\Permissions;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -14,7 +15,7 @@ class DielineImpositionDownloadController extends Controller
      */
     public function __invoke(DielineImposition $dielineImposition, string $format): StreamedResponse
     {
-        abort_unless($dielineImposition->user_id === auth()->id(), 403);
+        abort_unless($dielineImposition->user_id === auth()->id() && Permissions::allows('dielines', 'download_imposition'), 403);
         abort_unless(in_array($format, ['pdf', 'svg', 'dxf'], true), 404);
         abort_unless($dielineImposition->status === 'completed' && filled($dielineImposition->files[$format] ?? null), 404);
         $disk = Storage::disk($dielineImposition->disk);

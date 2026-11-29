@@ -11,6 +11,7 @@ use App\Models\PurchaseOrder;
 use App\Models\PurchaseOrderItem;
 use App\Support\Money;
 use App\Support\PaymentMethod;
+use App\Support\Permissions;
 use App\Support\WarehouseAccess;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
@@ -49,7 +50,7 @@ class PurchaseOrderActions
             ->label('Approve')
             ->icon('heroicon-o-check-circle')
             ->color('gray')
-            ->visible(fn (PurchaseOrder $record): bool => $record->status === 'draft' && PanelAccess::canManagePurchaseOrders())
+            ->visible(fn (PurchaseOrder $record): bool => $record->status === 'draft' && Permissions::allows('purchase-orders', 'approve', PanelAccess::canManagePurchaseOrders()))
             ->requiresConfirmation()
             ->modalHeading('Approve this Purchase Order?')
             ->modalDescription('This marks the purchase order as approved and ready for receiving.')
@@ -65,7 +66,7 @@ class PurchaseOrderActions
             ->label('Receive Items')
             ->icon('heroicon-o-archive-box-arrow-down')
             ->color('gray')
-            ->visible(fn (PurchaseOrder $record): bool => $record->status === 'approved' && PanelAccess::canAccessWarehouseSection())
+            ->visible(fn (PurchaseOrder $record): bool => $record->status === 'approved' && Permissions::allows('purchase-orders', 'receive', PanelAccess::canAccessWarehouseSection()))
             ->modalHeading('Receive Items')
             ->modalDescription(fn (PurchaseOrder $record): string => "Record stock received against {$record->po_number}. Items will be added to inventory immediately.")
             ->schema([
@@ -169,7 +170,7 @@ class PurchaseOrderActions
             ->icon('heroicon-o-check-circle')
             ->color('gray')
             ->visible(fn (PurchaseOrder $record): bool => $record->status === 'approved'
-                && PanelAccess::canManagePurchaseOrders()
+                && Permissions::allows('purchase-orders', 'mark_received', PanelAccess::canManagePurchaseOrders())
                 && $record->goodsReceipts()->whereNotNull('posted_at')->exists())
             ->requiresConfirmation()
             ->modalHeading('Close remaining quantity')
@@ -192,7 +193,7 @@ class PurchaseOrderActions
             ->label('Cancel')
             ->icon('heroicon-o-x-circle')
             ->color('gray')
-            ->visible(fn (PurchaseOrder $record): bool => in_array($record->status, ['draft', 'approved'], true) && PanelAccess::canManagePurchaseOrders()
+            ->visible(fn (PurchaseOrder $record): bool => in_array($record->status, ['draft', 'approved'], true) && Permissions::allows('purchase-orders', 'cancel', PanelAccess::canManagePurchaseOrders())
                 && ! $record->goodsReceipts()->whereNotNull('posted_at')->exists() && $record->paid_amount <= 0)
             ->requiresConfirmation()
             ->modalHeading('Cancel Purchase Order')
@@ -207,7 +208,7 @@ class PurchaseOrderActions
     {
         return EditAction::make()
             ->color('gray')
-            ->visible(fn (PurchaseOrder $record): bool => $record->status === 'draft' && PanelAccess::canManagePurchaseOrders());
+            ->visible(fn (PurchaseOrder $record): bool => $record->status === 'draft' && Permissions::allows('purchase-orders', 'update', PanelAccess::canManagePurchaseOrders()));
     }
 
     public static function pay(): Action
@@ -217,7 +218,7 @@ class PurchaseOrderActions
             ->icon('heroicon-o-banknotes')
             ->color('gray')
             ->visible(fn (PurchaseOrder $record): bool => $record->balance > 0
-                && PanelAccess::canAccessFinanceSection()
+                && Permissions::allows('purchase-orders', 'pay', PanelAccess::canAccessFinanceSection())
                 && in_array($record->status, ['approved', 'received'], true))
             ->schema([
                 Grid::make(2)->schema([

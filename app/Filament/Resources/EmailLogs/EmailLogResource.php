@@ -3,11 +3,11 @@
 namespace App\Filament\Resources\EmailLogs;
 
 use App\Filament\Resources\EmailLogs\Pages\ManageEmailLogs;
+use App\Filament\Support\PermissionResource;
 use App\Filament\Tables\Filters\DateRangeFilter;
 use App\Models\EmailLog;
 use BackedEnum;
 use Filament\Infolists\Components\TextEntry;
-use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
@@ -15,7 +15,7 @@ use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Model;
 
-class EmailLogResource extends Resource
+class EmailLogResource extends PermissionResource
 {
     protected static ?string $model = EmailLog::class;
 
@@ -27,22 +27,22 @@ class EmailLogResource extends Resource
 
     protected static ?string $recordTitleAttribute = 'recipient_email';
 
-    public static function canCreate(): bool
+    protected static function allowsCreate(): bool
     {
         return false;
     }
 
-    public static function canEdit(Model $record): bool
+    protected static function allowsEdit(Model $record): bool
     {
         return false;
     }
 
-    public static function canDelete(Model $record): bool
+    protected static function allowsDelete(Model $record): bool
     {
         return false;
     }
 
-    public static function canDeleteAny(): bool
+    protected static function allowsDeleteAny(): bool
     {
         return false;
     }

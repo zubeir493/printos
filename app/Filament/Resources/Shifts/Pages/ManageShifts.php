@@ -2,9 +2,9 @@
 
 namespace App\Filament\Resources\Shifts\Pages;
 
+use App\Filament\Resources\Pages\ManageRecords;
 use App\Filament\Resources\Shifts\ShiftResource;
 use Filament\Actions\CreateAction;
-use Filament\Resources\Pages\ManageRecords;
 
 class ManageShifts extends ManageRecords
 {

@@ -4,7 +4,6 @@ namespace App\Filament\Resources\SalesOrders\Pages;
 
 use App\Filament\Resources\Pages\CreateRecord;
 use App\Filament\Resources\SalesOrders\SalesOrderResource;
-use App\Filament\Support\PanelAccess;
 use App\Models\SalesOrder;
 use App\Services\SalesOrderPaymentService;
 use App\Support\PaymentMethod;
@@ -24,11 +23,6 @@ class CreateSalesOrder extends CreateRecord
         'bank_id' => null,
         'reference' => null,
     ];
-
-    public static function canAccess($record = null): bool
-    {
-        return PanelAccess::canManageSalesOrders();
-    }
 
     protected function mutateFormDataBeforeCreate(array $data): array
     {

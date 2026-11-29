@@ -3,8 +3,8 @@
 namespace App\Filament\Resources\LeaveRequests\Pages;
 
 use App\Filament\Resources\LeaveRequests\LeaveRequestResource;
+use App\Filament\Resources\Pages\ManageRecords;
 use Filament\Actions\CreateAction;
-use Filament\Resources\Pages\ManageRecords;
 
 class ManageLeaveRequests extends ManageRecords
 {

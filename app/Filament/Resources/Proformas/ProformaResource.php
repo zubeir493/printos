@@ -9,31 +9,31 @@ use App\Filament\Resources\Proformas\Pages\ViewProforma;
 use App\Filament\Resources\Proformas\Schemas\ProformaForm;
 use App\Filament\Resources\Proformas\Tables\ProformasTable;
 use App\Filament\Support\PanelAccess;
+use App\Filament\Support\PermissionResource;
 use App\Models\Proforma;
 use BackedEnum;
-use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 
-class ProformaResource extends Resource
+class ProformaResource extends PermissionResource
 {
     protected static ?string $model = Proforma::class;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedDocumentText;
 
-    public static function canAccess(): bool
+    protected static function allowsViewAny(): bool
     {
-        return PanelAccess::canSeeMoneyValues();
+        return static::permits('viewAny', PanelAccess::canSeeMoneyValues());
     }
 
-    public static function canCreate(): bool
+    protected static function allowsCreate(): bool
     {
-        return PanelAccess::canSeeMoneyValues();
+        return static::permits('create', PanelAccess::canSeeMoneyValues());
     }
 
-    public static function canEdit($record): bool
+    protected static function allowsEdit($record): bool
     {
         return $record?->status === 'draft';
     }

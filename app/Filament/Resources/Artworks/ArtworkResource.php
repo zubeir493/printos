@@ -5,16 +5,16 @@ namespace App\Filament\Resources\Artworks;
 use App\Filament\Resources\Artworks\Pages\ListArtworks;
 use App\Filament\Resources\Artworks\Schemas\ArtworkForm;
 use App\Filament\Resources\Artworks\Tables\ArtworksTable;
+use App\Filament\Support\PermissionResource;
 use App\Models\Artwork;
 use App\UserRole;
 use BackedEnum;
-use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 
-class ArtworkResource extends Resource
+class ArtworkResource extends PermissionResource
 {
     protected static ?string $model = Artwork::class;
 
@@ -35,7 +35,7 @@ class ArtworkResource extends Resource
     public static function getEloquentQuery(): Builder
     {
         return parent::getEloquentQuery()->with(['jobOrder', 'uploader'])
-            ->when(auth()->user()?->role === UserRole::Design, fn (Builder $query) => $query->whereHas('jobOrder', fn (Builder $jobs) => $jobs->where('designer_id', auth()->id())));
+            ->when(auth()->user()?->hasOperationalRole(UserRole::Design), fn (Builder $query) => $query->whereHas('jobOrder', fn (Builder $jobs) => $jobs->where('designer_id', auth()->id())));
     }
 
     public static function getRelations(): array

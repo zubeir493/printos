@@ -24,7 +24,7 @@ it('checks out a tool and records partial and complete returns from the maintena
     $staff = User::factory()->create(['role' => UserRole::Warehouse]);
     $staff->warehouses()->attach($warehouse);
     $this->actingAs($staff);
-    Filament::setCurrentPanel(Filament::getPanel('warehouse'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
 
     $tool = InventoryItem::factory()->create(['type' => 'tools', 'unit' => 'pcs', 'average_cost' => 0]);
     $balance = InventoryBalance::factory()->create([
@@ -34,7 +34,7 @@ it('checks out a tool and records partial and complete returns from the maintena
     ]);
     $employee = Employee::factory()->create(['status' => 'active']);
 
-    $this->get(MaintenanceStoreEntryResource::getUrl(panel: 'warehouse'))
+    $this->get(MaintenanceStoreEntryResource::getUrl())
         ->assertSuccessful()->assertSee('Maintenance store');
 
     $page = Livewire::test(ManageMaintenanceStoreEntries::class)
@@ -130,7 +130,7 @@ it('only lists stock transactions for warehouses assigned to the signed-in staff
     $staff = User::factory()->create(['role' => UserRole::Warehouse]);
     $staff->warehouses()->attach($assignedWarehouse);
     $this->actingAs($staff);
-    Filament::setCurrentPanel(Filament::getPanel('warehouse'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
 
     Livewire::test(ManageMaintenanceStoreEntries::class)
         ->assertCanSeeTableRecords([$assignedCheckout])

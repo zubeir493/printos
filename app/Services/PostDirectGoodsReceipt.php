@@ -9,6 +9,7 @@ use App\Models\JournalEntry;
 use App\Models\Partner;
 use App\Models\StockMovement;
 use App\Models\User;
+use App\Support\Permissions;
 use App\Support\PrivateStorage;
 use App\Support\WarehouseAccess;
 use App\UserRole;
@@ -24,7 +25,7 @@ class PostDirectGoodsReceipt
 {
     public static function allows(?User $user): bool
     {
-        return in_array($user?->role, [UserRole::Admin, UserRole::Operations, UserRole::Warehouse], true);
+        return $user && Permissions::allows('goods-receipts', 'directReceipt', in_array(Permissions::legacyRole($user), [UserRole::Admin, UserRole::Operations, UserRole::Warehouse], true), $user);
     }
 
     /** @param array<string, mixed> $data */
@@ -82,7 +83,7 @@ class PostDirectGoodsReceipt
     public function reverse(GoodsReceipt $receipt, string $reason): void
     {
         $actor = auth()->user();
-        abort_unless(in_array($actor?->role, [UserRole::Admin, UserRole::Operations], true), 403);
+        abort_unless($actor && Permissions::allows('goods-receipts', 'reverseDirectReceipt', in_array(Permissions::legacyRole($actor), [UserRole::Admin, UserRole::Operations], true), $actor), 403);
         Validator::validate(['reason' => $reason], ['reason' => ['required', 'string', 'max:1000']]);
 
         DB::transaction(function () use ($receipt, $reason, $actor): void {
@@ -172,7 +173,7 @@ class PostDirectGoodsReceipt
     public function unmatchSupplierBill(GoodsReceipt $receipt, string $reason): void
     {
         $actor = auth()->user();
-        abort_unless(in_array($actor?->role, [UserRole::Admin, UserRole::Finance], true), 403);
+        abort_unless($actor && Permissions::allows('goods-receipts', 'matchSupplierBill', in_array(Permissions::legacyRole($actor), [UserRole::Admin, UserRole::Finance], true), $actor), 403);
         Validator::validate(['reason' => $reason], ['reason' => ['required', 'string', 'max:1000']]);
 
         DB::transaction(function () use ($receipt, $reason, $actor): void {

@@ -8,6 +8,7 @@ use App\Filament\Support\PanelAccess;
 use App\Filament\Tables\Filters\DateRangeFilter;
 use App\Models\Partner;
 use App\Support\Money;
+use App\Support\Permissions;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\ExportBulkAction;
 use Filament\Tables\Columns\TextColumn;
@@ -117,7 +118,7 @@ class PurchaseOrdersTable
                 BulkActionGroup::make([
                     ExportBulkAction::make()
                         ->exporter(PurchaseOrderExporter::class)
-                        ->visible(fn () => PanelAccess::canManagePurchaseOrders()),
+                        ->visible(fn () => Permissions::allows('purchase-orders', 'exportBulk', PanelAccess::canManagePurchaseOrders())),
                 ]),
             ]);
     }

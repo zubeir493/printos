@@ -11,14 +11,14 @@ use App\Filament\Resources\Employees\RelationManagers\ShiftOverridesRelationMana
 use App\Filament\Resources\Employees\RelationManagers\WorkAssignmentsRelationManager;
 use App\Filament\Resources\Employees\Schemas\EmployeeForm;
 use App\Filament\Resources\Employees\Tables\EmployeesTable;
+use App\Filament\Support\PermissionResource;
 use App\Models\Employee;
 use BackedEnum;
-use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
 
-class EmployeeResource extends Resource
+class EmployeeResource extends PermissionResource
 {
     protected static ?string $model = Employee::class;
 
@@ -34,7 +34,7 @@ class EmployeeResource extends Resource
     public static function table(Table $table): Table
     {
         return EmployeesTable::configure($table)
-            ->recordUrl(fn ($record) => static::getUrl('view', ['record' => $record]));
+            ->recordUrl(static::recordViewUrl(...));
     }
 
     public static function getRelations(): array

@@ -4,15 +4,15 @@ namespace App\Filament\Resources\MaterialIssueApprovals;
 
 use App\Filament\Resources\MaterialIssueApprovals\Pages\ManageMaterialIssueApprovals;
 use App\Filament\Support\PanelAccess;
+use App\Filament\Support\PermissionResource;
 use App\Models\MaterialIssueApproval;
 use BackedEnum;
-use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 
-class MaterialIssueApprovalResource extends Resource
+class MaterialIssueApprovalResource extends PermissionResource
 {
     protected static ?string $model = MaterialIssueApproval::class;
 
@@ -22,22 +22,22 @@ class MaterialIssueApprovalResource extends Resource
 
     protected static ?int $navigationSort = 130;
 
-    public static function canViewAny(): bool
+    protected static function allowsViewAny(): bool
     {
-        return PanelAccess::canApproveMaterialOverIssues();
+        return static::permits('viewAny', PanelAccess::canApproveMaterialOverIssues());
     }
 
-    public static function canCreate(): bool
-    {
-        return false;
-    }
-
-    public static function canEdit($record): bool
+    protected static function allowsCreate(): bool
     {
         return false;
     }
 
-    public static function canDelete($record): bool
+    protected static function allowsEdit($record): bool
+    {
+        return false;
+    }
+
+    protected static function allowsDelete($record): bool
     {
         return false;
     }

@@ -17,7 +17,7 @@ uses(RefreshDatabase::class);
 
 beforeEach(function (): void {
     $this->actingAs(User::factory()->create(['role' => UserRole::HR]));
-    Filament::setCurrentPanel(Filament::getPanel('hr'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
 });
 
 it('seeds common leave types without duplicates or overwriting configured allowances', function (): void {
@@ -32,11 +32,9 @@ it('seeds common leave types without duplicates or overwriting configured allowa
         ->and((float) $annual->fresh()->annual_allowance_days)->toBe(20.0);
 });
 
-it('removes the standalone leave type resource from both panels', function (): void {
-    foreach (['admin', 'hr'] as $panel) {
-        expect(Filament::getPanel($panel)->getResources())->not->toContain('App\Filament\Resources\LeaveTypes\LeaveTypeResource');
-    }
-    $this->get('/hr/leave-types')->assertNotFound();
+it('removes the standalone leave type resource from the shared panel', function (): void {
+    expect(Filament::getDefaultPanel()->getResources())->not->toContain('App\Filament\Resources\LeaveTypes\LeaveTypeResource');
+    $this->get('/leave-types')->assertNotFound();
     $this->get('/leave-types')->assertNotFound();
 });
 

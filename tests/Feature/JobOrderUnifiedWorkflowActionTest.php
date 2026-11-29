@@ -18,7 +18,7 @@ uses(RefreshDatabase::class);
 beforeEach(fn () => Storage::fake('s3'));
 
 beforeEach(function (): void {
-    Filament::setCurrentPanel(Filament::getPanel('operations'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
 
     $this->actingAs(User::factory()->create([
         'role' => UserRole::Operations,

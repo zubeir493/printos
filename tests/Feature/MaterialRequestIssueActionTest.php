@@ -19,7 +19,7 @@ use Livewire\Livewire;
 uses(RefreshDatabase::class);
 
 it('shows the material name in the issue modal heading', function (): void {
-    Filament::setCurrentPanel(Filament::getPanel('warehouse'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
 
     $this->actingAs(User::factory()->create([
         'role' => UserRole::Warehouse,
@@ -35,7 +35,7 @@ it('shows the material name in the issue modal heading', function (): void {
 });
 
 it('renders the request date on the material requests table', function (): void {
-    Filament::setCurrentPanel(Filament::getPanel('warehouse'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
 
     $this->actingAs(User::factory()->create([
         'role' => UserRole::Warehouse,
@@ -49,7 +49,7 @@ it('renders the request date on the material requests table', function (): void 
 });
 
 it('shows a validation error when issuing more than available stock', function (): void {
-    Filament::setCurrentPanel(Filament::getPanel('warehouse'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
 
     $this->actingAs(User::factory()->create([
         'role' => UserRole::Warehouse,
@@ -69,7 +69,7 @@ it('shows a validation error when issuing more than available stock', function (
 });
 
 it('uses compact material action modals and shows units while requesting materials', function (): void {
-    Filament::setCurrentPanel(Filament::getPanel('production'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
 
     $this->actingAs(User::factory()->create([
         'role' => UserRole::Production,
@@ -115,7 +115,7 @@ it('shows a validation error when the issue materials popup exceeds available st
 });
 
 it('validates invalid request material rows instead of throwing', function (): void {
-    Filament::setCurrentPanel(Filament::getPanel('production'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
 
     $this->actingAs(User::factory()->create([
         'role' => UserRole::Production,

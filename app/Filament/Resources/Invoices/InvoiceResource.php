@@ -9,17 +9,17 @@ use App\Filament\Resources\Invoices\Pages\ViewInvoice;
 use App\Filament\Resources\Invoices\Schemas\InvoiceForm;
 use App\Filament\Resources\Invoices\Tables\InvoicesTable;
 use App\Filament\Support\PanelAccess;
+use App\Filament\Support\PermissionResource;
 use App\Models\Invoice;
 use App\Support\Money;
 use BackedEnum;
-use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
-class InvoiceResource extends Resource
+class InvoiceResource extends PermissionResource
 {
     protected static ?string $model = Invoice::class;
 
@@ -29,19 +29,19 @@ class InvoiceResource extends Resource
 
     protected static ?int $navigationSort = 200;
 
-    public static function canViewAny(): bool
+    protected static function allowsViewAny(): bool
     {
-        return PanelAccess::canAccessFinanceSection();
+        return static::permits('viewAny', PanelAccess::canAccessFinanceSection());
     }
 
-    public static function canCreate(): bool
+    protected static function allowsCreate(): bool
     {
         return false;
     }
 
-    public static function canEdit(Model $record): bool
+    protected static function allowsEdit(Model $record): bool
     {
-        return $record->goods_receipt_id === null && ! isset($record->options['unmatched_receipt_id']) && parent::canEdit($record);
+        return $record->goods_receipt_id === null && ! isset($record->options['unmatched_receipt_id']);
     }
 
     public static function getGloballySearchableAttributes(): array

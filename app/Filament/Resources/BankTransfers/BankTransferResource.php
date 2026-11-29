@@ -8,13 +8,13 @@ use App\Filament\Resources\BankTransfers\Pages\ListBankTransfers;
 use App\Filament\Resources\BankTransfers\Schemas\BankTransferForm;
 use App\Filament\Resources\BankTransfers\Tables\BankTransfersTable;
 use App\Filament\Support\PanelAccess;
+use App\Filament\Support\PermissionResource;
 use App\Models\BankTransfer;
-use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 
-class BankTransferResource extends Resource
+class BankTransferResource extends PermissionResource
 {
     protected static ?string $model = BankTransfer::class;
 
@@ -24,19 +24,19 @@ class BankTransferResource extends Resource
 
     protected static ?int $navigationSort = 260;
 
-    public static function canEdit($record): bool
+    protected static function allowsEdit($record): bool
     {
-        return PanelAccess::canAccessFinanceSection() && $record->status === 'pending';
+        return static::permits('update', PanelAccess::canAccessFinanceSection()) && $record->status === 'pending';
     }
 
-    public static function canDelete($record): bool
+    protected static function allowsDelete($record): bool
     {
-        return static::canEdit($record);
+        return static::permits('delete', PanelAccess::canAccessFinanceSection()) && $record->status === 'pending';
     }
 
-    public static function canDeleteAny(): bool
+    protected static function allowsDeleteAny(): bool
     {
-        return PanelAccess::canAccessFinanceSection();
+        return static::permits('deleteAny', PanelAccess::canAccessFinanceSection());
     }
 
     public static function form(Schema $schema): Schema

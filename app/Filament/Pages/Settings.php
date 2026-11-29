@@ -3,10 +3,12 @@
 namespace App\Filament\Pages;
 
 use App\Filament\Resources\Accounts\AccountResource;
+use App\Filament\Resources\UserRoles\UserRoleResource;
 use App\Models\AccountingExport;
 use App\Models\AccountingIntegration;
 use App\Models\PayPolicy;
 use App\Models\Setting;
+use App\Models\UserRole as UserRoleRecord;
 use App\Services\Accounting\GenerateAccountingExport;
 use App\Services\Hr\ReadZktecoAttendance;
 use App\Services\Hr\SavePayrollPolicy;
@@ -14,6 +16,7 @@ use App\Support\AttendanceDeviceSettings;
 use App\Support\FiscalCalendar;
 use App\Support\Money;
 use App\Support\PayrollSettingsForm;
+use App\Support\Permissions;
 use App\UserRole;
 use BackedEnum;
 use DateTimeZone;
@@ -34,6 +37,7 @@ use Filament\Notifications\Notification;
 use Filament\Pages\Concerns\HasUnsavedDataChangesAlert;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\Actions as SchemaActions;
+use Filament\Schemas\Components\EmbeddedTable;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Group;
 use Filament\Schemas\Components\Section;
@@ -42,19 +46,24 @@ use Filament\Schemas\Components\Tabs\Tab;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
+use Filament\Tables\Concerns\InteractsWithTable;
+use Filament\Tables\Contracts\HasTable;
+use Filament\Tables\Table;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\HtmlString;
 use Illuminate\Validation\ValidationException;
 use Throwable;
 
-class Settings extends Page implements HasForms
+class Settings extends Page implements HasForms, HasTable
 {
     use HasUnsavedDataChangesAlert;
     use InteractsWithForms;
+    use InteractsWithTable;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedCog6Tooth;
 
@@ -93,7 +102,11 @@ class Settings extends Page implements HasForms
                     ->hiddenLabel()
                     ->contained(false)
                     ->id('settings-tabs')
-                    ->activeTab(auth()->user()?->role === UserRole::Finance ? 1 : (request()->query('section') === 'payroll' ? 3 : 1))
+                    ->activeTab(auth()->user()?->role !== UserRole::Admin ? 1 : match (request()->query('section')) {
+                        'payroll' => 3,
+                        'user-roles' => 6,
+                        default => 1,
+                    })
                     ->extraAttributes(['class' => 'settings-tabs'])
                     ->tabs([
                         Tab::make('Company')->visible(fn (): bool => auth()->user()?->role === UserRole::Admin)
@@ -111,9 +124,20 @@ class Settings extends Page implements HasForms
                         Tab::make('Integrations')->visible(fn (): bool => auth()->user()?->role === UserRole::Admin)
                             ->icon(Heroicon::OutlinedPuzzlePiece)
                             ->schema($this->integrationSettingsTabSchema()),
+                        Tab::make('User roles')
+                            ->visible(fn (): bool => Gate::allows('manageUserRoles'))
+                            ->icon(Heroicon::OutlinedShieldCheck)
+                            ->schema([EmbeddedTable::make()]),
                     ]),
             ])
             ->statePath('data');
+    }
+
+    public function table(Table $table): Table
+    {
+        return UserRoleResource::table($table)->query(fn () => Gate::allows('manageUserRoles')
+            ? UserRoleRecord::query()
+            : UserRoleRecord::query()->whereRaw('1 = 0'));
     }
 
     public function save(): void
@@ -131,7 +155,7 @@ class Settings extends Page implements HasForms
             throw ValidationException::withMessages(collect($exception->errors())->mapWithKeys(fn (array $messages, string $field): array => [($field === 'effective_from' ? 'data.pay_rules_from' : 'data.pay_rules.'.$field) => $messages])->all());
         }
         $data = Arr::except($data, ['pay_rules', 'pay_rules_from']);
-        if (auth()->user()->role === UserRole::Finance) {
+        if (auth()->user()->role !== UserRole::Admin) {
             Setting::getSettings()->update(Arr::only($data, ['workers_union_enabled', 'workers_union_rate', 'employee_pension_rate', 'employer_pension_rate']));
             Cache::forget('app_settings');
             $this->mount();
@@ -240,7 +264,8 @@ class Settings extends Page implements HasForms
 
     public static function canAccess(): bool
     {
-        return in_array(auth()->user()?->role, [UserRole::Admin, UserRole::Finance], true);
+        return auth()->user()?->role === UserRole::Admin
+            || Permissions::allows('payroll-settings', 'viewAny', Permissions::legacyRole() === UserRole::Finance);
     }
 
     protected function getHeaderActions(): array

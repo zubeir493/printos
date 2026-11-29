@@ -5,9 +5,11 @@ namespace App\Filament\Resources\MaterialRequests;
 use App\Filament\Resources\MaterialRequests\Pages\ManageMaterialRequests;
 use App\Filament\Support\MaterialRequestActionForms;
 use App\Filament\Support\PanelAccess;
+use App\Filament\Support\PermissionResource;
 use App\Models\JobOrder;
 use App\Models\MaterialRequest;
 use App\Services\MaterialIssueService;
+use App\Support\Permissions;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
@@ -17,7 +19,6 @@ use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
-use Filament\Resources\Resource;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
@@ -27,7 +28,7 @@ use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Gate;
 
-class MaterialRequestResource extends Resource
+class MaterialRequestResource extends PermissionResource
 {
     protected static ?string $model = MaterialRequest::class;
 
@@ -192,7 +193,7 @@ class MaterialRequestResource extends Resource
                         ->color('gray')
                         ->modalHeading(fn (MaterialRequest $record): string => "Issue {$record->inventoryItem->name}")
                         ->modalWidth('lg')
-                        ->visible(fn ($record) => PanelAccess::canAccessWarehouseSection() && $record->issued_quantity < $record->requested_quantity && ! $record->pendingIssueApprovals()->exists())
+                        ->visible(fn ($record) => Permissions::allows('material-requests', 'issue', PanelAccess::canAccessWarehouseSection()) && $record->issued_quantity < $record->requested_quantity && ! $record->pendingIssueApprovals()->exists())
                         ->form([
                             MaterialRequestActionForms::warehouseSelect(),
                             MaterialRequestActionForms::singleIssueQuantityInput(),

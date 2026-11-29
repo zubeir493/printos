@@ -4,96 +4,105 @@ namespace App\Policies;
 
 use App\Models\JobOrder;
 use App\Models\User;
+use App\Support\Permissions;
 use App\UserRole;
 
 class JobOrderPolicy
 {
     public function viewAny(User $user): bool
     {
-        return in_array($user->role, [UserRole::Admin, UserRole::Operations, UserRole::Production, UserRole::Design, UserRole::Typist, UserRole::Finance, UserRole::Warehouse], true);
+        return Permissions::allows('job-orders', 'viewAny', user: $user);
     }
 
     public function view(User $user, JobOrder $jobOrder): bool
     {
-        if ($user->role === UserRole::Design) {
-            return $jobOrder->designer_id === $user->id;
-        }
-        if ($user->role === UserRole::Typist) {
-            return $jobOrder->typist_id === $user->id;
-        }
-
-        return $this->viewAny($user);
+        return Permissions::allows('job-orders', 'view', user: $user)
+            && $this->canSeeJob($user, $jobOrder);
     }
 
     public function create(User $user): bool
     {
-        return in_array($user->role, [UserRole::Admin, UserRole::Operations], true);
+        return Permissions::allows('job-orders', 'create', user: $user);
     }
 
     public function update(User $user, JobOrder $jobOrder): bool
     {
-        return $this->create($user) && ($jobOrder->uses_production_ticket
+        return $this->canSeeJob($user, $jobOrder) && Permissions::allows('job-orders', 'update', user: $user) && ($jobOrder->uses_production_ticket
             ? in_array((string) $jobOrder->status, ['draft', 'design'], true)
             : (string) $jobOrder->status === 'draft' && blank($jobOrder->proforma_task_id));
     }
 
-    public function editCostWorksheet(User $user, JobOrder $jobOrder): bool
+    public function editCostWorksheet(User $user, JobOrder $jobOrder, string $ability = 'editCostWorksheet'): bool
     {
-        return $jobOrder->uses_production_ticket && ! $jobOrder->stock_received_at
-            && in_array($user->role, [UserRole::Admin, UserRole::Operations, UserRole::Finance], true);
+        return $this->canSeeJob($user, $jobOrder) && $jobOrder->uses_production_ticket && ! $jobOrder->stock_received_at
+            && Permissions::allows('job-orders', $ability, user: $user);
     }
 
-    public function reviewProductionCost(User $user, JobOrder $jobOrder): bool
+    public function reviewProductionCost(User $user, JobOrder $jobOrder, string $ability = 'reviewProductionCost'): bool
     {
-        return $jobOrder->uses_production_ticket && in_array($user->role, [UserRole::Admin, UserRole::Finance], true);
+        return $this->canSeeJob($user, $jobOrder) && $jobOrder->uses_production_ticket && Permissions::allows('job-orders', $ability, user: $user);
     }
 
-    public function manageWorkflow(User $user, JobOrder $jobOrder): bool
+    public function logProduction(User $user, JobOrder $jobOrder, string $ability = 'log_production'): bool
     {
-        return $this->create($user) && ! in_array((string) $jobOrder->status, ['completed', 'cancelled'], true);
+        return Permissions::allows('job-orders', $ability, user: $user) && $this->canSeeJob($user, $jobOrder);
     }
 
-    public function logProduction(User $user, JobOrder $jobOrder): bool
+    public function recordPayment(User $user, JobOrder $jobOrder, string $ability = 'recordPayment'): bool
     {
-        return $this->create($user) || $user->role === UserRole::Production;
-    }
-
-    public function recordPayment(User $user, JobOrder $jobOrder): bool
-    {
-        return in_array($user->role, [UserRole::Admin, UserRole::Finance, UserRole::Operations], true)
+        return $this->canSeeJob($user, $jobOrder) && Permissions::allows('job-orders', $ability, user: $user)
             && $jobOrder->production_mode === 'make_to_order'
             && ! in_array((string) $jobOrder->status, ['draft', 'cancelled'], true);
     }
 
-    public function manageMaterials(User $user, JobOrder $jobOrder): bool
+    public function manageMaterials(User $user, JobOrder $jobOrder, string $ability = 'manageMaterials'): bool
     {
-        return in_array($user->role, [UserRole::Admin, UserRole::Operations, UserRole::Warehouse], true)
+        return $this->canSeeJob($user, $jobOrder) && Permissions::allows('job-orders', $ability, user: $user)
             && in_array((string) $jobOrder->status, ['design', 'production'], true);
     }
 
-    public function returnMaterials(User $user, JobOrder $jobOrder): bool
+    public function returnMaterials(User $user, JobOrder $jobOrder, string $ability = 'returnMaterials'): bool
     {
-        return ! $jobOrder->stock_received_at && in_array($user->role, [UserRole::Admin, UserRole::Operations, UserRole::Warehouse], true);
+        return $this->canSeeJob($user, $jobOrder) && ! $jobOrder->stock_received_at && Permissions::allows('job-orders', $ability, user: $user);
     }
 
     public function delete(User $user, JobOrder $jobOrder): bool
     {
-        return $this->create($user) && (string) $jobOrder->status === 'draft' && blank($jobOrder->proforma_task_id) && ! $jobOrder->payments()->exists()
-            && ! $jobOrder->invoices()->exists() && ! $jobOrder->materialMovements()->exists();
+        return $this->canSeeJob($user, $jobOrder) && Permissions::allows('job-orders', 'delete', user: $user) && $this->isDeletable($jobOrder);
     }
 
     public function deleteAny(User $user): bool
     {
-        return $this->create($user);
+        return Permissions::allows('job-orders', 'deleteAny', user: $user);
     }
 
     public function restore(User $user, JobOrder $jobOrder): bool
     {
-        return $this->create($user);
+        return $this->canSeeJob($user, $jobOrder) && Permissions::allows('job-orders', 'restore', user: $user);
     }
 
     public function forceDelete(User $user, JobOrder $jobOrder): bool
     {
-        return $this->delete($user, $jobOrder);
+        return Permissions::allows('job-orders', 'forceDelete', user: $user)
+            && $this->canSeeJob($user, $jobOrder) && $this->isDeletable($jobOrder);
+    }
+
+    public function runWorkflowAction(User $user, JobOrder $jobOrder, string $action): bool
+    {
+        return $this->canSeeJob($user, $jobOrder)
+            && Permissions::allows('job-orders', $action, user: $user)
+            && ! in_array((string) $jobOrder->status, ['completed', 'cancelled'], true);
+    }
+
+    private function canSeeJob(User $user, JobOrder $jobOrder): bool
+    {
+        return (! $user->hasOperationalRole(UserRole::Design) || $jobOrder->designer_id === $user->id)
+            && (! $user->hasOperationalRole(UserRole::Typist) || $jobOrder->typist_id === $user->id);
+    }
+
+    private function isDeletable(JobOrder $jobOrder): bool
+    {
+        return (string) $jobOrder->status === 'draft' && blank($jobOrder->proforma_task_id) && ! $jobOrder->payments()->exists()
+            && ! $jobOrder->invoices()->exists() && ! $jobOrder->materialMovements()->exists();
     }
 }

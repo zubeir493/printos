@@ -6,6 +6,7 @@ use App\Filament\Resources\Partners\PartnerResource;
 use App\Filament\Resources\Partners\Widgets\PartnerStatementStats;
 use App\Models\Partner;
 use App\Support\Money;
+use App\Support\Permissions;
 use Filament\Actions\Action;
 use Filament\Resources\Pages\ViewRecord;
 use Filament\Support\Icons\Heroicon;
@@ -25,6 +26,12 @@ class PartnerStatement extends ViewRecord implements HasTable
     protected static string $resource = PartnerResource::class;
 
     protected string $view = 'filament.resources.partners.pages.statement';
+
+    protected function authorizeAccess(): void
+    {
+        parent::authorizeAccess();
+        abort_unless(Permissions::allows('partners', 'statement'), 403);
+    }
 
     public function getTitle(): string|Htmlable
     {

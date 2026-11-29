@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\PayrollOvertimeEntries\Pages;
 
+use App\Filament\Resources\Pages\ManageRecords;
 use App\Filament\Resources\PayrollOvertimeEntries\PayrollOvertimeEntryResource;
 use App\Models\Employee;
 use App\Models\PayrollOvertimeEntry;
@@ -10,7 +11,6 @@ use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Notifications\Notification;
-use Filament\Resources\Pages\ManageRecords;
 use Illuminate\Support\Facades\Gate;
 
 class ManagePayrollOvertimeEntries extends ManageRecords

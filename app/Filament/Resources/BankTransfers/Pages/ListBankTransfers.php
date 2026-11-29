@@ -3,8 +3,8 @@
 namespace App\Filament\Resources\BankTransfers\Pages;
 
 use App\Filament\Resources\BankTransfers\BankTransferResource;
+use App\Filament\Resources\Pages\ListRecords;
 use Filament\Actions\CreateAction;
-use Filament\Resources\Pages\ListRecords;
 
 class ListBankTransfers extends ListRecords
 {

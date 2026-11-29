@@ -6,16 +6,16 @@ use App\Filament\Resources\TextFiles\Pages\CreateTextFile;
 use App\Filament\Resources\TextFiles\Pages\ListTextFiles;
 use App\Filament\Resources\TextFiles\Schemas\TextFileForm;
 use App\Filament\Resources\TextFiles\Tables\TextFilesTable;
+use App\Filament\Support\PermissionResource;
 use App\Models\TextFile;
 use App\UserRole;
 use BackedEnum;
-use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 
-class TextFileResource extends Resource
+class TextFileResource extends PermissionResource
 {
     protected static ?string $model = TextFile::class;
 
@@ -38,7 +38,7 @@ class TextFileResource extends Resource
     public static function getEloquentQuery(): Builder
     {
         return parent::getEloquentQuery()->with(['jobOrder', 'uploader'])
-            ->when(auth()->user()?->role === UserRole::Typist, fn (Builder $query) => $query->whereHas('jobOrder', fn (Builder $jobs) => $jobs->where('typist_id', auth()->id())));
+            ->when(auth()->user()?->hasOperationalRole(UserRole::Typist), fn (Builder $query) => $query->whereHas('jobOrder', fn (Builder $jobs) => $jobs->where('typist_id', auth()->id())));
     }
 
     public static function getRelations(): array

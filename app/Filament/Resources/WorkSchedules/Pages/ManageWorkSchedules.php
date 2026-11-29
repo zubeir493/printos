@@ -2,9 +2,9 @@
 
 namespace App\Filament\Resources\WorkSchedules\Pages;
 
+use App\Filament\Resources\Pages\ManageRecords;
 use App\Filament\Resources\Shifts\ShiftResource;
 use App\Filament\Resources\WorkSchedules\WorkScheduleResource;
-use Filament\Resources\Pages\ManageRecords;
 
 class ManageWorkSchedules extends ManageRecords
 {

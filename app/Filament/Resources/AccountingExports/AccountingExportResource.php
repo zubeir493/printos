@@ -7,15 +7,15 @@ use App\Filament\Resources\AccountingExports\Pages\ViewAccountingExport;
 use App\Filament\Resources\AccountingExports\Schemas\AccountingExportInfolist;
 use App\Filament\Resources\AccountingExports\Tables\AccountingExportsTable;
 use App\Filament\Support\PanelAccess;
+use App\Filament\Support\PermissionResource;
 use App\Models\AccountingExport;
 use App\Models\AccountingIntegration;
 use BackedEnum;
-use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
 
-class AccountingExportResource extends Resource
+class AccountingExportResource extends PermissionResource
 {
     protected static ?string $model = AccountingExport::class;
 
@@ -44,9 +44,9 @@ class AccountingExportResource extends Resource
         return AccountingExportsTable::configure($table);
     }
 
-    public static function canViewAny(): bool
+    protected static function allowsViewAny(): bool
     {
-        return PanelAccess::canAccessFinanceSection() && static::isPeachtreeEnabled();
+        return static::permits('viewAny', PanelAccess::canAccessFinanceSection()) && static::isPeachtreeEnabled();
     }
 
     public static function shouldRegisterNavigation(): bool
@@ -54,17 +54,17 @@ class AccountingExportResource extends Resource
         return static::isPeachtreeEnabled();
     }
 
-    public static function canCreate(): bool
+    protected static function allowsCreate(): bool
     {
         return false;
     }
 
-    public static function canEdit($record): bool
+    protected static function allowsEdit($record): bool
     {
         return false;
     }
 
-    public static function canDelete($record): bool
+    protected static function allowsDelete($record): bool
     {
         return false;
     }

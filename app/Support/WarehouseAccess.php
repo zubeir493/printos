@@ -14,7 +14,7 @@ class WarehouseAccess
     {
         $actor = auth()->user();
 
-        if ($actor?->role === UserRole::Warehouse) {
+        if ($actor?->hasOperationalRole(UserRole::Warehouse)) {
             $assigned = $actor->warehouses()->select('warehouses.id')->getQuery();
 
             foreach ($warehouseColumns as $column) {
@@ -34,7 +34,7 @@ class WarehouseAccess
     {
         $warehouses = self::warehouses();
 
-        if (auth()->user()?->role !== UserRole::Warehouse) {
+        if (! auth()->user()?->hasOperationalRole(UserRole::Warehouse)) {
             return $warehouses->where('is_default', true)->value('id');
         }
 
@@ -45,7 +45,7 @@ class WarehouseAccess
     {
         $actor ??= auth()->user();
 
-        return $actor?->role !== UserRole::Warehouse
+        return ! $actor?->hasOperationalRole(UserRole::Warehouse)
             || $actor->warehouses()->whereKey($warehouseId)->exists();
     }
 
@@ -56,7 +56,7 @@ class WarehouseAccess
 
     public static function authorizeRecord(Model $record, string ...$warehouseColumns): void
     {
-        if (auth()->user()?->role !== UserRole::Warehouse) {
+        if (! auth()->user()?->hasOperationalRole(UserRole::Warehouse)) {
             return;
         }
 

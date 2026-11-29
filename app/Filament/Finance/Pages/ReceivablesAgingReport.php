@@ -5,6 +5,7 @@ namespace App\Filament\Finance\Pages;
 use App\Filament\Exports\ReceivablesAgingExporter;
 use App\Services\Accounting\ReceivablesQuery;
 use App\Support\Money;
+use App\Support\Permissions;
 use BackedEnum;
 use Carbon\Carbon;
 use Filament\Actions\ActionGroup;
@@ -37,6 +38,11 @@ class ReceivablesAgingReport extends Page implements HasForms, HasTable
     protected static string|UnitEnum|null $navigationGroup = 'Financial Reports';
 
     protected string $view = 'filament.finance.pages.receivables-aging-report';
+
+    public static function canAccess(): bool
+    {
+        return Permissions::allows(static::getSlug(), 'viewAny');
+    }
 
     public string $asOfDate;
 

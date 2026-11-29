@@ -5,6 +5,7 @@ namespace App\Filament\Resources\Partners\Tables;
 use App\Filament\Exports\PartnerExporter;
 use App\Filament\Resources\Partners\PartnerResource;
 use App\Filament\Support\PanelAccess;
+use App\Support\Permissions;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\BulkActionGroup;
@@ -64,7 +65,7 @@ class PartnersTable
                 ActionGroup::make([
                     EditAction::make()
                         ->color('gray')
-                        ->visible(fn () => PanelAccess::canManagePartners()),
+                        ->visible(fn () => Permissions::allows('partners', 'update', PanelAccess::canManagePartners())),
                     Action::make('statement')
                         ->label('Statement')
                         ->icon(Heroicon::OutlinedDocumentText)
@@ -75,10 +76,10 @@ class PartnersTable
             ->bulkActions([
                 BulkActionGroup::make([
                     DeleteBulkAction::make()
-                        ->visible(fn () => PanelAccess::canManagePartners()),
+                        ->visible(fn () => Permissions::allows('partners', 'deleteAny', PanelAccess::canManagePartners())),
                     ExportBulkAction::make()
                         ->exporter(PartnerExporter::class)
-                        ->visible(fn () => PanelAccess::canManagePartners()),
+                        ->visible(fn () => Permissions::allows('partners', 'exportBulk', PanelAccess::canManagePartners())),
                 ]),
             ]);
     }

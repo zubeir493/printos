@@ -75,7 +75,7 @@ it('preserves stock transfer time', function (): void {
 });
 
 it('filters stock movements by movement date', function (): void {
-    Filament::setCurrentPanel(Filament::getPanel('warehouse'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
 
     $this->actingAs(User::factory()->create([
         'role' => UserRole::Admin,
@@ -106,7 +106,7 @@ it('filters stock movements by movement date', function (): void {
 });
 
 it('shows stock movement references as readable source documents', function (): void {
-    Filament::setCurrentPanel(Filament::getPanel('warehouse'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
 
     $this->actingAs(User::factory()->create([
         'role' => UserRole::Admin,
@@ -133,7 +133,7 @@ it('shows stock movement references as readable source documents', function (): 
 });
 
 it('gives finance read only access to stock movements', function (): void {
-    Filament::setCurrentPanel(Filament::getPanel('finance'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
 
     $this->actingAs(User::factory()->create([
         'role' => UserRole::Finance,

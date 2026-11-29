@@ -18,7 +18,7 @@ use Livewire\Livewire;
 uses(RefreshDatabase::class);
 
 it('stores the batch reason when requesting materials from the task table', function () {
-    Filament::setCurrentPanel(Filament::getPanel('production'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
 
     $this->actingAs(User::factory()->create([
         'role' => UserRole::Production,
@@ -46,7 +46,7 @@ it('stores the batch reason when requesting materials from the task table', func
 });
 
 it('stores the batch reason when requesting materials from the task view page', function () {
-    Filament::setCurrentPanel(Filament::getPanel('production'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
 
     $this->actingAs(User::factory()->create([
         'role' => UserRole::Production,
@@ -74,7 +74,7 @@ it('stores the batch reason when requesting materials from the task view page', 
 });
 
 it('opens the material request create action and stores the reason', function () {
-    Filament::setCurrentPanel(Filament::getPanel('production'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
 
     $this->actingAs(User::factory()->create([
         'role' => UserRole::Production,
@@ -104,7 +104,7 @@ it('opens the material request create action and stores the reason', function ()
 });
 
 it('defaults table production logging quantity to the remaining unlogged quantity', function () {
-    Filament::setCurrentPanel(Filament::getPanel('production'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
 
     $this->actingAs(User::factory()->create([
         'role' => UserRole::Production,
@@ -120,7 +120,7 @@ it('defaults table production logging quantity to the remaining unlogged quantit
 });
 
 it('defaults view page production logging quantity to the remaining unlogged quantity', function () {
-    Filament::setCurrentPanel(Filament::getPanel('production'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
 
     $this->actingAs(User::factory()->create([
         'role' => UserRole::Production,

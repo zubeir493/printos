@@ -3,8 +3,8 @@
 namespace App\Filament\Resources\EmployeeLoans\Pages;
 
 use App\Filament\Resources\EmployeeLoans\EmployeeLoanResource;
+use App\Filament\Resources\Pages\ManageRecords;
 use Filament\Actions\CreateAction;
-use Filament\Resources\Pages\ManageRecords;
 
 class ManageEmployeeLoans extends ManageRecords
 {

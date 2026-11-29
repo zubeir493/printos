@@ -8,6 +8,7 @@ use App\Services\Accounting\PostCashDeposit;
 use App\Services\Accounting\ReconcileCashOnHand;
 use App\Services\Accounting\ReverseCashDeposit;
 use App\Support\Money;
+use App\Support\Permissions;
 use App\UserRole;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
@@ -167,7 +168,7 @@ class CashDepositActions
             ->modalHeading('Reconcile Cash on Hand')
             ->modalDescription('This posts a debit to Cash on Hand and a credit to the selected offset account. It does not change or delete historical journals.')
             ->modalSubmitActionLabel('Post reconciliation')
-            ->visible(fn (): bool => auth()->user()?->role === UserRole::Admin
+            ->visible(fn (): bool => Permissions::allows('cash-deposits', 'reconcile_cash', auth()->user()?->role === UserRole::Admin)
                 && CashDeposit::cashOnHandBalance() < 0)
             ->action(function (CashDeposit $record, array $data): void {
                 Gate::authorize('reconcile', $record);

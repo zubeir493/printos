@@ -3,12 +3,15 @@
 namespace App\Models;
 
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
+use App\Models\UserRole as UserRoleRecord;
+use App\Support\Permissions;
 use App\UserRole;
 use Database\Factories\UserFactory;
 use Filament\Models\Contracts\FilamentUser;
 use Filament\Panel;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
@@ -32,6 +35,13 @@ class User extends Authenticatable implements FilamentUser
         'email',
         'password',
         'role',
+        'user_role_id',
+        'permission_overrides',
+    ];
+
+    protected $attributes = [
+        'user_role_id' => null,
+        'permission_overrides' => null,
     ];
 
     /**
@@ -55,24 +65,40 @@ class User extends Authenticatable implements FilamentUser
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'role' => UserRole::class,
+            'permission_overrides' => 'array',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        static::saving(function (User $user): void {
+            if (! $user->isDirty('user_role_id') || ! $user->user_role_id) {
+                return;
+            }
+
+            $role = $user->userRole()->lockForUpdate()->firstOrFail();
+            $user->role = $role->operationalType();
+            $user->setRelation('userRole', $role);
+
+            if ($role->isAdministrator()) {
+                $user->permission_overrides = null;
+            }
+        });
     }
 
     public function canAccessPanel(Panel $panel): bool
     {
-        // A user with no role cannot access any panel
-        if (! $this->role instanceof UserRole) {
-            return false;
-        }
+        return $panel->getId() === 'admin' && $this->role instanceof UserRole;
+    }
 
-        // Allow all roles to authenticate via the admin panel login.
-        // RedirectToCorrectPanel middleware will send non-admin users
-        // to their own panel immediately after login.
-        if ($panel->getId() === 'admin') {
-            return true;
-        }
+    public function userRole(): BelongsTo
+    {
+        return $this->belongsTo(UserRoleRecord::class);
+    }
 
-        return $this->role->canAccessPanel($panel);
+    public function hasOperationalRole(UserRole $role): bool
+    {
+        return $this->role === $role || Permissions::legacyRole($this) === $role;
     }
 
     public function assignedDesignJobOrders(): HasMany

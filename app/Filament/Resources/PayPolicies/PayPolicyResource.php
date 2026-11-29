@@ -3,10 +3,10 @@
 namespace App\Filament\Resources\PayPolicies;
 
 use App\Filament\Resources\PayPolicies\Pages\ManagePayPolicies;
+use App\Filament\Support\PermissionResource;
 use App\Models\PayPolicy;
-use Filament\Resources\Resource;
 
-class PayPolicyResource extends Resource
+class PayPolicyResource extends PermissionResource
 {
     protected static ?string $model = PayPolicy::class;
 

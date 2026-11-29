@@ -88,7 +88,7 @@ class ActivityLogsTable
 
                 DateRangeFilter::make('date_range', 'created_at', 'Date range'),
             ])
-            ->recordUrl(fn ($record) => ActivityLogResource::getUrl('view', ['record' => $record]))
+            ->recordUrl(ActivityLogResource::recordViewUrl(...))
             ->paginated([25, 50, 100])
             ->striped();
     }

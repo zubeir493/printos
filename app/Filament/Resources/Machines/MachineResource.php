@@ -8,14 +8,14 @@ use App\Filament\Resources\Machines\Pages\ListMachines;
 use App\Filament\Resources\Machines\Pages\ViewMachine;
 use App\Filament\Resources\Machines\Schemas\MachineForm;
 use App\Filament\Resources\Machines\Tables\MachinesTable;
+use App\Filament\Support\PermissionResource;
 use App\Models\Machine;
 use BackedEnum;
-use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
 
-class MachineResource extends Resource
+class MachineResource extends PermissionResource
 {
     protected static ?string $model = Machine::class;
 
@@ -31,7 +31,7 @@ class MachineResource extends Resource
     public static function table(Table $table): Table
     {
         return MachinesTable::configure($table)
-            ->recordUrl(fn ($record) => static::getUrl('view', ['record' => $record]));
+            ->recordUrl(static::recordViewUrl(...));
     }
 
     public static function getRelations(): array

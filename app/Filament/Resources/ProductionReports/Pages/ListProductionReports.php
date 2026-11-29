@@ -2,8 +2,8 @@
 
 namespace App\Filament\Resources\ProductionReports\Pages;
 
+use App\Filament\Resources\Pages\ListRecords;
 use App\Filament\Resources\ProductionReports\ProductionReportResource;
-use Filament\Resources\Pages\ListRecords;
 
 class ListProductionReports extends ListRecords
 {

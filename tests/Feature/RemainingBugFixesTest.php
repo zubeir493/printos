@@ -16,6 +16,7 @@ use App\Notifications\GoodsReceiptPostedNotification;
 use App\Services\InvoiceGeneratorService;
 use App\Services\JobOrders\LogJobOrderProduction;
 use App\UserRole;
+use Filament\Facades\Filament;
 use Filament\Panel;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
@@ -161,46 +162,22 @@ test('goods receipt posted_at is stamped after posting and stock is received onc
 });
 
 // ---------------------------------------------------------------------------
-// Fix #13 — UserRole: non-admin roles cannot access the admin panel
+// Shared panel access
 // ---------------------------------------------------------------------------
 
-test('non-admin roles cannot access the admin panel', function () {
-    $panel = new class extends Panel
-    {
-        public function getId(): string
-        {
-            return 'admin';
-        }
-    };
+test('users with each work assignment can sign in to the shared panel', function () {
+    $panel = Filament::getDefaultPanel();
 
     foreach (UserRole::cases() as $role) {
-        if ($role === UserRole::Admin) {
-            continue;
-        }
-        expect($role->canAccessPanel($panel))->toBeFalse(
-            "Role {$role->value} should not access the admin panel"
-        );
+        expect(new User(['role' => $role]))->canAccessPanel($panel)->toBeTrue();
     }
 });
 
-test('admin role can access all panels', function () {
-    $panelIds = ['admin', 'finance', 'sales', 'warehouse', 'design', 'production', 'hr', 'retail', 'operations'];
+test('administrators use the shared panel', function () {
+    $user = new User(['role' => UserRole::Admin]);
 
-    foreach ($panelIds as $panelId) {
-        $panel = new class($panelId) extends Panel
-        {
-            public function __construct(private string $panelId) {}
-
-            public function getId(): string
-            {
-                return $this->panelId;
-            }
-        };
-
-        expect(UserRole::Admin->canAccessPanel($panel))->toBeTrue(
-            "Admin should access panel {$panelId}"
-        );
-    }
+    expect(array_keys(Filament::getPanels()))->toBe(['admin'])
+        ->and($user->canAccessPanel(Panel::make()->id('finance')))->toBeFalse();
 });
 
 // ---------------------------------------------------------------------------

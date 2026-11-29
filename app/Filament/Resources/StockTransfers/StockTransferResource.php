@@ -8,16 +8,16 @@ use App\Filament\Resources\StockTransfers\Pages\ListStockTransfers;
 use App\Filament\Resources\StockTransfers\Schemas\StockTransferForm;
 use App\Filament\Resources\StockTransfers\Tables\StockTransfersTable;
 use App\Filament\Support\PanelAccess;
+use App\Filament\Support\PermissionResource;
 use App\Models\StockTransfer;
 use App\Support\WarehouseAccess;
 use BackedEnum;
-use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 
-class StockTransferResource extends Resource
+class StockTransferResource extends PermissionResource
 {
     protected static ?string $model = StockTransfer::class;
 
@@ -32,22 +32,25 @@ class StockTransferResource extends Resource
         return $count > 0 ? (string) $count : null;
     }
 
-    public static function canEdit($record): bool
+    protected static function allowsEdit($record): bool
     {
-        return PanelAccess::canAccessWarehouseSection()
+        return static::permits('update', PanelAccess::canAccessWarehouseSection())
             && $record->status === 'draft'
             && WarehouseAccess::allows($record->from_warehouse_id)
             && WarehouseAccess::allows($record->to_warehouse_id);
     }
 
-    public static function canDelete($record): bool
+    protected static function allowsDelete($record): bool
     {
-        return static::canEdit($record);
+        return static::permits('delete', PanelAccess::canAccessWarehouseSection())
+            && $record->status === 'draft'
+            && WarehouseAccess::allows($record->from_warehouse_id)
+            && WarehouseAccess::allows($record->to_warehouse_id);
     }
 
-    public static function canDeleteAny(): bool
+    protected static function allowsDeleteAny(): bool
     {
-        return PanelAccess::canAccessWarehouseSection();
+        return static::permits('deleteAny', PanelAccess::canAccessWarehouseSection());
     }
 
     public static function form(Schema $schema): Schema
@@ -55,9 +58,9 @@ class StockTransferResource extends Resource
         return StockTransferForm::configure($schema);
     }
 
-    public static function canViewAny(): bool
+    protected static function allowsViewAny(): bool
     {
-        return PanelAccess::canAccessWarehouseSection();
+        return static::permits('viewAny', PanelAccess::canAccessWarehouseSection());
     }
 
     public static function table(Table $table): Table

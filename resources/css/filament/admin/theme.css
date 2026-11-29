@@ -4,6 +4,10 @@
 @source '../../../../resources/views/filament/**/*';
 @source '../../../../vendor/laraveldaily/filawidgets/resources/views/**/*';
 
+.permission-groups > .fi-sc > :not(.fi-hidden) ~ :not(.fi-hidden) {
+    @apply border-t border-gray-200 dark:border-white/10;
+}
+
 .estimator-summary { align-self: start; min-width: 0; }
 .estimator-summary-panel .fi-section-content { padding: 1.15rem; }
 .estimator-summary-values { font-variant-numeric: tabular-nums; }

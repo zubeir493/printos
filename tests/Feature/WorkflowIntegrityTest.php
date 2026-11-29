@@ -122,7 +122,7 @@ it('received purchase lines cannot be repriced', function (): void {
     $receipt = GoodsReceipt::create(['purchase_order_id' => $po->id, 'warehouse_id' => $warehouse->id, 'receipt_date' => today(), 'status' => 'draft']);
     $receipt->items()->create(['purchase_order_item_id' => $line->id, 'quantity_received' => 10]);
     $receipt->update(['status' => 'posted']);
-    Filament::setCurrentPanel(Filament::getPanel('operations'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
     $this->actingAs(User::factory()->create(['role' => UserRole::Operations]));
     Livewire::test(EditPurchaseOrderItem::class, ['record' => $line->id])
         ->assertRedirect();
@@ -244,7 +244,7 @@ it('completed stock transfer cannot be reassigned', function (): void {
     $transfer = StockTransfer::create(['from_warehouse_id' => $from->id, 'to_warehouse_id' => $to->id, 'transfer_date' => today(), 'status' => 'draft']);
     $transfer->items()->create(['inventory_item_id' => $item->id, 'quantity' => 5]);
     $transfer->post();
-    Filament::setCurrentPanel(Filament::getPanel('warehouse'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
     $this->actingAs(User::factory()->create(['role' => UserRole::Warehouse]));
     auth()->user()->warehouses()->attach([$from->id, $to->id, $other->id]);
     Livewire::test(EditStockTransfer::class, ['record' => $transfer->id])
@@ -295,10 +295,10 @@ it('stale payment cannot be reversed or refunded twice', function (): void {
 
 it('warehouse users can receive purchases through their own panel', function (): void {
     [$po, $line, $warehouse] = workflowPurchase();
-    Filament::setCurrentPanel(Filament::getPanel('warehouse'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
     $this->actingAs(User::factory()->create(['role' => UserRole::Warehouse]));
     auth()->user()->warehouses()->attach($warehouse);
-    expect(Route::has('filament.warehouse.resources.purchase-orders.view'))->toBeTrue();
+    expect(Route::has('filament.admin.resources.purchase-orders.view'))->toBeTrue();
     Livewire::test(ListPurchaseOrders::class)
         ->assertActionVisible(TestAction::make('receive')->table($po))
         ->assertActionHidden(TestAction::make('approve')->table($po))
@@ -418,7 +418,7 @@ it('enabled invoice VAT is rounded to currency precision', function (): void {
 
 function workflowFinance(): void
 {
-    Filament::setCurrentPanel(Filament::getPanel('finance'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
     test()->actingAs(User::factory()->create(['role' => UserRole::Finance]));
 }
 

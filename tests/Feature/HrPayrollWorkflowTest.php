@@ -57,13 +57,13 @@ beforeEach(function (): void {
 });
 
 it('registers payroll run resource routes in finance and admin but not HR', function (): void {
-    expect(Route::has('filament.finance.resources.payroll-runs.index'))->toBeTrue()
+    expect(Route::has('filament.admin.resources.payroll-runs.index'))->toBeTrue()
         ->and(Route::has('filament.admin.resources.payroll-runs.index'))->toBeTrue()
         ->and(Route::has('filament.hr.resources.payroll-runs.index'))->toBeFalse();
 });
 
 it('creates a payroll run from the finance filament form without saving blank payroll rows', function () {
-    Filament::setCurrentPanel(Filament::getPanel('finance'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
 
     $this->actingAs(User::factory()->create([
         'role' => UserRole::Finance,
@@ -492,7 +492,7 @@ it('prepares a monthly payroll draft from filters and exports bank advice', func
 });
 
 it('renders payroll runs as an interactive workspace with setup action', function () {
-    Filament::setCurrentPanel(Filament::getPanel('finance'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
 
     $this->actingAs(User::factory()->create([
         'role' => UserRole::Finance,
@@ -555,7 +555,7 @@ it('renders payroll runs as an interactive workspace with setup action', functio
 
 it('creates a payroll draft from the list page setup modal and opens the workspace', function () {
     $this->seed(PayrollTaxRuleSeeder::class);
-    Filament::setCurrentPanel(Filament::getPanel('finance'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
 
     expect(file_get_contents(base_path('app/Filament/Resources/PayrollRuns/Pages/ListPayrollRuns.php')))
         ->not->toContain('->slideOver()');
@@ -602,7 +602,7 @@ it('creates a payroll draft from the list page setup modal and opens the workspa
 
 it('creates payroll drafts for multiple selected employment types', function () {
     $this->seed(PayrollTaxRuleSeeder::class);
-    Filament::setCurrentPanel(Filament::getPanel('finance'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
 
     $this->actingAs(User::factory()->create([
         'role' => UserRole::Finance,
@@ -645,7 +645,7 @@ it('creates payroll drafts for multiple selected employment types', function () 
 
 it('updates payroll employee detail earnings and deductions from the workspace drawer', function () {
     $this->seed(PayrollTaxRuleSeeder::class);
-    Filament::setCurrentPanel(Filament::getPanel('finance'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
 
     $this->actingAs(User::factory()->create([
         'role' => UserRole::Finance,
@@ -718,7 +718,7 @@ it('updates payroll employee detail earnings and deductions from the workspace d
 
 it('keeps payroll nets non negative and retains zero net employees in the workspace', function () {
     $this->seed(PayrollTaxRuleSeeder::class);
-    Filament::setCurrentPanel(Filament::getPanel('finance'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
 
     $this->actingAs(User::factory()->create([
         'role' => UserRole::Finance,
@@ -769,7 +769,7 @@ it('keeps payroll nets non negative and retains zero net employees in the worksp
 
 it('removes and adds payroll employees back from the workspace roster', function () {
     $this->seed(PayrollTaxRuleSeeder::class);
-    Filament::setCurrentPanel(Filament::getPanel('finance'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
 
     $this->actingAs(User::factory()->create([
         'role' => UserRole::Finance,
@@ -842,7 +842,7 @@ it('removes and adds payroll employees back from the workspace roster', function
 
 it('retains explicitly selected employees with attendance review holds', function () {
     $this->seed(PayrollTaxRuleSeeder::class);
-    Filament::setCurrentPanel(Filament::getPanel('finance'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
 
     $this->actingAs(User::factory()->create([
         'role' => UserRole::Finance,
@@ -879,7 +879,7 @@ it('retains explicitly selected employees with attendance review holds', functio
 });
 
 it('counts only payable employees on payroll workspace and list table', function () {
-    Filament::setCurrentPanel(Filament::getPanel('finance'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
 
     $this->actingAs(User::factory()->create([
         'role' => UserRole::Finance,
@@ -925,7 +925,7 @@ it('counts only payable employees on payroll workspace and list table', function
 
 it('prevents penalty overrides from the detail drawer', function () {
     $this->seed(PayrollTaxRuleSeeder::class);
-    Filament::setCurrentPanel(Filament::getPanel('finance'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
 
     $this->actingAs(User::factory()->create([
         'role' => UserRole::Finance,
@@ -980,7 +980,7 @@ it('prevents penalty overrides from the detail drawer', function () {
 });
 
 it('colors the payroll title status badge by workflow status', function () {
-    Filament::setCurrentPanel(Filament::getPanel('finance'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
 
     $this->actingAs(User::factory()->create([
         'role' => UserRole::Finance,
@@ -1005,7 +1005,7 @@ it('colors the payroll title status badge by workflow status', function () {
 
 it('generates exclusive overtime candidates independently and pays only approved entries', function (): void {
     $this->seed(PayrollTaxRuleSeeder::class);
-    Filament::setCurrentPanel(Filament::getPanel('finance'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
     $this->actingAs(User::factory()->create(['role' => UserRole::Finance]));
     $employee = Employee::factory()->create(['basic_salary' => 24000, 'pension_enabled' => false]);
     $night = Shift::factory()->create(['start_time' => '22:00:00', 'end_time' => '06:00:00', 'break_start' => null, 'break_end' => null, 'break_minutes' => 0]);
@@ -1033,12 +1033,12 @@ it('generates exclusive overtime candidates independently and pays only approved
 });
 
 it('replaces standalone overtime rules with shared versioned pay policies', function (): void {
-    Filament::setCurrentPanel(Filament::getPanel('finance'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
     $this->actingAs(User::factory()->create(['role' => UserRole::Finance]));
     expect(OvertimeRuleResource::canAccess())->toBeFalse()->and(OvertimeRuleResource::shouldRegisterNavigation())->toBeFalse();
     $this->seed(HrWorkSetupSeeder::class);
     Livewire::test(ManagePayPolicies::class)
-        ->assertRedirect(Settings::getUrl(panel: 'finance', parameters: ['section' => 'payroll']));
+        ->assertRedirect(Settings::getUrl(parameters: ['section' => 'payroll']));
     Livewire::test(Settings::class)
         ->assertSee('Current pay policy')
         ->assertSee('Standard monthly pay')

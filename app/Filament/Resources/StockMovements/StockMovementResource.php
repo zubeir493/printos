@@ -9,16 +9,16 @@ use App\Filament\Resources\StockMovements\Schemas\StockMovementForm;
 use App\Filament\Resources\StockMovements\Schemas\StockMovementInfolist;
 use App\Filament\Resources\StockMovements\Tables\StockMovementsTable;
 use App\Filament\Support\PanelAccess;
+use App\Filament\Support\PermissionResource;
 use App\Models\StockMovement;
 use App\Support\WarehouseAccess;
 use BackedEnum;
-use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 
-class StockMovementResource extends Resource
+class StockMovementResource extends PermissionResource
 {
     protected static ?string $model = StockMovement::class;
 
@@ -36,12 +36,12 @@ class StockMovementResource extends Resource
         return StockMovementInfolist::configure($schema);
     }
 
-    public static function canViewAny(): bool
+    protected static function allowsViewAny(): bool
     {
-        return PanelAccess::canAccessWarehouseSection() || PanelAccess::canAccessFinanceSection();
+        return static::permits('viewAny', PanelAccess::canAccessWarehouseSection() || PanelAccess::canAccessFinanceSection());
     }
 
-    public static function canCreate(): bool
+    protected static function allowsCreate(): bool
     {
         return false;
     }
@@ -49,7 +49,7 @@ class StockMovementResource extends Resource
     public static function table(Table $table): Table
     {
         return StockMovementsTable::configure($table)
-            ->recordUrl(fn ($record) => static::getUrl('view', ['record' => $record]));
+            ->recordUrl(static::recordViewUrl(...));
     }
 
     public static function getEloquentQuery(): Builder

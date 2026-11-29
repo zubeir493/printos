@@ -7,16 +7,16 @@ use App\Filament\Resources\BankTransactions\Pages\ViewBankTransaction;
 use App\Filament\Resources\BankTransactions\Schemas\BankTransactionInfolist;
 use App\Filament\Resources\BankTransactions\Tables\BankTransactionsTable;
 use App\Filament\Support\PanelAccess;
+use App\Filament\Support\PermissionResource;
 use App\Models\BankTransaction;
 use BackedEnum;
-use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
-class BankTransactionResource extends Resource
+class BankTransactionResource extends PermissionResource
 {
     protected static ?string $model = BankTransaction::class;
 
@@ -28,24 +28,24 @@ class BankTransactionResource extends Resource
 
     protected static ?int $navigationSort = 255;
 
-    public static function canCreate(): bool
+    protected static function allowsCreate(): bool
     {
         return false;
     }
 
-    public static function canEdit(Model $record): bool
+    protected static function allowsEdit(Model $record): bool
     {
         return false;
     }
 
-    public static function canDelete(Model $record): bool
+    protected static function allowsDelete(Model $record): bool
     {
         return false;
     }
 
-    public static function canViewAny(): bool
+    protected static function allowsViewAny(): bool
     {
-        return PanelAccess::canAccessFinanceSection();
+        return static::permits('viewAny', PanelAccess::canAccessFinanceSection());
     }
 
     public static function infolist(Schema $schema): Schema
@@ -56,7 +56,7 @@ class BankTransactionResource extends Resource
     public static function table(Table $table): Table
     {
         return BankTransactionsTable::configure($table)
-            ->recordUrl(fn ($record) => static::getUrl('view', ['record' => $record]));
+            ->recordUrl(static::recordViewUrl(...));
     }
 
     public static function getEloquentQuery(): Builder

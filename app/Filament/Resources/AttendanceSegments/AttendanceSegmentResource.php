@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\AttendanceSegments;
 
 use App\Filament\Resources\AttendanceSegments\Pages\ManageAttendanceSegments;
+use App\Filament\Support\PermissionResource;
 use App\Filament\Tables\Filters\DateRangeFilter;
 use App\Models\AttendanceSegment;
 use App\Models\Employee;
@@ -14,7 +15,6 @@ use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\TimePicker;
-use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
@@ -22,7 +22,7 @@ use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 
-class AttendanceSegmentResource extends Resource
+class AttendanceSegmentResource extends PermissionResource
 {
     protected static ?string $model = AttendanceSegment::class;
 

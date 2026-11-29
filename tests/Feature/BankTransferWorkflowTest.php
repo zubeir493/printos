@@ -16,7 +16,7 @@ use Livewire\Livewire;
 uses(RefreshDatabase::class);
 
 test('bank transfer form previews the next transfer number', function (): void {
-    Filament::setCurrentPanel(Filament::getPanel('finance'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
 
     $this->actingAs(User::factory()->create([
         'role' => UserRole::Finance,

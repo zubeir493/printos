@@ -27,7 +27,7 @@ use Livewire\Livewire;
 uses(RefreshDatabase::class);
 
 it('hides generated order number fields in the main order forms', function (string $page, string $field, string $panel): void {
-    Filament::setCurrentPanel(Filament::getPanel($panel));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
 
     $this->actingAs(User::factory()->create([
         'role' => UserRole::Admin,
@@ -47,7 +47,7 @@ it('hides generated order number fields in the main order forms', function (stri
 ]);
 
 it('uses order numbers as edit and view page titles', function (string $panel, object $record, string $editPage, string $viewPage, string $number): void {
-    Filament::setCurrentPanel(Filament::getPanel($panel));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
 
     $this->actingAs(User::factory()->create([
         'role' => UserRole::Admin,

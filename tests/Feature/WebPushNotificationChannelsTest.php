@@ -68,7 +68,7 @@ test('accounting export failures are queued after commit and delivered in browse
             'title' => 'Peachtree Export Failed',
             'body' => 'Peachtree is unavailable.',
             'data' => [
-                'url' => route('filament.finance.resources.accounting-exports.view', ['record' => $export]),
+                'url' => route('filament.admin.resources.accounting-exports.view', ['record' => $export]),
             ],
         ]);
 });
@@ -89,7 +89,7 @@ test('web push notification payload contains a title body and target url', funct
             'title' => 'Design Task Assigned',
             'body' => "You have been assigned to task 'Plate layout' for job {$task->job_order_number}.\n",
             'data' => [
-                'url' => route('filament.design.resources.job-orders.view', ['record' => $task]),
+                'url' => route('filament.admin.resources.job-orders.view', ['record' => $task]),
             ],
         ]);
 });
@@ -115,7 +115,7 @@ test('production users are notified when a task is sent to production', function
         TaskSentToProductionNotification::class,
         fn (TaskSentToProductionNotification $notification): bool => $notification
             ->toWebPush($productionUser, new stdClass)
-            ->toArray()['data']['url'] === route('filament.production.resources.job-orders.view', ['record' => $task])
+            ->toArray()['data']['url'] === route('filament.admin.resources.job-orders.view', ['record' => $task])
     );
     Notification::assertNotSentTo($operationsUser, TaskSentToProductionNotification::class);
 });

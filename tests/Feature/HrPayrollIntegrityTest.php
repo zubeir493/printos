@@ -303,7 +303,7 @@ it('restores precisely allocated payroll loan recoveries during correction', fun
 
 it('paginates the payroll workspace and keeps list query growth bounded', function () {
     $this->actingAs(User::factory()->create(['role' => UserRole::Finance]));
-    Filament\Facades\Filament::setCurrentPanel(Filament\Facades\Filament::getPanel('finance'));
+    Filament\Facades\Filament::setCurrentPanel(Filament\Facades\Filament::getDefaultPanel());
     $run = PayrollRun::factory()->create();
     foreach (Employee::factory()->count(30)->create() as $employee) {
         PayrollRunEmployee::withoutEvents(fn () => $run->employees()->create(['employee_id' => $employee->id, 'net_pay' => 100, 'gross_earning' => 100]));
@@ -323,12 +323,12 @@ it('paginates the payroll workspace and keeps list query growth bounded', functi
     expect($large)->toBeLessThanOrEqual($small + 3, json_encode(array_column($queries, 'query')));
 });
 
-it('renders leave decisions and loan disbursement actions in their permitted panels', function () {
+it('renders leave decisions and loan disbursement actions for permitted users', function () {
     $this->actingAs(User::factory()->create(['role' => UserRole::HR]));
-    Filament\Facades\Filament::setCurrentPanel(Filament\Facades\Filament::getPanel('hr'));
+    Filament\Facades\Filament::setCurrentPanel(Filament\Facades\Filament::getDefaultPanel());
     Livewire\Livewire::test(ManageLeaveRequests::class)->assertSuccessful();
     $this->actingAs(User::factory()->create(['role' => UserRole::Finance]));
-    Filament\Facades\Filament::setCurrentPanel(Filament\Facades\Filament::getPanel('finance'));
+    Filament\Facades\Filament::setCurrentPanel(Filament\Facades\Filament::getDefaultPanel());
     Livewire\Livewire::test(ManageEmployeeLoans::class)->assertSuccessful();
     $this->artisan('hr:audit-records')->expectsOutput('No records were changed.')->assertSuccessful();
 });

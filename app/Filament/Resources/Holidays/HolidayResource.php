@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\Holidays;
 
 use App\Filament\Resources\Holidays\Pages\ManageHolidays;
+use App\Filament\Support\PermissionResource;
 use App\Filament\Tables\Filters\DateRangeFilter;
 use App\Models\Holiday;
 use BackedEnum;
@@ -10,14 +11,13 @@ use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
-use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 
-class HolidayResource extends Resource
+class HolidayResource extends PermissionResource
 {
     protected static ?string $model = Holiday::class;
 

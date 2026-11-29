@@ -3,8 +3,8 @@
 namespace App\Filament\Resources\CashDeposits\Pages;
 
 use App\Filament\Resources\CashDeposits\CashDepositResource;
+use App\Filament\Resources\Pages\CreateRecord;
 use App\Models\CashDeposit;
-use Filament\Resources\Pages\CreateRecord;
 
 class CreateCashDeposit extends CreateRecord
 {

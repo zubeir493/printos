@@ -30,7 +30,7 @@ test('file uploads are globally protected against submitted path tampering', fun
 });
 
 test('posted financial records cannot be bulk deleted from list tables', function (string $page): void {
-    Filament::setCurrentPanel(Filament::getPanel('finance'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
 
     $this->actingAs(User::factory()->create([
         'role' => UserRole::Finance,
@@ -68,7 +68,7 @@ test('payment void audit metadata is persisted', function (): void {
 });
 
 test('invoice paid status must come from payment records', function (): void {
-    Filament::setCurrentPanel(Filament::getPanel('finance'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
 
     $this->actingAs(User::factory()->create([
         'role' => UserRole::Finance,

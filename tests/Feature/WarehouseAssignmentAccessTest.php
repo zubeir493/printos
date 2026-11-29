@@ -48,7 +48,7 @@ it('limits warehouse resource lists, direct records, and search by role and assi
     $staff = User::factory()->create(['role' => UserRole::Warehouse]);
     $staff->warehouses()->attach($assigned);
     $this->actingAs($staff);
-    Filament::setCurrentPanel(Filament::getPanel('warehouse'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
 
     Livewire::test(ListStockMovements::class)
         ->assertCanSeeTableRecords([$movement])
@@ -56,9 +56,9 @@ it('limits warehouse resource lists, direct records, and search by role and assi
     expect(WarehouseResource::getEloquentQuery()->pluck('id')->all())->toBe([$assigned->id])
         ->and(DispatchResource::getGlobalSearchEloquentQuery()->pluck('id')->all())->toBe([$dispatch->id])
         ->and(GoodsReceiptResource::getEloquentQuery()->pluck('id')->all())->toBe([$receipt->id]);
-    $this->get(StockMovementResource::getUrl('view', ['record' => $movement], panel: 'warehouse'))->assertOk();
-    $this->get(StockMovementResource::getUrl('view', ['record' => $otherMovement], panel: 'warehouse'))->assertRedirect('/warehouse');
-    $this->get(DispatchResource::getUrl('view', ['record' => $otherDispatch], panel: 'warehouse'))->assertRedirect('/warehouse');
+    $this->get(StockMovementResource::getUrl('view', ['record' => $movement]))->assertOk();
+    $this->get(StockMovementResource::getUrl('view', ['record' => $otherMovement]))->assertRedirect('/');
+    $this->get(DispatchResource::getUrl('view', ['record' => $otherDispatch]))->assertRedirect('/');
     expect(fn () => $otherDispatch->update(['status' => 'completed']))->toThrow(HttpException::class, 'not assigned')
         ->and(fn () => $receipt->update(['warehouse_id' => $other->id]))->toThrow(HttpException::class, 'not assigned');
 
@@ -79,7 +79,7 @@ it('limits stock overview even when selected warehouse state is outside the assi
     $staff = User::factory()->create(['role' => UserRole::Warehouse]);
     $staff->warehouses()->attach($assigned);
     $this->actingAs($staff);
-    Filament::setCurrentPanel(Filament::getPanel('warehouse'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
 
     Livewire::test(StockOverview::class)
         ->assertSet('warehouse_id', $assigned->id)
@@ -100,11 +100,11 @@ it('enforces warehouse assignments for adjustment and transfer writes and forms'
     $staff = User::factory()->create(['role' => UserRole::Warehouse]);
     $staff->warehouses()->attach([$assigned->id, $secondAssigned->id]);
     $this->actingAs($staff);
-    Filament::setCurrentPanel(Filament::getPanel('warehouse'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
 
     expect(StockAdjustmentResource::getEloquentQuery()->pluck('id')->all())->toBe([$adjustment->id])
         ->and(StockTransferResource::getEloquentQuery()->pluck('id')->all())->toBe([$transfer->id]);
-    $this->get(StockTransferResource::getUrl('edit', ['record' => $outsideTransfer], panel: 'warehouse'))->assertRedirect('/warehouse');
+    $this->get(StockTransferResource::getUrl('edit', ['record' => $outsideTransfer]))->assertRedirect('/');
     Livewire::test(CreateStockAdjustment::class)
         ->assertFormFieldExists('warehouse_id', checkFieldUsing: fn ($field): bool => collect($field->getOptions())->keys()->doesntContain($other->id));
 

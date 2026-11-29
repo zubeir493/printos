@@ -30,7 +30,7 @@ use Livewire\Livewire;
 uses(RefreshDatabase::class);
 
 test('standalone invoice issuance is unavailable and historical PDFs can still be viewed', function (): void {
-    Filament::setCurrentPanel(Filament::getPanel('finance'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
 
     $this->actingAs(User::factory()->create([
         'role' => UserRole::Finance,
@@ -51,7 +51,7 @@ test('standalone invoice issuance is unavailable and historical PDFs can still b
         'file_path' => 'invoices/historical-invoice.pdf',
     ]);
 
-    $this->get(InvoiceResource::getUrl('create'))->assertRedirect('/finance');
+    $this->get(InvoiceResource::getUrl('create'))->assertRedirect('/');
     expect(InvoiceResource::canCreate())->toBeFalse();
     $this->get(InvoiceResource::getUrl('view', ['record' => $invoice]))->assertSuccessful();
     Livewire::test(ListInvoices::class)
@@ -62,7 +62,7 @@ test('standalone invoice issuance is unavailable and historical PDFs can still b
 });
 
 test('creating an order-backed invoice stores its generated PDF', function (): void {
-    Filament::setCurrentPanel(Filament::getPanel('finance'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
     config(['filesystems.private_disk' => 'local']);
     Storage::fake('local');
 
@@ -94,7 +94,7 @@ test('creating an order-backed invoice stores its generated PDF', function (): v
 });
 
 test('an order-backed invoice with a failed email stays unsent and shows a failure notification', function (): void {
-    Filament::setCurrentPanel(Filament::getPanel('finance'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
 
     $this->actingAs(User::factory()->create([
         'role' => UserRole::Finance,
@@ -124,7 +124,7 @@ test('an order-backed invoice with a failed email stays unsent and shows a failu
 });
 
 test('invoice edit actions transition status without exposing the status field', function (): void {
-    Filament::setCurrentPanel(Filament::getPanel('finance'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
 
     $this->actingAs(User::factory()->create([
         'role' => UserRole::Finance,
@@ -164,7 +164,7 @@ test('invoice edit actions transition status without exposing the status field',
 });
 
 test('an overdue invoice with a recorded payment cannot be cancelled', function (): void {
-    Filament::setCurrentPanel(Filament::getPanel('finance'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
     $this->actingAs(User::factory()->create(['role' => UserRole::Finance]));
     $invoice = releaseDraftInvoice(['email' => 'finance@example.com']);
     $invoice->update(['status' => 'overdue', 'balance_due' => (float) $invoice->total_amount - 10]);
@@ -180,7 +180,7 @@ test('an overdue invoice with a recorded payment cannot be cancelled', function 
 });
 
 test('emailing an invoice from the table marks open invoices as sent', function (): void {
-    Filament::setCurrentPanel(Filament::getPanel('finance'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
 
     $this->actingAs(User::factory()->create([
         'role' => UserRole::Finance,
@@ -276,7 +276,7 @@ function releaseDraftInvoice(array $partnerAttributes): Invoice
 }
 
 test('high risk receivables aggregates multiple order balances without full group by errors', function (): void {
-    Filament::setCurrentPanel(Filament::getPanel('finance'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
 
     $this->actingAs(User::factory()->create([
         'role' => UserRole::Finance,
@@ -327,7 +327,7 @@ test('high risk receivables aggregates multiple order balances without full grou
 });
 
 test('the high risk receivables reminder action sends a reminder email to the customer', function (): void {
-    Filament::setCurrentPanel(Filament::getPanel('finance'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
 
     $this->actingAs(User::factory()->create([
         'role' => UserRole::Finance,
@@ -363,7 +363,7 @@ test('the high risk receivables reminder action sends a reminder email to the cu
 });
 
 test('activity logs are visible only to admins', function (): void {
-    Filament::setCurrentPanel(Filament::getPanel('finance'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
 
     $this->actingAs(User::factory()->create([
         'role' => UserRole::Finance,

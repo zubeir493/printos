@@ -191,7 +191,7 @@ it('calculates an overnight second period and its overtime on the following date
 
 it('saves multiple selected shifts through the weekly editor', function (): void {
     PayPolicy::factory()->create();
-    Filament::setCurrentPanel(Filament::getPanel('hr'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
     $component = Livewire::test(WorkAssignmentsRelationManager::class, ['ownerRecord' => $this->employee, 'pageClass' => EditEmployee::class])->mountAction(TestAction::make('create')->table())->set('mountedActions.0.data.effective_from', '2026-11-01')->set('mountedActions.0.data.reason', 'Weekly setup');
     $days = $component->get('mountedActions.0.data.days');
     foreach ($days as &$day) {
@@ -244,7 +244,7 @@ it('rejects a replacement schedule overlapping the previous assignment overnight
 });
 
 it('rolls back an overlapping weekly pattern in the editor', function (): void {
-    Filament::setCurrentPanel(Filament::getPanel('hr'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
     $night = Shift::factory()->create(['start_time' => '22:00:00', 'end_time' => '06:00:00', 'break_start' => null, 'break_end' => null]);
     $early = Shift::factory()->create(['start_time' => '05:00:00', 'end_time' => '09:00:00', 'break_start' => null, 'break_end' => null]);
     $component = Livewire::test(WorkAssignmentsRelationManager::class, ['ownerRecord' => $this->employee, 'pageClass' => EditEmployee::class])->mountAction(TestAction::make('create')->table())->set('mountedActions.0.data.effective_from', '2026-11-01')->set('mountedActions.0.data.reason', 'Weekly setup');
@@ -261,7 +261,7 @@ it('rolls back an overlapping weekly pattern in the editor', function (): void {
 
 it('saves and edits multiple shifts through the employee date override form', function (): void {
     assignSplitWork($this);
-    Filament::setCurrentPanel(Filament::getPanel('hr'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
     Livewire::test(ShiftOverridesRelationManager::class, ['ownerRecord' => $this->employee, 'pageClass' => EditEmployee::class])
         ->callAction(TestAction::make('create')->table(), ['date' => '2026-11-04', 'shift_ids' => [$this->morning->id, $this->evening->id], 'reason' => 'Extra day'])
         ->assertHasNoActionErrors();
@@ -291,7 +291,7 @@ it('changes payroll fingerprints when only a secondary override shift changes', 
 
 it('shows every assigned period in the employee shift editor', function (): void {
     assignSplitWork($this);
-    Filament::setCurrentPanel(Filament::getPanel('hr'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
     $assignment = $this->employee->workAssignments()->firstOrFail();
     $component = Livewire::test(WorkAssignmentsRelationManager::class, ['ownerRecord' => $this->employee, 'pageClass' => EditEmployee::class])
         ->mountAction(TestAction::make('edit')->table($assignment));
@@ -301,7 +301,7 @@ it('shows every assigned period in the employee shift editor', function (): void
 
 it('shows override overlap errors on the shift field', function (): void {
     assignSplitWork($this);
-    Filament::setCurrentPanel(Filament::getPanel('hr'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
     $overlap = Shift::factory()->create(['start_time' => '10:00:00', 'end_time' => '14:00:00', 'break_start' => null, 'break_end' => null]);
     Livewire::test(ShiftOverridesRelationManager::class, ['ownerRecord' => $this->employee, 'pageClass' => EditEmployee::class])
         ->callAction(TestAction::make('create')->table(), ['date' => '2026-11-04', 'shift_ids' => [$this->morning->id, $overlap->id], 'reason' => 'Conflict'])

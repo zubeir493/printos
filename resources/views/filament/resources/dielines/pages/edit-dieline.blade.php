@@ -57,10 +57,14 @@
                 </button>
 
                 <div class="dieline-download-menu" x-cloak x-show="open" x-transition.origin.bottom.left>
-                    <button type="button" wire:click="refreshImpositionPreview" x-on:click="open = false; $dispatch('open-modal', { id: 'dieline-imposition-picker' })">Impose on sheet</button>
+                    @if (\App\Support\Permissions::allows('dielines', 'impose'))
+                        <button type="button" wire:click="refreshImpositionPreview" x-on:click="open = false; $dispatch('open-modal', { id: 'dieline-imposition-picker' })">Impose on sheet</button>
+                    @endif
+                    @if (\App\Support\Permissions::allows('dielines', 'instant_formats'))
                     <button type="button" wire:click="downloadInstantSvg" x-on:click="open = false">Download SVG</button>
                     <button type="button" wire:click="downloadInstantPdf" x-on:click="open = false">Download PDF</button>
                     <button type="button" wire:click="downloadInstantDxf" x-on:click="open = false">Download DXF</button>
+                    @endif
                 </div>
             </div>
         </aside>
@@ -70,6 +74,7 @@
         </main>
     </form>
 
+    @if (\App\Support\Permissions::allows('dielines', 'impose'))
     <x-filament::modal id="dieline-imposition-picker" width="md" heading="Impose on sheet">
         <form wire:submit="startImposition" class="space-y-5">
             <div class="grid grid-cols-2 gap-4">
@@ -107,6 +112,7 @@
             </div>
         </form>
     </x-filament::modal>
+    @endif
 
     <x-filament::modal id="dieline-template-picker" width="6xl" heading="Choose a dieline" description="Browse the shapes, then select a blueprint to start with its recommended measurements.">
         @php($cards = $this->templateCards())

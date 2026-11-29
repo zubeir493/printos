@@ -2,7 +2,7 @@
 
 namespace App\Filament\Resources\Users\Tables;
 
-use App\UserRole;
+use App\Models\User;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\BulkActionGroup;
@@ -10,7 +10,6 @@ use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
-use Filament\Support\Colors\Color;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
@@ -26,39 +25,14 @@ class UsersTable
                 TextColumn::make('email')
                     ->label('Email address')
                     ->searchable(),
-                TextColumn::make('role')
+                TextColumn::make('userRole.name')
+                    ->label('Role')
+                    ->placeholder(fn (User $record): string => $record->role?->name ?? 'Unassigned')
                     ->badge()
-                    ->color(function ($state): string|array {
-                        $roleValue = is_string($state) ? $state : ($state instanceof UserRole ? $state->value : (string) $state);
-
-                        return match ($roleValue) {
-                            'admin' => Color::Indigo,
-                            'operations' => 'info',
-                            'finance' => 'warning',
-                            'sales' => 'success',
-                            'retail' => Color::Lime,
-                            'hr' => Color::Purple,
-                            'design' => Color::Pink,
-                            'typist' => Color::Teal,
-                            'production' => Color::Orange,
-                            'warehouse' => Color::Cyan,
-                            default => 'gray',
-                        };
-                    })
                     ->searchable(),
             ])
             ->filters([
-                SelectFilter::make('role')
-                    ->options([
-                        UserRole::Admin->value => 'Admin',
-                        UserRole::Design->value => 'Design',
-                        UserRole::Typist->value => 'Typist',
-                        UserRole::Operations->value => 'Operations',
-                        UserRole::Finance->value => 'Finance',
-                        UserRole::Sales->value => 'Sales',
-                        UserRole::Retail->value => 'Retail',
-                        UserRole::HR->value => 'HR',
-                    ]),
+                SelectFilter::make('user_role_id')->relationship('userRole', 'name')->label('Role'),
             ])
             ->recordActions([
                 ActionGroup::make([
@@ -86,7 +60,7 @@ class UsersTable
             ])
             ->toolbarActions([
                 BulkActionGroup::make([
-                    DeleteBulkAction::make(),
+                    DeleteBulkAction::make()->authorizeIndividualRecords(),
                 ]),
             ]);
     }

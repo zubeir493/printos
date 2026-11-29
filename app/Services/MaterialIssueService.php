@@ -11,6 +11,7 @@ use App\Notifications\MaterialIssueApprovalRequestedNotification;
 use App\Notifications\MaterialIssueDecisionNotification;
 use App\Notifications\MaterialsIssuedNotification;
 use App\Support\NotificationRecipients;
+use App\Support\Permissions;
 use App\Support\WarehouseAccess;
 use App\UserRole;
 use Illuminate\Support\Facades\DB;
@@ -101,7 +102,7 @@ class MaterialIssueService
         $actor ??= auth()->user();
         DB::transaction(function () use ($approval, $actor, $notes) {
             $this->lockActiveJob($approval->materialRequest->job_order_id, $actor);
-            if ($actor && ! in_array($actor->role, [UserRole::Admin, UserRole::Operations], true)) {
+            if ($actor && ! Permissions::allows('material-issue-approvals', 'approve', in_array(Permissions::legacyRole($actor), [UserRole::Admin, UserRole::Operations], true), $actor)) {
                 abort(403);
             }
             $approval = MaterialIssueApproval::query()
@@ -159,7 +160,7 @@ class MaterialIssueService
     public function reject(MaterialIssueApproval $approval, ?User $actor = null, ?string $notes = null): void
     {
         $actor ??= auth()->user();
-        if ($actor && ! in_array($actor->role, [UserRole::Admin, UserRole::Operations], true)) {
+        if ($actor && ! Permissions::allows('material-issue-approvals', 'reject', in_array(Permissions::legacyRole($actor), [UserRole::Admin, UserRole::Operations], true), $actor)) {
             abort(403);
         }
         DB::transaction(function () use ($approval, $actor, $notes) {

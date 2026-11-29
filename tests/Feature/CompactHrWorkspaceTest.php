@@ -152,7 +152,7 @@ it('rolls back company settings and policy revisions when payroll is finalized',
 it('lets finance manage payroll settings without changing company settings or employee shifts', function (): void {
     $assignment = EmployeeWorkAssignment::factory()->create(['effective_from' => '2026-10-01']);
     $this->actingAs(User::factory()->create(['role' => UserRole::Finance]));
-    Filament::setCurrentPanel(Filament::getPanel('finance'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
     $settings = Setting::getSettings();
     $component = Livewire::test(Settings::class);
     expect($component->instance()->form->getComponent(fn ($component): bool => $component instanceof Tabs)->getActiveTab())->toBe(1);

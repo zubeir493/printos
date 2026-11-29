@@ -3,8 +3,8 @@
 namespace App\Filament\Resources\ExpenseTrackingItems\Pages;
 
 use App\Filament\Resources\ExpenseTrackingItems\ExpenseTrackingItemResource;
+use App\Filament\Resources\Pages\ManageRecords;
 use Filament\Actions\CreateAction;
-use Filament\Resources\Pages\ManageRecords;
 
 class ManageExpenseTrackingItems extends ManageRecords
 {

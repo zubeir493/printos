@@ -31,7 +31,7 @@ test('production users are notified when a production plan is approved', functio
         ProductionPlanApprovedNotification::class,
         fn (ProductionPlanApprovedNotification $notification): bool => $notification
             ->toWebPush($productionUser, new stdClass)
-            ->toArray()['data']['url'] === route('filament.production.resources.production-plans.view', ['record' => $plan])
+            ->toArray()['data']['url'] === route('filament.admin.resources.production-plans.view', ['record' => $plan])
     );
 });
 
@@ -57,7 +57,7 @@ test('operations users are notified when production reports are generated and su
         ProductionReportGeneratedNotification::class,
         fn (ProductionReportGeneratedNotification $notification): bool => $notification
             ->toWebPush($operationsUser, new stdClass)
-            ->toArray()['data']['url'] === route('filament.operations.resources.production-reports.view', ['record' => $report])
+            ->toArray()['data']['url'] === route('filament.admin.resources.production-reports.view', ['record' => $report])
     );
 
     $report->update(['status' => 'submitted']);

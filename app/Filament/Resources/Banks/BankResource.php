@@ -8,15 +8,15 @@ use App\Filament\Resources\Banks\Pages\ListBanks;
 use App\Filament\Resources\Banks\Schemas\BankForm;
 use App\Filament\Resources\Banks\Tables\BanksTable;
 use App\Filament\Support\PanelAccess;
+use App\Filament\Support\PermissionResource;
 use App\Models\Bank;
 use BackedEnum;
-use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 
-class BankResource extends Resource
+class BankResource extends PermissionResource
 {
     protected static ?string $model = Bank::class;
 

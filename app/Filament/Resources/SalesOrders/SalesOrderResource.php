@@ -10,17 +10,17 @@ use App\Filament\Resources\SalesOrders\RelationManagers\PaymentsRelationManager;
 use App\Filament\Resources\SalesOrders\Schemas\SalesOrderForm;
 use App\Filament\Resources\SalesOrders\Tables\SalesOrdersTable;
 use App\Filament\Support\PanelAccess;
+use App\Filament\Support\PermissionResource;
 use App\Models\SalesOrder;
 use BackedEnum;
 use Filament\GlobalSearch\Actions\Action;
-use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
-class SalesOrderResource extends Resource
+class SalesOrderResource extends PermissionResource
 {
     protected static ?string $model = SalesOrder::class;
 
@@ -40,14 +40,14 @@ class SalesOrderResource extends Resource
         ];
     }
 
-    public static function canCreate(): bool
+    protected static function allowsCreate(): bool
     {
-        return PanelAccess::canManageSalesOrders();
+        return static::permits('create', PanelAccess::canManageSalesOrders());
     }
 
-    public static function canEdit($record): bool
+    protected static function allowsEdit($record): bool
     {
-        return PanelAccess::canManageSalesOrders();
+        return static::permits('update', PanelAccess::canManageSalesOrders());
     }
 
     public static function form(Schema $schema): Schema
@@ -58,7 +58,7 @@ class SalesOrderResource extends Resource
     public static function table(Table $table): Table
     {
         return SalesOrdersTable::configure($table)
-            ->recordUrl(fn ($record) => static::getUrl('view', ['record' => $record]));
+            ->recordUrl(static::recordViewUrl(...));
     }
 
     public static function getEloquentQuery(): Builder

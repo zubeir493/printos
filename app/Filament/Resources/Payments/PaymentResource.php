@@ -8,17 +8,17 @@ use App\Filament\Resources\Payments\Pages\ViewPayment;
 use App\Filament\Resources\Payments\Schemas\PaymentForm;
 use App\Filament\Resources\Payments\Tables\PaymentsTable;
 use App\Filament\Support\PanelAccess;
+use App\Filament\Support\PermissionResource;
 use App\Models\Payment;
 use App\Support\Money;
 use BackedEnum;
-use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
-class PaymentResource extends Resource
+class PaymentResource extends PermissionResource
 {
     protected static ?string $model = Payment::class;
 
@@ -26,17 +26,17 @@ class PaymentResource extends Resource
 
     protected static ?int $navigationSort = 210;
 
-    public static function canViewAny(): bool
+    protected static function allowsViewAny(): bool
     {
-        return PanelAccess::canAccessFinanceSection();
+        return static::permits('viewAny', PanelAccess::canAccessFinanceSection());
     }
 
-    public static function canEdit(Model $record): bool
+    protected static function allowsEdit(Model $record): bool
     {
         return false;
     }
 
-    public static function canDelete(Model $record): bool
+    protected static function allowsDelete(Model $record): bool
     {
         return false;
     }
@@ -68,7 +68,7 @@ class PaymentResource extends Resource
     public static function table(Table $table): Table
     {
         return PaymentsTable::configure($table)
-            ->recordUrl(fn ($record) => static::getUrl('view', ['record' => $record]));
+            ->recordUrl(static::recordViewUrl(...));
     }
 
     public static function getEloquentQuery(): Builder

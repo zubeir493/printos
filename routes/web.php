@@ -6,7 +6,15 @@ use App\Http\Controllers\JobOrderPrintController;
 use App\Http\Controllers\PrivateStorageController;
 use App\Http\Controllers\ProformaDownloadController;
 use App\Http\Controllers\WebPushSubscriptionController;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
+
+Route::get('{legacyPanel}/{path?}', function (Request $request, string $legacyPanel, ?string $path = null) {
+    $query = $request->getQueryString();
+
+    return redirect()->to(url('/'.ltrim($path ?? '', '/')).($query ? '?'.$query : ''));
+})->whereIn('legacyPanel', ['design', 'finance', 'hr', 'operations', 'production', 'retail', 'sales', 'typist', 'warehouse'])
+    ->where('path', '.*');
 
 Route::get('login-home', function () {
     return redirect()->route('filament.admin.auth.login');

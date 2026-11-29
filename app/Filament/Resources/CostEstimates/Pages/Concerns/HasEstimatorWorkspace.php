@@ -48,7 +48,13 @@ trait HasEstimatorWorkspace
 
     public function estimatorCanEdit(): bool
     {
-        return ! $this instanceof ViewCostEstimate && CostEstimateResource::canEdit($this->record ?? null);
+        if ($this instanceof ViewCostEstimate) {
+            return false;
+        }
+
+        return ($this->record ?? null) instanceof CostEstimate
+            ? CostEstimateResource::canEdit($this->record)
+            : CostEstimateResource::canCreate();
     }
 
     public function addEstimatorFinish(string $operation): void

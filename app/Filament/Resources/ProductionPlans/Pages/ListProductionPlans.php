@@ -2,9 +2,9 @@
 
 namespace App\Filament\Resources\ProductionPlans\Pages;
 
+use App\Filament\Resources\Pages\ListRecords;
 use App\Filament\Resources\ProductionPlans\ProductionPlanResource;
 use Filament\Actions\CreateAction;
-use Filament\Resources\Pages\ListRecords;
 
 class ListProductionPlans extends ListRecords
 {

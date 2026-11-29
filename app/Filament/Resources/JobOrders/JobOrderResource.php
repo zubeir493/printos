@@ -10,20 +10,19 @@ use App\Filament\Resources\JobOrders\Schemas\JobOrderForm;
 use App\Filament\Resources\JobOrders\Schemas\JobOrderTicket;
 use App\Filament\Resources\JobOrders\Tables\JobOrdersTable;
 use App\Filament\Support\PanelAccess;
+use App\Filament\Support\PermissionResource;
 use App\Models\JobOrder;
 use App\Support\Money;
+use App\UserRole;
 use BackedEnum;
-use Filament\Facades\Filament;
 use Filament\GlobalSearch\Actions\Action;
-use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Facades\Gate;
 
-class JobOrderResource extends Resource
+class JobOrderResource extends PermissionResource
 {
     protected static ?string $model = JobOrder::class;
 
@@ -35,29 +34,19 @@ class JobOrderResource extends Resource
 
     public static function getGlobalSearchActions(Model $record): array
     {
-        return [
-            Action::make('view')
+        return array_values(array_filter([
+            static::canView($record) ? Action::make('view')
                 ->label('View')
-                ->url(static::getUrl('view', ['record' => $record])),
-            Action::make('edit')
+                ->url(static::getUrl('view', ['record' => $record])) : null,
+            static::canEdit($record) ? Action::make('edit')
                 ->label('Edit')
-                ->url(static::getUrl('edit', ['record' => $record])),
-        ];
-    }
-
-    public static function canCreate(): bool
-    {
-        return PanelAccess::canManageJobOrders();
-    }
-
-    public static function canEdit($record): bool
-    {
-        return PanelAccess::canManageJobOrders() && Gate::allows('update', $record);
+                ->url(static::getUrl('edit', ['record' => $record])) : null,
+        ]));
     }
 
     public static function getNavigationBadge(): ?string
     {
-        $count = JobOrder::query()->inProgress()->count();
+        $count = static::getEloquentQuery()->inProgress()->count();
 
         return $count > 0 ? (string) $count : null;
     }
@@ -75,7 +64,7 @@ class JobOrderResource extends Resource
     public static function table(Table $table): Table
     {
         return JobOrdersTable::configure($table)
-            ->recordUrl(fn ($record) => static::getUrl('view', ['record' => $record]));
+            ->recordUrl(static::recordViewUrl(...));
     }
 
     public static function getRelations(): array
@@ -84,7 +73,7 @@ class JobOrderResource extends Resource
             RelationManagers\ArtworksRelationManager::class,
             RelationManagers\TextFilesRelationManager::class,
         ];
-        if (! in_array(Filament::getCurrentPanel()?->getId(), ['design', 'typist'], true)) {
+        if (! auth()->user()?->hasOperationalRole(UserRole::Design) && ! auth()->user()?->hasOperationalRole(UserRole::Typist)) {
             $relations[] = RelationManagers\MaterialRequestsRelationManager::class;
         }
 
@@ -120,19 +109,21 @@ class JobOrderResource extends Resource
         return array_filter([
             'Customer' => $record->partner?->name,
             'Status' => ucfirst((string) $record->status),
-            'Total' => $record->isInternal() ? null : Money::format($record->total),
+            'Total' => $record->isInternal() || ! PanelAccess::canSeeMoneyValues() ? null : Money::format($record->total),
         ]);
     }
 
     public static function getEloquentQuery(): Builder
     {
         $query = parent::getEloquentQuery()->with(['partner', 'designer', 'typist', 'proforma', 'costEstimate', 'outputInventoryItem', 'productionWarehouse'])->withSum('productionMovements', 'quantity')->withSum(['payments' => fn ($query) => $query->whereNull('voided_at')], 'amount');
-        $panel = Filament::getCurrentPanel()?->getId();
-        if ($panel === 'design') {
+        $user = auth()->user();
+        if ($user?->hasOperationalRole(UserRole::Design)) {
             $query->where('designer_id', auth()->id())->whereNotIn('status', ['draft', 'cancelled']);
-        } elseif ($panel === 'typist') {
+        }
+        if ($user?->hasOperationalRole(UserRole::Typist)) {
             $query->where('typist_id', auth()->id())->where('status', '!=', 'cancelled');
-        } elseif ($panel === 'production') {
+        }
+        if ($user?->hasOperationalRole(UserRole::Production)) {
             $query->where('status', 'production')->whereNull('production_completed_at');
         }
 
@@ -141,7 +132,7 @@ class JobOrderResource extends Resource
 
     public static function getGlobalSearchEloquentQuery(): Builder
     {
-        if (! PanelAccess::canManageJobOrders()) {
+        if (! static::canViewAny()) {
             return static::getModel()::query()->whereRaw('1 = 0');
         }
 

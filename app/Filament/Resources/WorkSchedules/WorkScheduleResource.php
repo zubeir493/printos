@@ -3,10 +3,10 @@
 namespace App\Filament\Resources\WorkSchedules;
 
 use App\Filament\Resources\WorkSchedules\Pages\ManageWorkSchedules;
+use App\Filament\Support\PermissionResource;
 use App\Models\WorkSchedule;
-use Filament\Resources\Resource;
 
-class WorkScheduleResource extends Resource
+class WorkScheduleResource extends PermissionResource
 {
     protected static ?string $model = WorkSchedule::class;
 

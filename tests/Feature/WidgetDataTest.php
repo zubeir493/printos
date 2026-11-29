@@ -14,6 +14,7 @@ use App\Models\JobOrder;
 use App\Models\Partner;
 use App\Models\Payment;
 use App\Models\PurchaseOrder;
+use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);
@@ -108,7 +109,7 @@ test('artwork pipeline separates missing uploads from approval stages', function
     ]);
 });
 
-test('bank balance mix widget reports active bank balances and is registered on admin and finance panels', function () {
+test('bank balance mix widget reports active bank balances and is available to administrators and finance users', function () {
     Bank::create([
         'name' => 'Main',
         'code' => 'MAIN',
@@ -147,8 +148,9 @@ test('bank balance mix widget reports active bank balances and is registered on 
         'Main' => 1500.0,
     ]);
 
-    expect(file_get_contents(app_path('Providers/Filament/AdminPanelProvider.php')))->toContain(BankBalanceMixWidget::class);
-    expect(file_get_contents(app_path('Providers/Filament/FinancePanelProvider.php')))->toContain(BankBalanceMixWidget::class);
+    expect(Filament::getDefaultPanel()->getWidgets())->toContain(BankBalanceMixWidget::class);
+    expect(config('permissions.dashboard_widgets.admin'))->toContain(BankBalanceMixWidget::class);
+    expect(config('permissions.dashboard_widgets.finance'))->toContain(BankBalanceMixWidget::class);
 });
 
 test('production queue stat counts task statuses that actually represent production queue work', function () {
@@ -258,25 +260,23 @@ test('cashflow activity heatmap counts daily inbound and outbound payments', fun
     expect($data['entries'][today()->toDateString()])->toBe(420.0);
 });
 
-test('dashboard providers register filawidgets replacements', function () {
+test('the shared dashboard has widget groups for existing workspaces', function () {
     $expectations = [
-        'AdminPanelProvider.php' => ['ExecutivePulseWidget::class', 'OperationalBottlenecksWidget::class', 'BankBalanceMixWidget::class'],
-        'FinancePanelProvider.php' => ['BankBalanceMixWidget::class', 'ReceivablesRiskWidget::class', 'InvoiceCollectionRateWidget::class', 'CashflowActivityWidget::class'],
-        'SalesPanelProvider.php' => ['SalesMomentumWidget::class', 'SalesStageMixWidget::class', 'SalesCompletionRateWidget::class'],
-        'ProductionPanelProvider.php' => ['MachineOutputPaceWidget::class', 'MachineLoadMixWidget::class', 'ProductionCompletionWidget::class'],
-        'WarehousePanelProvider.php' => ['LogisticsActivityWidget::class', 'WipAvailabilityWidget::class', 'StockMovementPulseWidget::class'],
-        'DesignPanelProvider.php' => ['ArtworkPipelineWidget::class', 'DesignQueueWidget::class', 'DesignCompletionRateWidget::class'],
-        'HrPanelProvider.php' => ['WorkforceMixWidget::class', 'AttendanceActivityWidget::class', 'LeaveApprovalRateWidget::class'],
-        'RetailPanelProvider.php' => ['CounterDemandWidget::class', 'RefillPressureWidget::class'],
-        'OperationsPanelProvider.php' => ['JobPipelineMixWidget::class', 'PriorityJobValueWidget::class'],
+        'admin' => ['ExecutivePulseWidget::class', 'OperationalBottlenecksWidget::class', 'BankBalanceMixWidget::class'],
+        'finance' => ['BankBalanceMixWidget::class', 'ReceivablesRiskWidget::class', 'InvoiceCollectionRateWidget::class', 'CashflowActivityWidget::class'],
+        'sales' => ['SalesMomentumWidget::class', 'SalesStageMixWidget::class', 'SalesCompletionRateWidget::class'],
+        'production' => ['MachineOutputPaceWidget::class', 'MachineLoadMixWidget::class', 'ProductionCompletionWidget::class'],
+        'warehouse' => ['LogisticsActivityWidget::class', 'WipAvailabilityWidget::class', 'StockMovementPulseWidget::class'],
+        'design' => ['ArtworkPipelineWidget::class', 'DesignQueueWidget::class', 'DesignCompletionRateWidget::class'],
+        'hr' => ['WorkforceMixWidget::class', 'AttendanceActivityWidget::class', 'LeaveApprovalRateWidget::class'],
+        'retail' => ['CounterDemandWidget::class', 'RefillPressureWidget::class'],
+        'operations' => ['JobPipelineMixWidget::class', 'PriorityJobValueWidget::class'],
     ];
 
-    foreach ($expectations as $provider => $widgets) {
-        $contents = file_get_contents(app_path("Providers/Filament/{$provider}"));
+    foreach ($expectations as $role => $widgets) {
+        $registered = array_map(fn (string $widget): string => class_basename($widget).'::class', config("permissions.dashboard_widgets.{$role}"));
 
-        foreach ($widgets as $widget) {
-            expect($contents)->toContain($widget);
-        }
+        expect($registered)->toContain(...$widgets);
     }
 });
 

@@ -42,7 +42,7 @@ class UrgentProductionQueue extends BaseWidget
             ->actions([
                 ActionGroup::make([
                     Action::make('View')
-                        ->url(fn (JobOrder $record): string => JobOrderResource::getUrl('view', ['record' => $record], panel: 'design'))
+                        ->url(fn (JobOrder $record): string => JobOrderResource::getUrl('view', ['record' => $record]))
                         ->icon('heroicon-m-eye'),
                 ]),
             ]);

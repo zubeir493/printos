@@ -8,16 +8,17 @@ use App\Filament\Resources\Expenses\Pages\ViewExpense;
 use App\Filament\Resources\Expenses\Schemas\ExpenseInfolist;
 use App\Filament\Resources\Expenses\Tables\ExpensesTable;
 use App\Filament\Support\PanelAccess;
+use App\Filament\Support\PermissionResource;
 use App\Models\Payment;
 use BackedEnum;
-use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
-use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
+use Illuminate\Auth\Access\Response;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use UnitEnum;
 
-class ExpenseResource extends Resource
+class ExpenseResource extends PermissionResource
 {
     protected static ?string $model = Payment::class;
 
@@ -27,22 +28,28 @@ class ExpenseResource extends Resource
 
     protected static ?string $navigationParentItem = 'Payments';
 
-    public static function canViewAny(): bool
+    public static function getAuthorizationResponse(string|UnitEnum $action, ?Model $record = null): Response
     {
-        return PanelAccess::canAccessFinanceSection();
+        $ability = $action instanceof BackedEnum ? $action->value : $action;
+
+        if (in_array($ability, ['viewAny', 'view'], true)) {
+            return static::permits($ability, PanelAccess::canAccessFinanceSection()) ? Response::allow() : Response::deny();
+        }
+
+        return parent::getAuthorizationResponse($action, $record);
     }
 
-    public static function canCreate(): bool
+    protected static function allowsCreate(): bool
     {
         return false;
     }
 
-    public static function canEdit(Model $record): bool
+    protected static function allowsEdit(Model $record): bool
     {
         return false;
     }
 
-    public static function canDelete(Model $record): bool
+    protected static function allowsDelete(Model $record): bool
     {
         return false;
     }
@@ -55,7 +62,7 @@ class ExpenseResource extends Resource
     public static function table(Table $table): Table
     {
         return ExpensesTable::configure($table)
-            ->recordUrl(fn($record) => static::getUrl('view', ['record' => $record]));
+            ->recordUrl(static::recordViewUrl(...));
     }
 
     public static function getEloquentQuery(): Builder

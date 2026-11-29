@@ -11,15 +11,15 @@ use App\Filament\Resources\PurchaseOrders\RelationManagers\PaymentsRelationManag
 use App\Filament\Resources\PurchaseOrders\Schemas\PurchaseOrderForm;
 use App\Filament\Resources\PurchaseOrders\Tables\PurchaseOrdersTable;
 use App\Filament\Support\PanelAccess;
+use App\Filament\Support\PermissionResource;
 use App\Models\PurchaseOrder;
 use BackedEnum;
-use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 
-class PurchaseOrderResource extends Resource
+class PurchaseOrderResource extends PermissionResource
 {
     protected static ?string $model = PurchaseOrder::class;
 
@@ -27,24 +27,24 @@ class PurchaseOrderResource extends Resource
 
     protected static ?int $navigationSort = 180;
 
-    public static function canCreate(): bool
+    protected static function allowsCreate(): bool
     {
-        return PanelAccess::canManagePurchaseOrders();
+        return static::permits('create', PanelAccess::canManagePurchaseOrders());
     }
 
-    public static function canEdit($record): bool
+    protected static function allowsEdit($record): bool
     {
-        return PanelAccess::canManagePurchaseOrders() && $record->status === 'draft';
+        return static::permits('update', PanelAccess::canManagePurchaseOrders()) && $record->status === 'draft';
     }
 
-    public static function canDelete($record): bool
+    protected static function allowsDelete($record): bool
     {
-        return PanelAccess::canManagePurchaseOrders() && $record->status === 'draft';
+        return static::permits('delete', PanelAccess::canManagePurchaseOrders()) && $record->status === 'draft';
     }
 
-    public static function canDeleteAny(): bool
+    protected static function allowsDeleteAny(): bool
     {
-        return PanelAccess::canManagePurchaseOrders();
+        return static::permits('deleteAny', PanelAccess::canManagePurchaseOrders());
     }
 
     public static function getNavigationBadge(): ?string
@@ -63,7 +63,7 @@ class PurchaseOrderResource extends Resource
     public static function table(Table $table): Table
     {
         return PurchaseOrdersTable::configure($table)
-            ->recordUrl(fn ($record) => static::getUrl('view', ['record' => $record]));
+            ->recordUrl(static::recordViewUrl(...));
     }
 
     public static function getEloquentQuery(): Builder

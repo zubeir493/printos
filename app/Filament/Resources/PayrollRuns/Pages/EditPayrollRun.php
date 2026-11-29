@@ -19,6 +19,7 @@ use App\Services\Hr\RecalculatePayrollRegisterRow;
 use App\Services\Hr\ReviewOvertime;
 use App\Support\FiscalCalendar;
 use App\Support\Money;
+use App\Support\Permissions;
 use Carbon\CarbonImmutable;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
@@ -397,6 +398,8 @@ class EditPayrollRun extends EditRecord
 
     public function downloadPayslip(int $rowId): StreamedResponse
     {
+        abort_unless(Permissions::allows('payroll-runs', 'payslip'), 403);
+
         return app(ExportPayrollDocuments::class)->payslip($this->record->employees()->findOrFail($rowId));
     }
 
@@ -415,16 +418,22 @@ class EditPayrollRun extends EditRecord
 
     public function approveOvertimeEntry(int $entryId): void
     {
+        abort_unless(Permissions::allows('payroll-runs', 'approveOvertimeEntry'), 403);
+
         $this->setOvertimeEntryStatus($entryId, PayrollOvertimeEntry::STATUS_APPROVED);
     }
 
     public function rejectOvertimeEntry(int $entryId): void
     {
+        abort_unless(Permissions::allows('payroll-runs', 'rejectOvertimeEntry'), 403);
+
         $this->setOvertimeEntryStatus($entryId, PayrollOvertimeEntry::STATUS_REJECTED);
     }
 
     public function addPayrollDetailLineItem(string $type, ?string $selectedCode = null): void
     {
+        abort_unless(Permissions::allows('payroll-runs', 'editPayrollDetails'), 403);
+
         $isEarning = $type === 'earning';
         $code = $selectedCode ?: ($isEarning ? $this->newEarningType : $this->newDeductionType);
 
@@ -451,11 +460,15 @@ class EditPayrollRun extends EditRecord
 
     public function editPayrollDetailLine(string $type, string $code, ?int $index = null): void
     {
+        abort_unless(Permissions::allows('payroll-runs', 'editPayrollDetails'), 403);
+
         $this->editingPayrollDetailLine = $type.':'.$code.($index === null ? '' : ':'.$index);
     }
 
     public function removePayrollDetailLineItem(string $type, string $code, ?int $index = null): void
     {
+        abort_unless(Permissions::allows('payroll-runs', 'editPayrollDetails'), 403);
+
         if ($this->isBuiltInAdjustment($code)) {
             $this->detailForm[$code] = '0';
         } else {
@@ -475,12 +488,16 @@ class EditPayrollRun extends EditRecord
 
     public function updatePayrollDetailLine(): void
     {
+        abort_unless(Permissions::allows('payroll-runs', 'editPayrollDetails'), 403);
+
         $this->editingPayrollDetailLine = null;
         $this->savePayrollDetails(false);
     }
 
     public function removePayrollEmployee(int $payrollRunEmployeeId): void
     {
+        abort_unless(Permissions::allows('payroll-runs', 'removePayrollEmployee'), 403);
+
         DB::transaction(function () use ($payrollRunEmployeeId): void {
             $this->record = $this->record->newQuery()->lockForUpdate()->findOrFail($this->record->id);
             Gate::authorize('update', $this->record);
@@ -545,6 +562,8 @@ class EditPayrollRun extends EditRecord
      */
     public function addPayrollEmployees(array $employeeIds): void
     {
+        abort_unless(Permissions::allows('payroll-runs', 'addEmployee'), 403);
+
         DB::transaction(function () use ($employeeIds): void {
             $this->record = $this->record->newQuery()->lockForUpdate()->findOrFail($this->record->id);
             Gate::authorize('update', $this->record);
@@ -578,6 +597,8 @@ class EditPayrollRun extends EditRecord
 
     public function savePayrollDetails(bool $notify = true): void
     {
+        abort_unless(Permissions::allows('payroll-runs', 'editPayrollDetails'), 403);
+
         DB::transaction(function () use ($notify): void {
             $this->record = $this->record->newQuery()->lockForUpdate()->findOrFail($this->record->id);
             Gate::authorize('update', $this->record);

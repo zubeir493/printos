@@ -10,14 +10,14 @@ use App\Filament\Resources\CostEstimates\RelationManagers\CostEstimateLinesRelat
 use App\Filament\Resources\CostEstimates\Schemas\CostEstimateForm;
 use App\Filament\Resources\CostEstimates\Tables\CostEstimatesTable;
 use App\Filament\Support\PanelAccess;
+use App\Filament\Support\PermissionResource;
 use App\Models\CostEstimate;
 use BackedEnum;
-use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 
-class CostEstimateResource extends Resource
+class CostEstimateResource extends PermissionResource
 {
     protected static ?string $model = CostEstimate::class;
 
@@ -25,24 +25,24 @@ class CostEstimateResource extends Resource
 
     protected static ?int $navigationSort = 10;
 
-    public static function canAccess(): bool
+    protected static function allowsViewAny(): bool
     {
-        return PanelAccess::canSeeMoneyValues();
+        return static::permits('viewAny', PanelAccess::canSeeMoneyValues());
     }
 
-    public static function canEdit($record): bool
+    protected static function allowsEdit($record): bool
     {
-        return static::canAccess() && ($record?->isEditable() ?? true);
+        return static::permits('update', PanelAccess::canSeeMoneyValues()) && ($record?->isEditable() ?? true);
     }
 
-    public static function canCreate(): bool
+    protected static function allowsCreate(): bool
     {
-        return static::canAccess();
+        return static::permits('create', PanelAccess::canSeeMoneyValues());
     }
 
-    public static function canView($record): bool
+    protected static function allowsView($record): bool
     {
-        return static::canAccess();
+        return static::permits('view', PanelAccess::canSeeMoneyValues());
     }
 
     public static function form(Schema $schema): Schema
@@ -53,7 +53,7 @@ class CostEstimateResource extends Resource
     public static function table(Table $table): Table
     {
         return CostEstimatesTable::configure($table)
-            ->recordUrl(fn (CostEstimate $record): string => static::getUrl('view', ['record' => $record]));
+            ->recordUrl(static::recordViewUrl(...));
     }
 
     public static function getEloquentQuery(): Builder

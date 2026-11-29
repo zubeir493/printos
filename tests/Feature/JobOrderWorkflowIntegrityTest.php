@@ -87,7 +87,7 @@ it('reopens production after output correction and clears completion timestamps'
 });
 
 it('allows operations to approve existing text files on active job views', function (): void {
-    Filament::setCurrentPanel(Filament::getPanel('operations'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
     $this->actingAs(User::factory()->create(['role' => UserRole::Operations]));
     $job = JobOrder::factory()->create(['status' => 'design']);
     $text = $job->textFiles()->create(['filename' => 'text.pdf', 'original_name' => 'text.pdf', 'is_approved' => false]);
@@ -98,7 +98,7 @@ it('allows operations to approve existing text files on active job views', funct
 });
 
 it('prevents production staff from issuing materials through relation managers', function (): void {
-    Filament::setCurrentPanel(Filament::getPanel('production'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
     $this->actingAs(User::factory()->create(['role' => UserRole::Production]));
     $job = JobOrder::factory()->create(['status' => 'production']);
     expect(Gate::allows('manageMaterials', $job))->toBeFalse();
@@ -114,7 +114,7 @@ it('prevents production staff from issuing materials through relation managers',
 
 it('stores same named artwork uploads separately for different jobs', function (): void {
     Storage::fake('s3');
-    Filament::setCurrentPanel(Filament::getPanel('operations'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
     $this->actingAs(User::factory()->create(['role' => UserRole::Operations]));
     foreach (JobOrder::factory()->count(2)->create(['status' => 'design']) as $job) {
         Livewire::test(ListArtworks::class)
@@ -128,7 +128,7 @@ it('stores same named artwork uploads separately for different jobs', function (
 });
 
 it('returns materials to their respective source warehouses', function (): void {
-    Filament::setCurrentPanel(Filament::getPanel('warehouse'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
     $this->actingAs(User::factory()->create(['role' => UserRole::Warehouse]));
     $job = JobOrder::factory()->create(['status' => 'production']);
     $item = InventoryItem::factory()->create(['type' => 'raw_material']);
@@ -224,7 +224,7 @@ it('eager loads the parent job for relation action authorization', function (): 
     $job->artworks()->create(['filename' => 'artwork.pdf', 'is_approved' => false]);
     $job->textFiles()->create(['filename' => 'text.pdf', 'original_name' => 'text.pdf', 'is_approved' => false]);
     $job->materialRequests()->create(['inventory_item_id' => InventoryItem::factory()->create()->id, 'required_quantity' => 1, 'requested_quantity' => 1]);
-    Filament::setCurrentPanel(Filament::getPanel('operations'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
     $this->actingAs(User::factory()->create(['role' => UserRole::Operations]));
     foreach ([ArtworksRelationManager::class, TextFilesRelationManager::class, MaterialRequestsRelationManager::class] as $manager) {
         $component = Livewire::test($manager, ['ownerRecord' => $job, 'pageClass' => ViewJobOrder::class]);

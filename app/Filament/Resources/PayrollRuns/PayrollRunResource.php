@@ -6,6 +6,7 @@ use App\Filament\Resources\PayrollRuns\Pages\CreatePayrollRun;
 use App\Filament\Resources\PayrollRuns\Pages\EditPayrollRun;
 use App\Filament\Resources\PayrollRuns\Pages\ListPayrollRuns;
 use App\Filament\Resources\PayrollRuns\RelationManagers\PayrollRunEmployeesRelationManager;
+use App\Filament\Support\PermissionResource;
 use App\Filament\Tables\Filters\DateRangeFilter;
 use App\Models\Bank;
 use App\Models\PayrollRun;
@@ -31,7 +32,6 @@ use Filament\Forms\Components\Select as ActionSelect;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
-use Filament\Resources\Resource;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
@@ -42,7 +42,7 @@ use Filament\Tables\Table;
 use Illuminate\Support\Facades\DB;
 use Malzariey\FilamentDaterangepickerFilter\Fields\DateRangePicker;
 
-class PayrollRunResource extends Resource
+class PayrollRunResource extends PermissionResource
 {
     protected static ?string $model = PayrollRun::class;
 

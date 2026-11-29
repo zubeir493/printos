@@ -58,7 +58,7 @@ class JobProductionCosting
     {
         DB::transaction(function () use ($job, $costs, $actual): void {
             $locked = JobOrder::query()->lockForUpdate()->findOrFail($job->id);
-            Gate::authorize('editCostWorksheet', $locked);
+            Gate::authorize('editCostWorksheet', [$locked, $actual ? 'record_actual_costs' : 'record_estimated_costs']);
             $status = (string) $locked->status;
             if ($actual ? ! in_array($status, ['production', 'completed'], true) : (! in_array($status, ['draft', 'design'], true) || $locked->proforma_task_id)) {
                 throw ValidationException::withMessages(['costs' => 'This section of the cost worksheet is locked at the current stage.']);
@@ -89,7 +89,7 @@ class JobProductionCosting
     {
         DB::transaction(function () use ($job, $estimateId): void {
             $locked = JobOrder::query()->lockForUpdate()->findOrFail($job->id);
-            Gate::authorize('editCostWorksheet', $locked);
+            Gate::authorize('editCostWorksheet', [$locked, 'link_cost_estimate']);
             if (! in_array((string) $locked->status, ['draft', 'design'], true) || $locked->proforma_task_id) {
                 throw ValidationException::withMessages(['cost_estimate_id' => 'The cost estimate is locked at the current stage.']);
             }
@@ -113,7 +113,7 @@ class JobProductionCosting
     {
         DB::transaction(function () use ($job): void {
             $locked = JobOrder::query()->lockForUpdate()->findOrFail($job->id);
-            Gate::authorize('reviewProductionCost', $locked);
+            Gate::authorize('reviewProductionCost', [$locked, 'approve_production_estimate']);
             if (! in_array((string) $locked->status, ['draft', 'design'], true) || array_sum($locked->estimated_production_costs ?? []) <= 0) {
                 throw ValidationException::withMessages(['costs' => 'Record a positive estimated production cost before approval.']);
             }
@@ -126,7 +126,7 @@ class JobProductionCosting
     {
         DB::transaction(function () use ($job, $warehouseId, $inventoryItemId, $taxCode): void {
             $locked = JobOrder::query()->lockForUpdate()->findOrFail($job->id);
-            Gate::authorize('reviewProductionCost', $locked);
+            Gate::authorize('reviewProductionCost', [$locked, 'receive_finished_stock']);
             if ($locked->stock_received_at) {
                 return;
             }

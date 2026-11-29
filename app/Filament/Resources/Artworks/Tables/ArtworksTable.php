@@ -2,17 +2,18 @@
 
 namespace App\Filament\Resources\Artworks\Tables;
 
+use App\Filament\Support\PanelAccess;
 use App\Filament\Tables\Filters\DateRangeFilter;
 use App\Mail\ShareArtwork;
 use App\Models\EmailLog;
 use App\Models\JobOrder;
+use App\Support\Permissions;
 use App\Support\PrivateStorage;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
-use Filament\Facades\Filament;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
@@ -82,7 +83,7 @@ class ArtworksTable
                         ->icon('heroicon-m-check-badge')
                         ->color('gray')
                         ->hidden(fn ($record) => $record->is_approved)
-                        ->visible(fn () => in_array(Filament::getCurrentPanel()?->getId(), ['admin', 'operations']))
+                        ->visible(fn () => Permissions::allows('artworks', 'approve', PanelAccess::legacyRoleIs('admin', 'operations')))
                         ->requiresConfirmation()
                         ->modalHeading('Approve Artwork')
                         ->modalDescription('Mark this artwork as approved? The task status will update automatically.')

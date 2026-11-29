@@ -136,7 +136,7 @@ test('assigned warehouse staff are notified when stock reaches minimum level', f
         LowStockNotification::class,
         fn (LowStockNotification $notification): bool => $notification
             ->toWebPush($warehouseUser, new stdClass)
-            ->toArray()['data']['url'] === route('filament.warehouse.resources.inventory-items.view', ['record' => $item])
+            ->toArray()['data']['url'] === route('filament.admin.resources.inventory-items.view', ['record' => $item])
     );
     Notification::assertNotSentTo($unassignedUser, LowStockNotification::class);
 });

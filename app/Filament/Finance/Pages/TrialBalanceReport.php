@@ -7,6 +7,7 @@ use App\Models\Account;
 use App\Services\Accounting\FinancialReportService;
 use App\Support\FiscalCalendar;
 use App\Support\Money;
+use App\Support\Permissions;
 use BackedEnum;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\ExportAction;
@@ -44,6 +45,11 @@ class TrialBalanceReport extends Page implements HasForms, HasTable
     protected static string|UnitEnum|null $navigationGroup = 'Financial Reports';
 
     protected string $view = 'filament.finance.pages.trial-balance-report';
+
+    public static function canAccess(): bool
+    {
+        return Permissions::allows(static::getSlug(), 'viewAny');
+    }
 
     public string $startDate;
 

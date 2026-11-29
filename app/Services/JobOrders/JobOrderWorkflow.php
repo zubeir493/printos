@@ -17,7 +17,15 @@ class JobOrderWorkflow
                 return;
             }
             if (auth()->check()) {
-                Gate::authorize('manageWorkflow', $locked);
+                $action = match ($status) {
+                    'design' => 'activate',
+                    'production' => 'send_to_production',
+                    'completed' => 'complete',
+                    'cancelled' => 'cancel_job_order',
+                    default => null,
+                };
+                abort_unless($action, 403);
+                Gate::authorize('runWorkflowAction', [$locked, $action]);
             }
             if ($status === 'production' && ($issues = $locked->productionReleaseIssues()) !== []) {
                 throw ValidationException::withMessages(['status' => $issues]);

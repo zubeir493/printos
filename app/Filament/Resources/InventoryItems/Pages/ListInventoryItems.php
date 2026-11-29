@@ -5,12 +5,12 @@ namespace App\Filament\Resources\InventoryItems\Pages;
 use App\Filament\Exports\InventoryItemExporter;
 use App\Filament\Imports\InventoryItemImporter;
 use App\Filament\Resources\InventoryItems\InventoryItemResource;
+use App\Filament\Resources\Pages\ListRecords;
 use App\Filament\Widgets\StockOverviewStats;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\CreateAction;
 use Filament\Actions\ExportAction;
 use Filament\Actions\ImportAction;
-use Filament\Resources\Pages\ListRecords;
 
 class ListInventoryItems extends ListRecords
 {

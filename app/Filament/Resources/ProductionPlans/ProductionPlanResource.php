@@ -8,15 +8,15 @@ use App\Filament\Resources\ProductionPlans\Pages\ListProductionPlans;
 use App\Filament\Resources\ProductionPlans\Pages\ViewProductionPlan;
 use App\Filament\Resources\ProductionPlans\Schemas\ProductionPlanForm;
 use App\Filament\Resources\ProductionPlans\Tables\ProductionPlansTable;
+use App\Filament\Support\PermissionResource;
 use App\Models\ProductionPlan;
 use BackedEnum;
-use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 
-class ProductionPlanResource extends Resource
+class ProductionPlanResource extends PermissionResource
 {
     protected static ?string $model = ProductionPlan::class;
 
@@ -29,12 +29,12 @@ class ProductionPlanResource extends Resource
         return ProductionPlanForm::configure($schema);
     }
 
-    public static function canEdit($record): bool
+    protected static function allowsEdit($record): bool
     {
         return $record?->status === 'draft';
     }
 
-    public static function canDelete($record): bool
+    protected static function allowsDelete($record): bool
     {
         return $record?->status === 'draft';
     }
@@ -42,7 +42,7 @@ class ProductionPlanResource extends Resource
     public static function table(Table $table): Table
     {
         return ProductionPlansTable::configure($table)
-            ->recordUrl(fn ($record) => static::getUrl('view', ['record' => $record]));
+            ->recordUrl(static::recordViewUrl(...));
     }
 
     public static function getEloquentQuery(): Builder

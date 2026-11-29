@@ -41,7 +41,7 @@ it('takes an internal book from a short draft to reviewed stock without client b
     $warehouse = Warehouse::factory()->create();
     $paper = InventoryItem::factory()->create(['type' => 'raw_material', 'average_cost' => 2]);
     InventoryBalance::create(['inventory_item_id' => $paper->id, 'warehouse_id' => $warehouse->id, 'quantity_on_hand' => 20]);
-    Filament::setCurrentPanel(Filament::getPanel('operations'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
     $this->actingAs(User::factory()->create(['role' => UserRole::Operations]));
 
     Livewire::test(CreateJobOrder::class)->fillForm([
@@ -79,11 +79,11 @@ it('takes an internal book from a short draft to reviewed stock without client b
     expect($job->fresh()->remarks)->toBeNull();
     $operator = auth()->user();
     $this->actingAs(User::factory()->create(['role' => UserRole::Production]));
-    Filament::setCurrentPanel(Filament::getPanel('production'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
     Livewire::test(ViewJobOrder::class, ['record' => $job->id])->assertDontSee('Production costing')
         ->assertActionHidden('receive_finished_stock')->assertActionVisible('log_production');
     $this->actingAs($operator);
-    Filament::setCurrentPanel(Filament::getPanel('operations'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
     Livewire::test(ViewJobOrder::class, ['record' => $job->id])->callAction('log_production', ['quantity' => 4])
         ->assertNotified('Production logged');
     $log->handle($job, null, 6);
@@ -95,7 +95,7 @@ it('takes an internal book from a short draft to reviewed stock without client b
     expect(fn () => $costing->receiveFinishedStock($job, $warehouse->id, null, 'exempt'))->toThrow(AuthorizationException::class);
     $finance = User::factory()->create(['role' => UserRole::Finance]);
     $this->actingAs($finance);
-    Filament::setCurrentPanel(Filament::getPanel('finance'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
     Livewire::test(ViewJobOrder::class, ['record' => $job->id])
         ->callAction('receive_finished_stock', ['warehouse_id' => null, 'sales_tax_code' => 'exempt'])
         ->assertHasFormErrors(['warehouse_id' => 'required']);

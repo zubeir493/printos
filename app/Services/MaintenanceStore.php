@@ -9,6 +9,7 @@ use App\Models\Machine;
 use App\Models\MaintenanceStoreEntry;
 use App\Models\User;
 use App\Models\Warehouse;
+use App\Support\Permissions;
 use App\Support\WarehouseAccess;
 use App\UserRole;
 use Illuminate\Support\Facades\DB;
@@ -21,7 +22,7 @@ class MaintenanceStore
 
     public function checkoutTool(int $inventoryItemId, int $warehouseId, int $employeeId, float $quantity, ?string $dueDate = null, ?string $notes = null): MaintenanceStoreEntry
     {
-        $actor = $this->authorize($warehouseId);
+        $actor = $this->authorize($warehouseId, 'checkoutTool');
         Validator::validate(['quantity' => $quantity, 'due_date' => $dueDate, 'notes' => $notes], [
             'quantity' => ['required', 'integer', 'min:1', 'max:9999999999999'],
             'due_date' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:today'],
@@ -41,7 +42,7 @@ class MaintenanceStore
 
     public function issueSparePart(int $inventoryItemId, int $warehouseId, int $machineId, float $quantity, ?string $reference = null, ?string $notes = null): MaintenanceStoreEntry
     {
-        $actor = $this->authorize($warehouseId);
+        $actor = $this->authorize($warehouseId, 'issueSparePart');
         Validator::validate(['quantity' => $quantity, 'reference' => $reference, 'notes' => $notes], [
             'quantity' => ['required', 'numeric', 'decimal:0,2', 'min:0.01', 'max:9999999999999.99'],
             'reference' => ['nullable', 'string', 'max:120'],
@@ -61,13 +62,13 @@ class MaintenanceStore
 
     public function returnTool(MaintenanceStoreEntry $entry, float $quantity): MaintenanceStoreEntry
     {
-        $this->authorize($entry->warehouse_id);
+        $this->authorize($entry->warehouse_id, 'returnTool');
         Validator::validate(['quantity' => $quantity], ['quantity' => ['required', 'integer', 'min:1', 'max:9999999999999']]);
 
         return DB::transaction(function () use ($entry, $quantity): MaintenanceStoreEntry {
             $checkout = MaintenanceStoreEntry::query()->with(['inventoryItem', 'warehouse'])
                 ->lockForUpdate()->findOrFail($entry->getKey());
-            $this->authorize($checkout->warehouse_id);
+            $this->authorize($checkout->warehouse_id, 'returnTool');
 
             if ($checkout->type !== MaintenanceStoreEntry::TYPE_TOOL_CHECKOUT || $quantity > $checkout->outstandingQuantity()) {
                 throw ValidationException::withMessages(['quantity' => 'Return a quantity no greater than the tools still checked out.']);
@@ -85,7 +86,7 @@ class MaintenanceStore
 
     public function disposeTool(MaintenanceStoreEntry $entry, float $quantity, string $disposition, string $reason): void
     {
-        $actor = $this->authorize($entry->warehouse_id);
+        $actor = $this->authorize($entry->warehouse_id, 'reportToolDisposition');
         Validator::validate(compact('quantity', 'disposition', 'reason'), [
             'quantity' => ['required', 'integer', 'min:1', 'max:9999999999999'],
             'disposition' => ['required', 'in:lost,damaged'],
@@ -94,7 +95,7 @@ class MaintenanceStore
 
         DB::transaction(function () use ($entry, $quantity, $disposition, $reason, $actor): void {
             $checkout = MaintenanceStoreEntry::query()->lockForUpdate()->findOrFail($entry->id);
-            $this->authorize($checkout->warehouse_id);
+            $this->authorize($checkout->warehouse_id, 'reportToolDisposition');
             if ($checkout->type !== MaintenanceStoreEntry::TYPE_TOOL_CHECKOUT || $quantity > $checkout->outstandingQuantity()) {
                 throw ValidationException::withMessages(['quantity' => 'The quantity exceeds the tools still checked out.']);
             }
@@ -143,10 +144,10 @@ class MaintenanceStore
         }, attempts: 3);
     }
 
-    private function authorize(int $warehouseId): User
+    private function authorize(int $warehouseId, string $ability): User
     {
         $actor = auth()->user();
-        abort_unless($actor instanceof User && in_array($actor->role, [UserRole::Admin, UserRole::Warehouse], true), 403);
+        abort_unless($actor instanceof User && Permissions::allows('maintenance-store', $ability, in_array(Permissions::legacyRole($actor), [UserRole::Admin, UserRole::Warehouse], true), $actor), 403);
         WarehouseAccess::authorize($warehouseId, $actor);
 
         return $actor;

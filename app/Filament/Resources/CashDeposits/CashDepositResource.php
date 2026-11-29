@@ -8,14 +8,14 @@ use App\Filament\Resources\CashDeposits\Pages\ListCashDeposits;
 use App\Filament\Resources\CashDeposits\Pages\ViewCashDeposit;
 use App\Filament\Resources\CashDeposits\Schemas\CashDepositForm;
 use App\Filament\Resources\CashDeposits\Tables\CashDepositsTable;
+use App\Filament\Support\PermissionResource;
 use App\Models\CashDeposit;
-use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Schema as DatabaseSchema;
 
-class CashDepositResource extends Resource
+class CashDepositResource extends PermissionResource
 {
     protected static ?string $model = CashDeposit::class;
 

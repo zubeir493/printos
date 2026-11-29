@@ -164,7 +164,7 @@ it('generates private full-size files and a persistent notification with three d
 });
 
 it('renders existing notification downloads without SPA navigation in either dieline panel', function (string $panel): void {
-    Filament::setCurrentPanel(Filament::getPanel($panel));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
     Filament::bootCurrentPanel();
     $imposition = DielineImposition::factory()->create(['user_id' => auth()->id()]);
 
@@ -215,7 +215,7 @@ it('protects another users downloads and rejects unfinished or missing files', f
     $this->get($imposition->downloadUrl('exe'))->assertNotFound();
     Storage::disk('local')->put('missing.pdf', '%PDF-');
     $this->actingAs(User::factory()->create(['role' => UserRole::Design]));
-    $this->get($imposition->downloadUrl('pdf'))->assertRedirect();
+    $this->get($imposition->downloadUrl('pdf'))->assertRedirect('/');
 });
 
 it('cleans partial files on failure and ignores duplicate failure callbacks', function (): void {

@@ -1,5 +1,7 @@
 <?php
 
+use Filament\Facades\Filament;
+
 test('the application default font is Plus Jakarta Sans', function () {
     expect(file_get_contents(resource_path('css/app.css')))
         ->toContain('Plus+Jakarta+Sans:wght@400;500;600;700')
@@ -9,17 +11,6 @@ test('the application default font is Plus Jakarta Sans', function () {
         ->toContain('font-family: var(--font-family);');
 });
 
-test('filament panels use Plus Jakarta Sans', function (string $provider) {
-    expect(file_get_contents(app_path("Providers/Filament/{$provider}")))
-        ->toContain("->font('Plus Jakarta Sans')");
-})->with([
-    'AdminPanelProvider.php',
-    'DesignPanelProvider.php',
-    'FinancePanelProvider.php',
-    'HrPanelProvider.php',
-    'OperationsPanelProvider.php',
-    'ProductionPanelProvider.php',
-    'RetailPanelProvider.php',
-    'SalesPanelProvider.php',
-    'WarehousePanelProvider.php',
-]);
+test('the shared panel uses Plus Jakarta Sans', function () {
+    expect(Filament::getDefaultPanel()->getFontFamily())->toBe('Plus Jakarta Sans');
+});

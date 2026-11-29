@@ -9,17 +9,17 @@ use App\Filament\Resources\Bids\Pages\ViewBid;
 use App\Filament\Resources\Bids\Schemas\BidForm;
 use App\Filament\Resources\Bids\Tables\BidsTable;
 use App\Filament\Support\PanelAccess;
+use App\Filament\Support\PermissionResource;
 use App\Models\Bid;
 use App\Support\Money;
 use BackedEnum;
-use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
-class BidResource extends Resource
+class BidResource extends PermissionResource
 {
     protected static ?string $model = Bid::class;
 
@@ -27,33 +27,33 @@ class BidResource extends Resource
 
     protected static ?string $navigationLabel = 'Bids';
 
-    public static function canViewAny(): bool
+    protected static function allowsViewAny(): bool
     {
-        return PanelAccess::canAccessFinanceSection() || PanelAccess::canManageJobOrders();
+        return static::permits('viewAny', PanelAccess::canAccessFinanceSection() || PanelAccess::canManageJobOrders());
     }
 
-    public static function canCreate(): bool
+    protected static function allowsCreate(): bool
     {
-        return PanelAccess::canManageJobOrders();
+        return static::permits('create', PanelAccess::canManageJobOrders());
     }
 
-    public static function canEdit(Model $record): bool
+    protected static function allowsEdit(Model $record): bool
     {
         return $record instanceof Bid
             && $record->status === Bid::STATUS_DRAFT
-            && PanelAccess::canManageJobOrders();
+            && static::permits('update', PanelAccess::canManageJobOrders());
     }
 
-    public static function canDelete(Model $record): bool
+    protected static function allowsDelete(Model $record): bool
     {
         return $record instanceof Bid
             && $record->status === Bid::STATUS_DRAFT
-            && PanelAccess::canManageJobOrders();
+            && static::permits('delete', PanelAccess::canManageJobOrders());
     }
 
-    public static function canDeleteAny(): bool
+    protected static function allowsDeleteAny(): bool
     {
-        return PanelAccess::canManageJobOrders();
+        return static::permits('deleteAny', PanelAccess::canManageJobOrders());
     }
 
     public static function form(Schema $schema): Schema
@@ -64,7 +64,7 @@ class BidResource extends Resource
     public static function table(Table $table): Table
     {
         return BidsTable::configure($table)
-            ->recordUrl(fn ($record) => static::getUrl('view', ['record' => $record]));
+            ->recordUrl(static::recordViewUrl(...));
     }
 
     public static function getRelations(): array

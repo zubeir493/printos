@@ -2,57 +2,57 @@
 
 namespace App\Filament\Support;
 
-use Filament\Facades\Filament;
+use App\Support\Permissions;
 
 class PanelAccess
 {
-    public static function panelId(): ?string
-    {
-        return Filament::getCurrentOrDefaultPanel()?->getId();
-    }
-
     public static function canAccessWarehouseSection(): bool
     {
-        return in_array(self::panelId(), ['admin', 'warehouse'], true);
+        return Permissions::allows('data-visibility', 'warehouse', self::legacyRoleIs('admin', 'warehouse'));
     }
 
     public static function canAccessFinanceSection(): bool
     {
-        return in_array(self::panelId(), ['admin', 'finance'], true);
+        return Permissions::allows('data-visibility', 'finance', self::legacyRoleIs('admin', 'finance'));
     }
 
     public static function canManageBidBonds(): bool
     {
-        return self::panelId() === 'admin';
+        return self::legacyRoleIs('admin');
     }
 
     public static function canSeeMoneyValues(): bool
     {
-        return in_array(self::panelId(), ['admin', 'finance', 'operations'], true);
+        return Permissions::allows('data-visibility', 'money', self::legacyRoleIs('admin', 'finance', 'operations'));
     }
 
     public static function canApproveMaterialOverIssues(): bool
     {
-        return in_array(self::panelId(), ['admin', 'operations'], true);
+        return self::legacyRoleIs('admin', 'operations');
     }
 
     public static function canManageJobOrders(): bool
     {
-        return in_array(self::panelId(), ['admin', 'operations'], true);
+        return self::legacyRoleIs('admin', 'operations');
     }
 
     public static function canManagePartners(): bool
     {
-        return in_array(self::panelId(), ['admin', 'operations'], true);
+        return self::legacyRoleIs('admin', 'operations');
     }
 
     public static function canManagePurchaseOrders(): bool
     {
-        return in_array(self::panelId(), ['admin', 'operations'], true);
+        return self::legacyRoleIs('admin', 'operations');
     }
 
     public static function canManageSalesOrders(): bool
     {
-        return in_array(self::panelId(), ['admin', 'finance', 'sales', 'retail'], true);
+        return self::legacyRoleIs('admin', 'finance', 'sales', 'retail');
+    }
+
+    public static function legacyRoleIs(string ...$roles): bool
+    {
+        return in_array(Permissions::legacyRole()?->value, $roles, true);
     }
 }

@@ -42,7 +42,7 @@ test('relation manager tabs render in the table toolbar with parent tab switchin
 });
 
 test('relation manager toolbar tabs are omitted for resources with one visible relation', function (): void {
-    Filament::setCurrentPanel(Filament::getPanel('finance'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
     $this->actingAs(User::factory()->create(['role' => UserRole::Finance]));
 
     $html = view('filament.tables.relation-manager-toolbar-tabs', [

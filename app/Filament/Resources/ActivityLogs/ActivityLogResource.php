@@ -5,16 +5,16 @@ namespace App\Filament\Resources\ActivityLogs;
 use App\Filament\Resources\ActivityLogs\Pages\ListActivityLogs;
 use App\Filament\Resources\ActivityLogs\Pages\ViewActivityLog;
 use App\Filament\Resources\ActivityLogs\Tables\ActivityLogsTable;
+use App\Filament\Support\PermissionResource;
 use App\UserRole;
 use BackedEnum;
-use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
 use Illuminate\Support\Facades\Auth;
 use Spatie\Activitylog\Models\Activity;
 
-class ActivityLogResource extends Resource
+class ActivityLogResource extends PermissionResource
 {
     protected static ?string $model = Activity::class;
 
@@ -26,29 +26,29 @@ class ActivityLogResource extends Resource
 
     protected static ?string $slug = 'activity-logs';
 
-    public static function canCreate(): bool
+    protected static function allowsCreate(): bool
     {
         return false;
     }
 
-    public static function canEdit($record): bool
+    protected static function allowsEdit($record): bool
     {
         return false;
     }
 
-    public static function canDelete($record): bool
+    protected static function allowsDelete($record): bool
     {
         return false;
     }
 
-    public static function canViewAny(): bool
+    protected static function allowsViewAny(): bool
     {
-        return Auth::user()?->role === UserRole::Admin;
+        return static::permits('viewAny', Auth::user()?->role === UserRole::Admin);
     }
 
-    public static function canView($record): bool
+    protected static function allowsView($record): bool
     {
-        return Auth::user()?->role === UserRole::Admin;
+        return static::permits('view', Auth::user()?->role === UserRole::Admin);
     }
 
     public static function shouldRegisterNavigation(): bool

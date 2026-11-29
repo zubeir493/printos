@@ -14,6 +14,7 @@ use App\Models\ProductionReport;
 use App\Models\ProductionReportItem;
 use App\Models\ProductionReportMachine;
 use App\Models\User;
+use App\UserRole;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -111,6 +112,8 @@ class ProductionPlanningTest extends TestCase
 
     public function test_approved_plans_and_submitted_reports_are_read_only(): void
     {
+        $this->actingAs(User::factory()->create(['role' => UserRole::Admin]));
+
         $draftPlan = ProductionPlan::create([
             'week_start' => now()->startOfWeek(),
             'week_end' => now()->endOfWeek(),

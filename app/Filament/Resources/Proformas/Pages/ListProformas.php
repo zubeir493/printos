@@ -2,9 +2,9 @@
 
 namespace App\Filament\Resources\Proformas\Pages;
 
+use App\Filament\Resources\Pages\ListRecords;
 use App\Filament\Resources\Proformas\ProformaResource;
 use Filament\Actions\CreateAction;
-use Filament\Resources\Pages\ListRecords;
 
 class ListProformas extends ListRecords
 {

@@ -45,7 +45,7 @@ class ReturnJobMaterials
         DB::transaction(function () use ($job, $items): void {
             $job = JobOrder::query()->lockForUpdate()->findOrFail($job->id);
             if (auth()->check()) {
-                Gate::authorize('returnMaterials', $job);
+                Gate::authorize('returnMaterials', [$job, 'return_materials']);
             }
             foreach ($items as $item) {
                 $quantity = (float) ($item['quantity'] ?? 0);

@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\EmployeeLoans;
 
 use App\Filament\Resources\EmployeeLoans\Pages\ManageEmployeeLoans;
+use App\Filament\Support\PermissionResource;
 use App\Filament\Tables\Filters\DateRangeFilter;
 use App\Models\Bank;
 use App\Models\EmployeeLoan;
@@ -19,7 +20,6 @@ use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
-use Filament\Resources\Resource;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
@@ -31,7 +31,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 
-class EmployeeLoanResource extends Resource
+class EmployeeLoanResource extends PermissionResource
 {
     protected static ?string $model = EmployeeLoan::class;
 

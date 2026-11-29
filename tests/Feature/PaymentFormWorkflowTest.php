@@ -25,7 +25,7 @@ use Livewire\Livewire;
 uses(RefreshDatabase::class);
 
 test('payment form presents payment numbers as generated on save', function (): void {
-    Filament::setCurrentPanel(Filament::getPanel('finance'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
 
     $this->actingAs(User::factory()->create([
         'role' => UserRole::Finance,
@@ -38,7 +38,7 @@ test('payment form presents payment numbers as generated on save', function (): 
 });
 
 test('payment form shows insufficient bank balance as a form error', function (): void {
-    Filament::setCurrentPanel(Filament::getPanel('finance'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
 
     $this->actingAs(User::factory()->create([
         'role' => UserRole::Finance,
@@ -68,7 +68,7 @@ test('payment form shows insufficient bank balance as a form error', function ()
 });
 
 test('payment form keeps transaction type searchable and drives dependent fields', function (): void {
-    Filament::setCurrentPanel(Filament::getPanel('finance'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
 
     $this->actingAs(User::factory()->create([
         'role' => UserRole::Finance,
@@ -127,7 +127,7 @@ test('payment form keeps transaction type searchable and drives dependent fields
 });
 
 test('payment entry forms expose withholding where receipts and supplier payments are created', function (): void {
-    Filament::setCurrentPanel(Filament::getPanel('finance'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
 
     $this->actingAs(User::factory()->create([
         'role' => UserRole::Finance,
@@ -153,7 +153,7 @@ test('payment entry forms expose withholding where receipts and supplier payment
 });
 
 test('expense account default tracking reveals the relevant structured tracking field', function (): void {
-    Filament::setCurrentPanel(Filament::getPanel('finance'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
 
     $this->actingAs(User::factory()->create([
         'role' => UserRole::Finance,
@@ -178,7 +178,7 @@ test('expense account default tracking reveals the relevant structured tracking 
 });
 
 test('tracked direct expenses are created through payments and posted to the ledger', function (): void {
-    Filament::setCurrentPanel(Filament::getPanel('finance'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
 
     $this->actingAs(User::factory()->create([
         'role' => UserRole::Finance,
@@ -232,7 +232,7 @@ test('tracked direct expenses are created through payments and posted to the led
 });
 
 test('petty cash expenses use the separate petty cash workflow', function (): void {
-    Filament::setCurrentPanel(Filament::getPanel('finance'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
 
     $this->actingAs(User::factory()->create([
         'role' => UserRole::Finance,
@@ -296,7 +296,7 @@ test('payments table tabs are all inbound and outbound', function (): void {
 });
 
 test('payments table tabs render in the table toolbar', function (): void {
-    Filament::setCurrentPanel(Filament::getPanel('finance'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
 
     $this->actingAs(User::factory()->create([
         'role' => UserRole::Finance,
@@ -309,7 +309,7 @@ test('payments table tabs render in the table toolbar', function (): void {
 });
 
 test('payments table tabs filter by payment direction', function (): void {
-    Filament::setCurrentPanel(Filament::getPanel('finance'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
 
     $this->actingAs(User::factory()->create([
         'role' => UserRole::Finance,
@@ -334,7 +334,7 @@ test('payments table tabs filter by payment direction', function (): void {
 });
 
 test('payments table keeps only the general payment filters', function (): void {
-    Filament::setCurrentPanel(Filament::getPanel('finance'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
 
     $this->actingAs(User::factory()->create([
         'role' => UserRole::Finance,
@@ -362,7 +362,7 @@ test('payments are view and void only after posting', function (): void {
 });
 
 test('payment table and view page expose the same void action', function (): void {
-    Filament::setCurrentPanel(Filament::getPanel('finance'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
 
     $this->actingAs(User::factory()->create([
         'role' => UserRole::Finance,
@@ -406,7 +406,7 @@ function createPaymentFormBank(string $name, float $currentBalance): Bank
 }
 
 test('employee search is bounded while selected labels remain available', function (): void {
-    Filament::setCurrentPanel(Filament::getPanel('finance'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
     $this->actingAs(User::factory()->create(['role' => UserRole::Finance]));
     $employees = Employee::factory()->count(60)->create(['first_name' => 'Audit']);
     Livewire::test(CreatePayment::class)
@@ -421,7 +421,7 @@ test('employee search is bounded while selected labels remain available', functi
 });
 
 test('tracking searches and selected labels respect active status and type', function (): void {
-    Filament::setCurrentPanel(Filament::getPanel('finance'));
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
     $this->actingAs(User::factory()->create(['role' => UserRole::Finance]));
     $invalid = ExpenseTrackingItem::create(['type' => 'department', 'name' => 'Audit Wrong Type', 'status' => 'active']);
     Livewire::test(CreatePayment::class)->set('data.expense_tracking_type', 'vehicle')

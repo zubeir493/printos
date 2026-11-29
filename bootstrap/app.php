@@ -9,7 +9,6 @@ use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
-use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
@@ -76,28 +75,20 @@ return Application::configure(basePath: dirname(__DIR__))
                 return response()->view('errors.500', [], 500);
             }
 
-            // 403 — redirect authenticated users to their role home; others see the 403 view
-            if ($e instanceof HttpException && $e->getStatusCode() === 403) {
-                if (Auth::check()) {
-                    $redirectPath = Auth::user()->role->getRedirectPath();
-
-                    if (rtrim($request->getPathInfo(), '/') !== rtrim($redirectPath, '/')) {
-                        return new RedirectResponse(url($redirectPath));
-                    }
-                }
+            if ($e instanceof HttpException && $e->getStatusCode() === 403 && Auth::check() && ! $isJsonRequest && $request->getPathInfo() !== '/') {
+                return redirect()->route('filament.admin.pages.dashboard');
             }
 
             // 404 on Filament routes — redirect with notification instead of a full-page error
             if ($e instanceof NotFoundHttpException && $isFilamentRequest) {
                 if (Auth::check()) {
-                    $redirectPath = Auth::user()->role->getRedirectPath();
                     Notification::make()
                         ->title('Page not found')
                         ->body('That page doesn\'t exist or may have been moved.')
                         ->warning()
                         ->send();
 
-                    return new RedirectResponse(url($redirectPath));
+                    return redirect()->route('filament.admin.pages.dashboard');
                 }
             }
 

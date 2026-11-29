@@ -8,13 +8,13 @@ use App\Filament\Resources\PurchaseOrderItems\Pages\ViewPurchaseOrderItem;
 use App\Filament\Resources\PurchaseOrderItems\Schemas\PurchaseOrderItemForm;
 use App\Filament\Resources\PurchaseOrderItems\Tables\PurchaseOrderItemsTable;
 use App\Filament\Support\PanelAccess;
+use App\Filament\Support\PermissionResource;
 use App\Models\PurchaseOrderItem;
-use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 
-class PurchaseOrderItemResource extends Resource
+class PurchaseOrderItemResource extends PermissionResource
 {
     protected static ?string $model = PurchaseOrderItem::class;
 
@@ -24,24 +24,24 @@ class PurchaseOrderItemResource extends Resource
 
     protected static ?string $navigationParentItem = 'Purchase Orders';
 
-    public static function canCreate(): bool
+    protected static function allowsCreate(): bool
     {
         return false;
     }
 
-    public static function canEdit($record): bool
+    protected static function allowsEdit($record): bool
     {
-        return PanelAccess::canManagePurchaseOrders() && $record->purchaseOrder?->status === 'draft';
+        return static::permits('update', PanelAccess::canManagePurchaseOrders()) && $record->purchaseOrder?->status === 'draft';
     }
 
-    public static function canDelete($record): bool
+    protected static function allowsDelete($record): bool
     {
-        return static::canEdit($record);
+        return static::permits('delete', PanelAccess::canManagePurchaseOrders()) && $record->purchaseOrder?->status === 'draft';
     }
 
-    public static function canDeleteAny(): bool
+    protected static function allowsDeleteAny(): bool
     {
-        return PanelAccess::canManagePurchaseOrders();
+        return static::permits('deleteAny', PanelAccess::canManagePurchaseOrders());
     }
 
     public static function form(Schema $schema): Schema
@@ -52,7 +52,7 @@ class PurchaseOrderItemResource extends Resource
     public static function table(Table $table): Table
     {
         return PurchaseOrderItemsTable::configure($table)
-            ->recordUrl(fn ($record) => static::getUrl('view', ['record' => $record]));
+            ->recordUrl(static::recordViewUrl(...));
     }
 
     public static function getEloquentQuery(): Builder

@@ -23,6 +23,7 @@ use App\Models\PurchaseOrderItem;
 use App\Models\SalesOrder;
 use App\Models\StockMovement;
 use App\Models\TextFile;
+use App\Models\User;
 use App\Observers\ArtworkObserver;
 use App\Observers\BankTransferObserver;
 use App\Observers\DispatchObserver;
@@ -44,10 +45,15 @@ use App\Policies\PaymentPolicy;
 use App\Services\Costing\EstimatorRequestContext;
 use App\Services\Costing\SheetLayoutCalculator;
 use App\Services\Dielines\DielineTemplateRegistry;
+use App\Support\Permissions;
+use App\UserRole;
+use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\CreateAction;
 use Filament\Actions\View\ActionsIconAlias;
 use Filament\Forms\Components\FileUpload;
+use Filament\Resources\Pages\EditRecord;
+use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Support\Facades\FilamentIcon;
 use Filament\Support\Facades\FilamentTimezone;
 use Filament\Support\Facades\FilamentView;
@@ -55,6 +61,7 @@ use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\View\TablesRenderHook;
 use Filament\View\PanelsRenderHook;
+use Filament\Widgets\Widget;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Blade;
@@ -92,7 +99,30 @@ class AppServiceProvider extends ServiceProvider
         }
 
         ActionGroup::configureUsing(fn (ActionGroup $group) => $group->color('gray'));
+        Action::configureUsing(fn (Action $action) => $action
+            ->hidden(fn (Action $action): bool => ! Permissions::actionAllowed($action))
+            ->disabled(fn (Action $action): bool => ! Permissions::actionAllowed($action)));
         CreateAction::configureUsing(fn (CreateAction $action) => $action->createAnother(false));
+        Gate::before(Permissions::gate(...));
+        Gate::define('manageUserRoles', fn (User $user): bool => $user->role === UserRole::Admin);
+        Livewire::listen('mount', $this->authorizeDashboardWidget(...));
+        Livewire::listen('hydrate', $this->authorizeDashboardWidget(...));
+        Livewire::listen('hydrate', function (object $component): void {
+            if (! $component instanceof RelationManager) {
+                return;
+            }
+
+            $page = $component->getPageClass();
+            $resource = $page::getResource();
+            $owner = $component->getOwnerRecord();
+
+            abort_unless(
+                (is_subclass_of($page, EditRecord::class) ? $resource::canEdit($owner) : $resource::canView($owner))
+                    && $resource::getEloquentQuery()->whereKey($owner->getKey())->exists()
+                    && $component::canViewForRecord($owner, $page),
+                403,
+            );
+        });
         FilamentIcon::register([
             ActionsIconAlias::IMPORT_ACTION_GROUPED => Heroicon::ArrowDownTray,
             ActionsIconAlias::EXPORT_ACTION_GROUPED => Heroicon::ArrowUpTray,
@@ -180,5 +210,16 @@ class AppServiceProvider extends ServiceProvider
         ProductionPlan::observe(ProductionPlanObserver::class);
         ProductionReport::observe(ProductionReportObserver::class);
         Dispatch::observe(DispatchObserver::class);
+    }
+
+    private function authorizeDashboardWidget(object $component): void
+    {
+        if (! $component instanceof Widget || auth()->user()?->role === UserRole::Admin) {
+            return;
+        }
+
+        if (in_array($component::class, array_merge(...array_values(config('permissions.dashboard_widgets'))), true)) {
+            abort_unless(in_array($component::class, Permissions::dashboardWidgets(), true), 403);
+        }
     }
 }

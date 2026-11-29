@@ -3,7 +3,7 @@
 namespace App\Filament\Resources\MaterialIssueApprovals\Pages;
 
 use App\Filament\Resources\MaterialIssueApprovals\MaterialIssueApprovalResource;
-use Filament\Resources\Pages\ManageRecords;
+use App\Filament\Resources\Pages\ManageRecords;
 
 class ManageMaterialIssueApprovals extends ManageRecords
 {

@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\Dielines\Pages;
 
 use App\Filament\Resources\Dielines\DielineResource;
+use App\Filament\Resources\Pages\ListRecords;
 use App\Models\Dieline;
 use App\Models\JobOrder;
 use App\Services\Dielines\DielineGeometryService;
@@ -10,7 +11,6 @@ use App\Services\Dielines\DielineTemplateRegistry;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
-use Filament\Resources\Pages\ListRecords;
 use Filament\Schemas\Components\Group;
 
 class ListDielines extends ListRecords

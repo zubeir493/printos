@@ -2,7 +2,8 @@
 
 namespace App\Filament\Widgets;
 
-use App\Models\JobOrder;
+use App\Filament\Resources\JobOrders\JobOrderResource;
+use App\Filament\Support\JobQueue;
 use Filament\Widgets\StatsOverviewWidget as BaseWidget;
 use Filament\Widgets\StatsOverviewWidget\Stat;
 
@@ -12,11 +13,10 @@ class JobOrdersStatsWidget extends BaseWidget
 
     protected function getStats(): array
     {
-        $totalJobs = JobOrder::count();
-        $totalValue = JobOrder::sum('total');
-        $activeJobs = JobOrder::inProgress()->count();
-        $lateJobs = JobOrder::late()->count();
-        $completedToday = JobOrder::where('status', 'completed')
+        $jobs = JobOrderResource::getEloquentQuery();
+        $activeJobs = JobQueue::ACTIVE->apply(clone $jobs)->count();
+        $lateJobs = JobQueue::OVERDUE->apply(clone $jobs)->count();
+        $completedToday = $jobs->where('status', 'completed')
             ->whereDate('completed_at', today())
             ->count();
 
@@ -26,7 +26,7 @@ class JobOrdersStatsWidget extends BaseWidget
                 ->descriptionIcon('heroicon-m-cog')
                 ->color($activeJobs > 20 ? 'warning' : 'primary'),
             Stat::make('Late Job Orders', $lateJobs)
-                ->description('Submission date is before today')
+                ->description('Past production deadline')
                 ->descriptionIcon('heroicon-m-exclamation-triangle')
                 ->color($lateJobs > 0 ? 'danger' : 'success'),
             Stat::make('Completed Today', $completedToday)

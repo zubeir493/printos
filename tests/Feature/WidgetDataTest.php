@@ -14,6 +14,8 @@ use App\Models\JobOrder;
 use App\Models\Partner;
 use App\Models\Payment;
 use App\Models\PurchaseOrder;
+use App\Models\User;
+use App\UserRole;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
@@ -35,6 +37,7 @@ function widgetStatsByLabel(object $widget): array
 }
 
 test('design stats use design task queue data instead of active job orders', function () {
+    $this->actingAs(User::factory()->create(['role' => UserRole::Admin]));
     $activeJobOrder = JobOrder::factory()->create(['status' => 'design']);
     JobOrder::factory()->create(['status' => 'draft']);
 
@@ -56,8 +59,8 @@ test('design stats use design task queue data instead of active job orders', fun
 
     $stats = widgetStatsByLabel(new DesignSLAStats);
 
-    expect($stats['Job Design Queue']->getValue())->toBe(1);
-    expect($stats)->toHaveKey('Approved This Week');
+    expect($stats['In design']->getValue())->toBe(1);
+    expect($stats)->toHaveKeys(['Proofs due today', 'Overdue proofs', 'Artwork approvals']);
     expect($stats)->not->toHaveKey('Pending Internal Approval');
 });
 
@@ -186,16 +189,20 @@ test('production queue stat counts task statuses that actually represent product
 });
 
 test('admin and retail stats do not display synthetic or duplicated sparkline charts', function () {
+    $this->actingAs(User::factory()->create(['role' => UserRole::Admin]));
     $adminStats = widgetStatsByLabel(new AdminHealthStats);
     $retailStats = widgetStatsByLabel(new RetailCounterStats);
 
-    expect($adminStats['Cash Conversion Cycle']->getChart())->toBeNull();
-    expect($adminStats['Delayed Dispatches']->getChart())->toBeNull();
-    expect($adminStats['Inventory Shrinkage (30d)']->getChart())->toBeNull();
+    expect(array_keys($adminStats))->toBe(['Active jobs', 'Due today', 'Overdue jobs', 'Artwork approvals']);
+    foreach ($adminStats as $stat) {
+        expect($stat->getChart())->toBeNull();
+    }
     expect($retailStats['Counter Sales Today']->getChart())->toBeNull();
 });
 
 test('operational bottlenecks widget counts open purchase orders using valid workflow statuses', function () {
+    $this->actingAs(User::factory()->create(['role' => UserRole::Admin]));
+
     $supplier = Partner::create([
         'name' => 'Widget Supplier',
         'is_supplier' => true,

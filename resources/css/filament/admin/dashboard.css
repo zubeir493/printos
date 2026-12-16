@@ -1,0 +1,216 @@
+.print-dashboard {
+    .fi-page-header-main-ctn { @apply gap-5 py-6; }
+    .fi-header-actions-ctn { @apply sm:self-center; }
+    .fi-header-subheading { @apply mt-1; }
+    .fi-sc-has-gap { @apply gap-4; }
+
+    /* Department widgets specify spans for different grid sizes. */
+    .fi-grid:has(> .fi-sc-liberated > .fi-wi-widget) {
+        @apply grid-cols-1 items-stretch gap-4 md:grid-cols-2;
+
+        > .fi-sc-liberated > .fi-wi-widget {
+            @apply col-span-1 min-w-0;
+        }
+
+        > .fi-sc-liberated > :is(.dashboard-wide, .fi-wi-stats-overview, .fi-wi-table) {
+            grid-column: 1 / -1;
+        }
+    }
+
+    .fi-wi-widget > .fi-section { @apply h-full; }
+    .fi-wi-widget > .fi-section > .fi-section-content-ctn > .fi-section-content { @apply p-5; }
+
+    .fi-wi-stats-overview {
+        container-type: inline-size;
+        .fi-section-content.fi-grid:has(.queue-stat) {
+            @apply grid-cols-2 gap-3;
+            @container (min-width: 48rem) { @apply grid-cols-4 gap-4; }
+        }
+    }
+
+    .queue-stat {
+        @apply p-4 transition-colors hover:border-primary-300;
+        .fi-wi-stats-overview-stat-content { @apply gap-1.5; }
+        .fi-wi-stats-overview-stat-label-ctn { @apply justify-between gap-1; }
+        .fi-wi-stats-overview-stat-label { @apply text-gray-800; }
+        .fi-wi-stats-overview-stat-label-ctn > .fi-icon { @apply order-last size-7 rounded-lg bg-gray-100 p-1.5 text-gray-500; }
+        &[data-tone=primary] .fi-wi-stats-overview-stat-label-ctn > .fi-icon { @apply bg-primary-50 text-primary-700; }
+        &[data-tone=warning] .fi-wi-stats-overview-stat-label-ctn > .fi-icon { @apply bg-warning-50 text-warning-700; }
+        &[data-tone=danger] .fi-wi-stats-overview-stat-label-ctn > .fi-icon { @apply bg-danger-50 text-danger-700; }
+        .fi-wi-stats-overview-stat-value { @apply text-[1.75rem] leading-9; }
+        .fi-wi-stats-overview-stat-description {
+            @apply justify-between text-gray-600;
+            .fi-icon { @apply size-3.5 text-gray-400; }
+        }
+        &:hover .fi-wi-stats-overview-stat-description .fi-icon { @apply text-primary-600; }
+        @container (max-width: 30rem) {
+            @apply p-3;
+            .fi-wi-stats-overview-stat-label { @apply text-xs; }
+            .fi-wi-stats-overview-stat-label-ctn > .fi-icon { @apply size-5 p-0.5; }
+            .fi-wi-stats-overview-stat-description { @apply text-[.7rem] leading-4; }
+        }
+    }
+}
+
+.fi-wi-stats-overview-stat {
+    @apply p-5;
+    .fi-wi-stats-overview-stat-label { @apply text-[.8rem] font-semibold text-gray-700; }
+    .fi-wi-stats-overview-stat-value { @apply text-2xl font-bold tracking-tight wrap-anywhere; }
+    .fi-wi-stats-overview-stat-description { @apply text-xs leading-5; }
+}
+
+.overview-card {
+    @apply flex h-full min-w-0 flex-col bg-white text-[.8125rem] text-gray-950 tabular-nums;
+    border: var(--panel-border);
+    border-radius: var(--panel-radius);
+    box-shadow: var(--panel-shadow);
+    container-type: inline-size;
+
+    :is(a, button, [tabindex]):focus-visible {
+        @apply outline-2 -outline-offset-2 outline-primary-600;
+    }
+
+    b { @apply font-semibold; }
+}
+
+.overview-heading {
+    @apply flex flex-wrap items-center justify-between gap-2 px-5 py-4;
+    h2 { @apply text-[.92rem] font-bold tracking-tight; }
+    a { @apply inline-flex items-center gap-1 text-xs font-semibold text-primary-700 hover:underline; }
+    svg { @apply size-3.5; }
+}
+
+.overview-unit {
+    @apply ms-1 text-xs font-medium tracking-normal text-gray-500;
+}
+
+.overview-summary {
+    @apply flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 px-5 pb-4 text-xs text-gray-600;
+    strong { @apply text-[1.4rem] leading-7 tracking-tight text-gray-950 wrap-anywhere; }
+}
+
+.overview-row {
+    @apply flex min-h-14 items-center gap-3 border-t border-gray-100 px-5 py-3 transition-colors hover:bg-gray-50;
+    &:last-child { border-radius: 0 0 var(--panel-radius) var(--panel-radius); }
+    > b { @apply max-w-[50%] text-right wrap-anywhere; }
+    .queue-icon { @apply size-[1.125rem] shrink-0 text-gray-500; }
+}
+
+.overview-record {
+    @apply grid min-w-0 flex-1 gap-0.5;
+    b, small { @apply truncate; }
+    small { @apply text-xs text-gray-500; }
+}
+
+.overview-pill {
+    @apply inline-flex shrink-0 items-center rounded-full border border-gray-200 bg-gray-50 px-2 py-1 text-[.7rem] leading-none font-semibold whitespace-nowrap text-gray-700;
+
+    &.is-late { @apply border-danger-100 bg-danger-50 text-danger-700; }
+    &.is-today { @apply border-warning-200 bg-warning-50 text-warning-800; }
+    &.is-positive { @apply border-success-100 bg-success-50 text-success-700; }
+}
+
+.overview-empty {
+    @apply flex min-h-28 flex-1 flex-col items-center justify-center gap-2 border-t border-gray-100 px-5 py-6 text-center text-gray-500;
+    svg { @apply size-6 text-success-600; }
+}
+
+.bank-row {
+    @apply grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-2 px-5 py-2.5;
+    &:last-child { @apply pb-5; }
+    span { @apply truncate; }
+    > div { @apply col-span-full h-1.5 rounded-full bg-gray-100; }
+    > div > div { @apply h-full rounded-full; }
+}
+
+.period-picker {
+    @apply inline-flex gap-0.5 rounded-lg bg-gray-100 p-[3px] text-xs font-semibold text-gray-600;
+    button { @apply cursor-pointer rounded-md px-3 py-1.5 hover:text-gray-950 disabled:cursor-wait; }
+    button[aria-pressed=true] { @apply bg-white text-gray-950 shadow-sm; }
+}
+
+.cash-metrics {
+    @apply grid grid-cols-3 border-y border-gray-100;
+    button {
+        @apply flex min-w-0 cursor-pointer flex-col gap-1 px-5 py-3.5 text-start text-xs font-semibold text-gray-600 hover:bg-gray-50;
+        &[aria-pressed=true] {
+            @apply bg-primary-50/50 text-primary-700;
+            box-shadow: inset 0 -2px var(--primary-600);
+        }
+        + button { @apply border-s border-gray-100; }
+    }
+}
+
+.cash-prior { @apply text-[.72rem] font-normal text-gray-500 wrap-anywhere; }
+.cash-value {
+    @apply flex flex-wrap items-center gap-x-2.5 gap-y-1;
+    strong { @apply text-2xl tracking-tight text-gray-950 wrap-anywhere; }
+}
+
+.cash-plot {
+    @apply grid grid-cols-[auto_1fr] gap-x-3 px-6 pt-8 text-[.7rem] text-gray-500;
+}
+
+.cash-axis {
+    @apply flex h-40 flex-col justify-between text-right leading-none;
+    span { @apply relative h-0 -top-1.5; }
+}
+
+.cash-graph {
+    @apply relative h-40 min-w-0 cursor-crosshair touch-pan-y;
+    > * { @apply pointer-events-none; }
+    svg { @apply absolute inset-0 h-full w-full overflow-visible text-primary-600; }
+}
+
+.cash-marker {
+    @apply absolute inset-y-0 z-10 border-s border-primary-400;
+    &::before {
+        content: "";
+        @apply absolute -left-[5.5px] size-2.5 -translate-y-1/2 rounded-full border-2 border-white bg-primary-600 shadow-sm;
+        top: var(--point-height);
+    }
+}
+
+.cash-tip {
+    @apply absolute start-2 top-1 grid gap-1 rounded-lg bg-gray-900 px-3 py-2 text-xs whitespace-nowrap text-white shadow-lg;
+    &.from-end { @apply start-auto end-2; }
+    div { @apply flex justify-between gap-4; }
+    div:last-child { @apply text-gray-300; }
+}
+
+.cash-dates {
+    @apply relative col-start-2 mt-2 h-5;
+    span { @apply absolute -translate-x-1/2 whitespace-nowrap; }
+    span:first-child { @apply translate-x-0; }
+    span:last-child { @apply -translate-x-full; }
+}
+
+.cash-legend {
+    @apply flex flex-wrap justify-center gap-x-5 gap-y-2 px-4 pt-3 pb-5 text-[.72rem] text-gray-600;
+    span { @apply inline-flex items-center gap-1.5; }
+    span::before { content: ""; @apply w-5 border-t-[2.5px] border-primary-600; }
+    span + span::before { @apply border-dashed border-gray-400; }
+}
+
+@container (max-width: 40rem) {
+    .cash-metrics button { @apply px-2.5 py-3; }
+    .cash-value strong { @apply text-base; }
+    .cash-prior { @apply text-[.65rem]; }
+    .cash-plot { @apply gap-x-2 px-4; }
+    .cash-dates span:not(:first-child, :last-child, :nth-child(3)) { @apply hidden; }
+}
+
+@container (max-width: 28rem) {
+    .cash-metrics {
+        @apply grid-cols-1;
+        button { @apply grid grid-cols-[6rem_1fr] items-center gap-x-2 px-4 py-2.5; }
+        button + button { @apply border-t border-s-0 border-gray-100; }
+        button[aria-pressed=true] { box-shadow: inset 3px 0 var(--primary-600); }
+    }
+    .cash-value { @apply justify-end; }
+    .cash-prior { @apply col-span-full text-end; }
+    .overview-heading, .overview-summary, .overview-row, .bank-row { @apply px-4; }
+    .period-picker button { @apply px-2; }
+    .cash-tip { @apply gap-0 px-2 text-[.65rem]; }
+    .cash-tip div { @apply flex-col gap-0; }
+}

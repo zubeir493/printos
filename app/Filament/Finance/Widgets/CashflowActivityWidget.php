@@ -3,6 +3,7 @@
 namespace App\Filament\Finance\Widgets;
 
 use App\Filament\Widgets\Concerns\HasFilaWidgetMetrics;
+use App\Filament\Widgets\Concerns\RequiresFinanceDashboard;
 use App\Models\Payment;
 use LaravelDaily\FilaWidgets\Data\HeatmapCalendarWidgetData;
 use LaravelDaily\FilaWidgets\Widgets\HeatmapCalendarWidget;
@@ -10,6 +11,7 @@ use LaravelDaily\FilaWidgets\Widgets\HeatmapCalendarWidget;
 class CashflowActivityWidget extends HeatmapCalendarWidget
 {
     use HasFilaWidgetMetrics;
+    use RequiresFinanceDashboard;
 
     protected static ?int $sort = 5;
 

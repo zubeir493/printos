@@ -2,46 +2,36 @@
 
 namespace App\Filament\Design\Widgets;
 
-use App\Filament\Widgets\Concerns\HasFilaWidgetMetrics;
-use App\Models\Artwork;
+use App\Filament\Resources\JobOrders\JobOrderResource;
+use App\Filament\Support\JobQueue;
 use App\Models\JobOrder;
-use LaravelDaily\FilaWidgets\Data\SparklineTableRowData;
-use LaravelDaily\FilaWidgets\Data\SparklineTableWidgetData;
-use LaravelDaily\FilaWidgets\Widgets\SparklineTableWidget;
+use App\Support\Permissions;
+use App\UserRole;
+use Filament\Widgets\Widget;
 
-class DesignQueueWidget extends SparklineTableWidget
+class DesignQueueWidget extends Widget
 {
-    use HasFilaWidgetMetrics;
+    protected string $view = 'filament.widgets.design-queue-widget';
 
-    protected static ?int $sort = 3;
-
-    protected ?string $widgetLabel = 'Design Queue';
-
-    protected string $widgetFormat = 'number';
-
-    protected int $widgetPrecision = 0;
-
-    protected function getData(): SparklineTableWidgetData
+    public static function canView(): bool
     {
-        $periods = $this->comparisonPeriods();
-        $designerId = auth()->id();
-        $assigned = JobOrder::query()
-            ->when($designerId, fn ($query) => $query->where('designer_id', $designerId))
-            ->where('status', 'design');
-        $overdue = JobOrder::query()
-            ->when($designerId, fn ($query) => $query->where('job_orders.designer_id', $designerId))
-            ->where('job_orders.status', 'design')
-            ->whereDate('job_orders.due_date', '<', today());
-        $pendingUploads = JobOrder::query()
-            ->whereNotIn('status', ['completed', 'cancelled'])
-            ->whereDoesntHave('artworks');
-        $pendingApproval = Artwork::query()->where('is_approved', false);
+        return in_array(static::class, Permissions::dashboardWidgets(), true)
+            && JobOrderResource::canViewAny() && Permissions::allows('job-orders', 'view');
+    }
 
-        return SparklineTableWidgetData::fromRows(
-            new SparklineTableRowData('Assigned tasks', $this->countDuring($assigned, $periods['current']), $this->countDuring($assigned, $periods['previous']), $this->sparkline($assigned, 'COUNT(*)', precision: 0), 'number', 0),
-            new SparklineTableRowData('Overdue tasks', $this->countDuring($overdue, $periods['current'], 'job_orders.created_at'), $this->countDuring($overdue, $periods['previous'], 'job_orders.created_at'), $this->sparkline($overdue, 'COUNT(*)', 'job_orders.created_at', 0), 'number', 0, color: 'danger'),
-            new SparklineTableRowData('Uploads pending', $this->countDuring($pendingUploads, $periods['current']), $this->countDuring($pendingUploads, $periods['previous']), $this->sparkline($pendingUploads, 'COUNT(*)', precision: 0), 'number', 0, color: 'warning'),
-            new SparklineTableRowData('Approvals pending', $this->countDuring($pendingApproval, $periods['current']), $this->countDuring($pendingApproval, $periods['previous']), $this->sparkline($pendingApproval, 'COUNT(*)', precision: 0), 'number', 0),
-        );
+    protected function getViewData(): array
+    {
+        $files = auth()->user()->hasOperationalRole(UserRole::Typist) ? 'textFiles' : 'artworks';
+        $jobs = JobQueue::DESIGN->apply(JobOrderResource::getEloquentQuery())
+            ->withoutEagerLoads()
+            ->select(['id', 'name', 'job_order_number', 'designer_id', 'typist_id', 'proof_due_date'])
+            ->withCount([$files.' as uploads_count', $files.' as pending_count' => fn ($query) => $query->where('is_approved', false)])
+            ->orderByRaw('CASE WHEN proof_due_date IS NULL THEN 1 ELSE 0 END')
+            ->orderBy('proof_due_date')
+            ->orderBy('id')
+            ->limit(5)->get()
+            ->filter(fn (JobOrder $job): bool => JobOrderResource::canView($job));
+
+        return ['jobs' => $jobs, 'url' => JobQueue::DESIGN->url()];
     }
 }

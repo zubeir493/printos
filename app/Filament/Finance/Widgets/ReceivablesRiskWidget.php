@@ -2,6 +2,7 @@
 
 namespace App\Filament\Finance\Widgets;
 
+use App\Filament\Widgets\Concerns\RequiresFinanceDashboard;
 use App\Models\Partner;
 use App\Services\Accounting\ReceivablesQuery;
 use App\Support\Money;
@@ -10,6 +11,8 @@ use LaravelDaily\FilaWidgets\Widgets\BreakdownWidget;
 
 class ReceivablesRiskWidget extends BreakdownWidget
 {
+    use RequiresFinanceDashboard;
+
     protected static ?int $sort = 3;
 
     protected ?string $widgetLabel = 'Receivables Risk';

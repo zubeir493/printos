@@ -4,6 +4,7 @@ namespace App\Filament\Resources\JobOrders\Tables;
 
 use App\Filament\Exports\JobOrderExporter;
 use App\Filament\Resources\JobOrders\Actions\JobOrderActions;
+use App\Filament\Support\JobQueue;
 use App\Filament\Support\PanelAccess;
 use App\Filament\Tables\Filters\DateRangeFilter;
 use App\Support\Money;
@@ -16,6 +17,7 @@ use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 
 class JobOrdersTable
 {
@@ -72,6 +74,9 @@ class JobOrdersTable
                     ->sortable(),
             ])
             ->filters([
+                SelectFilter::make('work_queue')
+                    ->options(JobQueue::class)
+                    ->query(fn (Builder $query, array $data): Builder => JobQueue::tryFrom($data['value'] ?? '')?->apply($query) ?? $query),
                 SelectFilter::make('proforma_id')->relationship('proforma', 'proforma_number')->searchable(),
                 SelectFilter::make('production_mode')->label('Job source')->options(['make_to_order' => 'Client job', 'make_to_stock' => 'Internal job']),
                 DateRangeFilter::make('submission_date_range', 'submission_date', 'Submission date'),

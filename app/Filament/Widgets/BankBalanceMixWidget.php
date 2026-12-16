@@ -2,22 +2,23 @@
 
 namespace App\Filament\Widgets;
 
+use App\Filament\Resources\Banks\BankResource;
+use App\Filament\Support\PanelAccess;
 use App\Models\Bank;
 use App\Support\Money;
+use App\Support\Permissions;
+use Filament\Widgets\Widget;
 use LaravelDaily\FilaWidgets\Data\BreakdownWidgetData;
-use LaravelDaily\FilaWidgets\Widgets\BreakdownWidget;
 
-class BankBalanceMixWidget extends BreakdownWidget
+class BankBalanceMixWidget extends Widget
 {
-    protected static ?int $sort = 3;
+    protected string $view = 'filament.widgets.bank-balance-mix-widget';
 
-    protected ?string $widgetLabel = 'Bank Balance Mix';
-
-    protected bool $showDelta = false;
-
-    protected bool $groupOther = true;
-
-    protected ?int $itemLimit = 6;
+    public static function canView(): bool
+    {
+        return in_array(static::class, Permissions::dashboardWidgets(), true)
+            && PanelAccess::canSeeMoneyValues() && BankResource::canViewAny();
+    }
 
     protected function getData(): BreakdownWidgetData
     {
@@ -31,8 +32,17 @@ class BankBalanceMixWidget extends BreakdownWidget
         );
     }
 
-    protected function getWidgetCurrency(): string
+    protected function getViewData(): array
     {
-        return Money::currencyCode();
+        $accounts = collect($this->getData()->items);
+
+        return [
+            'accounts' => $accounts->take(5),
+            'count' => $accounts->count(),
+            'balance' => $accounts->sum('value'),
+            'largest' => $accounts->max(fn ($account): float => abs($account->value)) ?: 1,
+            'currency' => Money::currencyCode(),
+            'url' => BankResource::getUrl(),
+        ];
     }
 }

@@ -34,7 +34,9 @@ use App\Filament\Warehouse\Widgets\WipAvailabilityWidget;
 use App\Filament\Widgets\AdminHealthStats;
 use App\Filament\Widgets\BankBalanceMixWidget;
 use App\Filament\Widgets\ExecutivePulseWidget;
+use App\Filament\Widgets\JobDeadlinesWidget;
 use App\Filament\Widgets\OperationalBottlenecksWidget;
+use App\Filament\Widgets\OverdueCollectionsWidget;
 use App\Models\Account;
 use App\Models\AccountingExport;
 use App\Models\Artwork;
@@ -425,19 +427,20 @@ return [
         'dashboard' => [
             'label' => 'Dashboard widgets',
             'module' => 'dashboards',
-            'description' => 'Control which department KPI cards and charts appear on the home dashboard.',
+            'description' => 'Choose the workspaces this role sees on the dashboard. Combine departments to show their stats first, followed by their queues and charts. Shared widgets appear once.',
             'roles' => [],
             'sensitive' => ['admin', 'finance'],
             'abilities' => [
-                'admin' => 'Admin dashboard widgets',
-                'design' => 'Design dashboard widgets',
-                'finance' => 'Finance dashboard widgets',
-                'hr' => 'HR dashboard widgets',
-                'operations' => 'Operations dashboard widgets',
-                'production' => 'Production dashboard widgets',
-                'retail' => 'Retail dashboard widgets',
-                'sales' => 'Sales dashboard widgets',
-                'warehouse' => 'Warehouse dashboard widgets',
+                'admin' => 'Admin · Job deadlines, approvals, cash flow and work queues',
+                'design' => 'Design · Proof deadlines, artwork and design progress',
+                'typist' => 'Typist · Proof deadlines and text approvals',
+                'finance' => 'Finance · Cash flow, receivables and bank balances',
+                'hr' => 'HR · Staffing, payroll, attendance and leave',
+                'operations' => 'Operations · Job pipeline, deadlines and purchasing',
+                'production' => 'Production · Output, machine load and deadlines',
+                'retail' => 'Retail · Counter sales, demand and replenishment',
+                'sales' => 'Sales · Bookings, pipeline and commitments',
+                'warehouse' => 'Warehouse · Stock, picking and dispatches',
             ],
         ],
         'data-visibility' => [
@@ -1454,17 +1457,27 @@ return [
         'admin' => [
             AdminHealthStats::class,
             ExecutivePulseWidget::class,
+            JobDeadlinesWidget::class,
+            OverdueCollectionsWidget::class,
             OperationalBottlenecksWidget::class,
             BankBalanceMixWidget::class,
         ],
         'design' => [
             DesignSLAStats::class,
-            ArtworkPipelineWidget::class,
             DesignQueueWidget::class,
+            JobDeadlinesWidget::class,
+            ArtworkPipelineWidget::class,
             DesignCompletionRateWidget::class,
+        ],
+        'typist' => [
+            DesignSLAStats::class,
+            DesignQueueWidget::class,
+            JobDeadlinesWidget::class,
         ],
         'finance' => [
             FinancePanelStats::class,
+            ExecutivePulseWidget::class,
+            OverdueCollectionsWidget::class,
             BankBalanceMixWidget::class,
             ReceivablesRiskWidget::class,
             InvoiceCollectionRateWidget::class,
@@ -1478,11 +1491,13 @@ return [
         ],
         'operations' => [
             OperationsPanelStats::class,
+            JobDeadlinesWidget::class,
             JobPipelineMixWidget::class,
             PriorityJobValueWidget::class,
         ],
         'production' => [
             FloorEfficiencyStats::class,
+            JobDeadlinesWidget::class,
             MachineOutputPaceWidget::class,
             MachineLoadMixWidget::class,
             ProductionCompletionWidget::class,

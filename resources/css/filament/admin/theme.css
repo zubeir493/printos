@@ -1,8 +1,97 @@
 @import '../../../../vendor/filament/filament/resources/css/theme.css';
+@import './dashboard.css';
 
 @source '../../../../app/Filament/**/*';
 @source '../../../../resources/views/filament/**/*';
 @source '../../../../vendor/laraveldaily/filawidgets/resources/views/**/*';
+
+:root {
+    --panel-radius: .85rem;
+    --panel-border: 1px solid var(--gray-200);
+    --panel-shadow: 0 1px 2px rgb(15 23 42 / .05), 0 2px 5px rgb(15 23 42 / .02);
+    --control-radius: .55rem;
+    --focus-halo: 0 0 0 3px color-mix(in srgb, var(--primary-500) 14%, transparent);
+}
+
+.fi-page .fi-section:not(.fi-section-not-contained),
+.fi-page .fi-ta-ctn,
+.fi-wi-stats-overview-stat {
+    border: var(--panel-border);
+    border-radius: var(--panel-radius);
+    box-shadow: var(--panel-shadow);
+}
+
+.fi-page .fi-header-heading {
+    font-size: clamp(1.35rem, 2vw, 1.6rem);
+    letter-spacing: -.035em;
+    line-height: 1.3;
+}
+
+.fi-page .fi-header-subheading,
+.fi-page .fi-section-header-description {
+    font-size: .82rem;
+    color: var(--gray-600);
+}
+
+.fi-page :is(.fi-section-header-heading, .fi-ta-header-heading) {
+    font-size: .92rem;
+    font-weight: 650;
+    letter-spacing: -.015em;
+}
+
+.fi-page :is(.fi-ta-header-cell, .fi-ta-text, .fi-fo-field-label-content, .fi-input, .fi-select-input) {
+    font-size: .82rem;
+}
+
+.fi-page .fi-ta-header-cell {
+    color: var(--gray-600);
+    font-weight: 600;
+}
+
+.fi-page .fi-ta-row:not(.fi-selected):hover {
+    background: var(--gray-50);
+}
+
+.fi-page .fi-input-wrp:not(.fi-inline) {
+    border-radius: var(--control-radius);
+}
+
+.fi-page .fi-input-wrp input::placeholder {
+    color: var(--gray-500);
+}
+
+@media (pointer: coarse) {
+    .fi-page :is(.fi-input, .fi-select-input) {
+        font-size: 1rem;
+    }
+}
+
+.fi-wi-stats-overview-stat:focus-visible,
+.fi-page .fi-ac-btn-action:focus-visible {
+    outline: 2px solid var(--primary-600);
+    outline-offset: 2px;
+}
+
+.fi-page .fi-input-wrp:not(.fi-invalid):focus-within {
+    box-shadow: 0 0 0 1px var(--primary-500), var(--focus-halo);
+}
+
+.fi-page .fi-ta-search-field .fi-input-wrp:not(:focus-within) {
+    background: var(--gray-50);
+}
+
+.fi-page .fi-badge {
+    border-radius: 999px;
+    font-weight: 600;
+    font-size: .72rem;
+}
+
+.fi-page .fi-btn.fi-ac-btn-action.fi-size-md {
+    font-size: .8rem;
+    min-height: 2.25rem;
+    padding: .5rem .875rem;
+    border-radius: var(--control-radius);
+}
 
 .permission-groups > .fi-sc > :not(.fi-hidden) ~ :not(.fi-hidden) {
     @apply border-t border-gray-200 dark:border-white/10;
@@ -295,7 +384,7 @@ nav.fi-sidebar-nav::-webkit-scrollbar {
 }
 
 .fi-topbar .fi-input-wrp input,
-.fi-input-wrp input::placeholder {
+.fi-topbar .fi-input-wrp input::placeholder {
     background: transparent;
     color: var(--color-white);
 }
@@ -320,6 +409,7 @@ nav.fi-sidebar-nav::-webkit-scrollbar {
 
 .fi-sidebar-item.fi-active>.fi-sidebar-item-btn {
     background: var(--color-white);
+    box-shadow: var(--panel-shadow);
     transition: background-color .2s ease;
 }
 
@@ -451,10 +541,9 @@ nav.fi-sidebar-nav::-webkit-scrollbar {
     gap: 3.75px;
     font-size: .8rem;
     font-weight: 600;
-    text-transform: capitalize;
     background: var(--primary-600);
     color: var(--color-white);
-    box-shadow: 0 1px 4px 0 oklab(100% 0 5.96046e-8 / .4) inset, 0 0 0 1px var(--primary-600), 0 0 0 1px oklab(100% 0 5.96046e-8 / .3) inset, 0 3px 4px 0 oklab(0 none none / .3);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / .18), 0 1px 2px rgb(15 23 42 / .15);
     border-radius: .5rem;
     flex: none;
     flex-grow: 0;
@@ -462,8 +551,7 @@ nav.fi-sidebar-nav::-webkit-scrollbar {
 }
 
 .fi-ac-btn-action.fi-color-primary:hover{
-    background: var(--primary-500);
-    box-shadow: 0 1px 8px 0 oklab(100% 0 5.96046e-8 / .4) inset, 0 0 0 1px var(--primary-600), 0 0 0 1px oklab(100% 0 5.96046e-8 / .3) inset, 0 3px 4px 0 oklab(0 none none / .3);
+    background: var(--primary-700);
 }
 .fi-ac-btn-action.fi-color-primary>.fi-loading-indicator {
     height: 18px;
@@ -1343,10 +1431,10 @@ body:has(.dieline-canvas-shell) .fi-page-content {
 /* Permission Studio */
 .perm-studio {
     background: white;
-    border: 1px solid var(--gray-200);
-    border-radius: .85rem;
+    border: var(--panel-border);
+    border-radius: var(--panel-radius);
     overflow: hidden;
-    box-shadow: 0 1px 2px rgba(15, 23, 42, .04);
+    box-shadow: var(--panel-shadow);
 }
 
 .perm-studio-scope {
@@ -1438,7 +1526,7 @@ body:has(.dieline-canvas-shell) .fi-page-content {
 .perm-studio-search-wrap:focus-within {
     background: white;
     border-color: var(--primary-500);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary-500) 14%, transparent);
+    box-shadow: var(--focus-halo);
 }
 
 .perm-studio-search-icon {

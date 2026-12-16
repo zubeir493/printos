@@ -2,12 +2,15 @@
 
 namespace App\Filament\Finance\Widgets;
 
+use App\Filament\Widgets\Concerns\RequiresFinanceDashboard;
 use App\Models\Invoice;
 use LaravelDaily\FilaWidgets\Data\CompletionRateWidgetData;
 use LaravelDaily\FilaWidgets\Widgets\CompletionRateWidget;
 
 class InvoiceCollectionRateWidget extends CompletionRateWidget
 {
+    use RequiresFinanceDashboard;
+
     protected static ?int $sort = 4;
 
     protected ?string $widgetLabel = 'Invoice Collection Rate';

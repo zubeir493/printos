@@ -2,6 +2,7 @@
 
 namespace App\Filament\Finance\Widgets;
 
+use App\Filament\Widgets\Concerns\RequiresFinanceDashboard;
 use App\Models\Payment;
 use App\Services\Accounting\ReceivablesQuery;
 use App\Support\Money;
@@ -11,13 +12,15 @@ use Illuminate\Support\Facades\DB;
 
 class FinancePanelStats extends StatsOverviewWidget
 {
+    use RequiresFinanceDashboard;
+
     protected static ?int $sort = 1;
 
     protected ?string $pollingInterval = null;
 
     protected function getStats(): array
     {
-        $windowStart = now()->subDays(30)->startOfDay();
+        $windowStart = today()->subDays(29);
 
         $incoming = (float) Payment::query()
             ->where('direction', 'inbound')->whereNull('voided_at')

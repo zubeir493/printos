@@ -2,33 +2,67 @@
 
 namespace App\Filament\Widgets;
 
-use App\Models\Artwork;
-use App\Models\Invoice;
-use App\Models\JobOrder;
-use App\Models\PurchaseOrder;
+use App\Filament\Resources\Artworks\ArtworkResource;
+use App\Filament\Resources\JobOrders\JobOrderResource;
+use App\Filament\Resources\PurchaseOrders\PurchaseOrderResource;
+use App\Support\Permissions;
+use Filament\Widgets\Widget;
 use LaravelDaily\FilaWidgets\Data\BreakdownItemData;
 use LaravelDaily\FilaWidgets\Data\BreakdownWidgetData;
-use LaravelDaily\FilaWidgets\Widgets\BreakdownWidget;
 
-class OperationalBottlenecksWidget extends BreakdownWidget
+class OperationalBottlenecksWidget extends Widget
 {
-    protected static ?int $sort = 3;
+    protected string $view = 'filament.widgets.operational-bottlenecks-widget';
 
-    protected ?string $widgetLabel = 'Operational Bottlenecks';
-
-    protected string $widgetFormat = 'number';
-
-    protected int $widgetPrecision = 0;
-
-    protected bool $showDelta = false;
+    public static function canView(): bool
+    {
+        return in_array(static::class, Permissions::dashboardWidgets(), true)
+            && (JobOrderResource::canViewAny() || ArtworkResource::canViewAny() || PurchaseOrderResource::canViewAny());
+    }
 
     protected function getData(): BreakdownWidgetData
     {
-        return new BreakdownWidgetData([
-            new BreakdownItemData('Draft jobs', (float) JobOrder::query()->where('status', 'draft')->count(), color: 'warning'),
-            new BreakdownItemData('Pending artwork', (float) Artwork::query()->where('is_approved', false)->count(), color: 'primary'),
-            new BreakdownItemData('Open purchase orders', (float) PurchaseOrder::query()->whereIn('status', ['draft', 'approved'])->count(), color: 'warning'),
-            new BreakdownItemData('Overdue invoices', (float) Invoice::query()->whereDate('due_date', '<', today())->whereNotIn('status', ['paid', 'cancelled'])->count(), color: 'danger'),
-        ]);
+        $rows = [];
+
+        if (JobOrderResource::canViewAny()) {
+            $stages = [
+                'draft' => ['Draft jobs', 'heroicon-o-document-text'],
+                'design' => ['Jobs in design', 'heroicon-o-swatch'],
+                'production' => ['Jobs in production', 'heroicon-o-printer'],
+            ];
+            $jobs = JobOrderResource::getEloquentQuery()->select('status')
+                ->whereIn('status', array_keys($stages))
+                ->selectRaw('COUNT(*) as amount')->groupBy('status')->toBase()->pluck('amount', 'status');
+
+            foreach ($stages as $status => [$label, $icon]) {
+                $rows[] = new BreakdownItemData(
+                    $label, $jobs[$status] ?? 0, icon: $icon,
+                    url: JobOrderResource::getUrl(parameters: ['filters' => ['status' => ['value' => $status]]]),
+                );
+            }
+        }
+
+        if (ArtworkResource::canViewAny()) {
+            $rows[] = new BreakdownItemData(
+                'Pending artwork', ArtworkResource::getEloquentQuery()->where('is_approved', false)->count(),
+                icon: 'heroicon-o-photo',
+                url: ArtworkResource::getUrl(parameters: ['filters' => ['is_approved' => ['value' => '0']]]),
+            );
+        }
+
+        if (PurchaseOrderResource::canViewAny()) {
+            $rows[] = new BreakdownItemData(
+                'Open purchase orders', PurchaseOrderResource::getEloquentQuery()->whereIn('status', ['draft', 'approved'])->count(),
+                icon: 'heroicon-o-shopping-cart',
+                url: PurchaseOrderResource::getUrl(),
+            );
+        }
+
+        return new BreakdownWidgetData($rows);
+    }
+
+    protected function getViewData(): array
+    {
+        return ['rows' => $this->getData()->items];
     }
 }

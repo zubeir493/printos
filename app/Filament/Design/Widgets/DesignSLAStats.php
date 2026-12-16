@@ -2,56 +2,32 @@
 
 namespace App\Filament\Design\Widgets;
 
-use App\Models\Artwork;
-use App\Models\JobOrder;
-use Filament\Widgets\StatsOverviewWidget as BaseWidget;
-use Filament\Widgets\StatsOverviewWidget\Stat;
-use Illuminate\Support\Facades\DB;
+use App\Filament\Resources\JobOrders\JobOrderResource;
+use App\Filament\Support\JobQueue;
+use App\Support\Permissions;
+use App\UserRole;
+use Filament\Widgets\StatsOverviewWidget;
 
-class DesignSLAStats extends BaseWidget
+class DesignSLAStats extends StatsOverviewWidget
 {
-    protected static ?int $sort = 1;
+    protected static bool $isLazy = false;
 
     protected ?string $pollingInterval = null;
 
+    public static function canView(): bool
+    {
+        return in_array(static::class, Permissions::dashboardWidgets(), true) && JobOrderResource::canViewAny();
+    }
+
     protected function getStats(): array
     {
-        $approvalTimeExpression = match (DB::connection()->getDriverName()) {
-            'mysql', 'mariadb' => 'AVG(TIMESTAMPDIFF(DAY, created_at, updated_at)) as avg_days',
-            'pgsql' => 'AVG(EXTRACT(DAY FROM updated_at - created_at)) as avg_days',
-            default => 'AVG(JULIANDAY(updated_at) - JULIANDAY(created_at)) as avg_days',
-        };
-
-        // 1. Avg Approval Time (days)
-        $avgApprovalDays = Artwork::where('is_approved', true)
-            ->selectRaw($approvalTimeExpression)
-            ->value('avg_days') ?? 0;
-
-        // 2. Count of active design tasks that still need design/artwork work.
-        $designQueueCount = JobOrder::query()
-            ->where('status', 'design')
-            ->count();
-
-        // 3. Recently approved work, separate from the pipeline distribution chart.
-        $approvedThisWeek = Artwork::where('is_approved', true)
-            ->where('updated_at', '>=', now()->subDays(7)->startOfDay())
-            ->count();
+        $review = auth()->user()?->hasOperationalRole(UserRole::Typist) ? JobQueue::TEXT_REVIEW : JobQueue::ARTWORK_REVIEW;
 
         return [
-            Stat::make('Avg Approval Time', round($avgApprovalDays, 1).' Days')
-                ->description('From upload to approval')
-                ->descriptionIcon('heroicon-m-clock')
-                ->color('warning'),
-
-            Stat::make('Job Design Queue', $designQueueCount)
-                ->description('Orders awaiting design work')
-                ->descriptionIcon('heroicon-m-paint-brush')
-                ->color($designQueueCount > 10 ? 'danger' : 'success'),
-
-            Stat::make('Approved This Week', $approvedThisWeek)
-                ->description('Artwork approvals in the last 7 days')
-                ->descriptionIcon('heroicon-m-check-circle')
-                ->color($approvedThisWeek > 0 ? 'success' : 'gray'),
+            JobQueue::DESIGN->stat(),
+            JobQueue::PROOFS_TODAY->stat(),
+            JobQueue::PROOFS_LATE->stat(),
+            $review->stat(),
         ];
     }
 }

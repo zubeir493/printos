@@ -2,7 +2,8 @@
 
 namespace App\Filament\Design\Widgets;
 
-use App\Models\JobOrder;
+use App\Filament\Resources\JobOrders\JobOrderResource;
+use App\Support\Permissions;
 use LaravelDaily\FilaWidgets\Data\CompletionRateWidgetData;
 use LaravelDaily\FilaWidgets\Widgets\CompletionRateWidget;
 
@@ -12,10 +13,23 @@ class DesignCompletionRateWidget extends CompletionRateWidget
 
     protected ?string $widgetLabel = 'Design Completion Rate';
 
+    public static function canView(): bool
+    {
+        return in_array(static::class, Permissions::dashboardWidgets(), true) && JobOrderResource::canViewAny();
+    }
+
+    protected function getWidgetCacheContext(): array
+    {
+        return ['user' => auth()->id()];
+    }
+
     protected function getData(): CompletionRateWidgetData
     {
-        $total = JobOrder::query()->where('status', '!=', 'cancelled')->count();
-        $completed = JobOrder::query()->whereNotNull('design_completed_at')->count();
+        $counts = JobOrderResource::getEloquentQuery()
+            ->whereNotIn('status', ['draft', 'cancelled'])
+            ->toBase()->select([])->selectRaw('COUNT(*) as total_jobs, COUNT(design_completed_at) as finished_jobs')->first();
+        $total = (int) $counts->total_jobs;
+        $completed = (int) $counts->finished_jobs;
 
         if ($total === 0) {
             return new CompletionRateWidgetData(0, isEmpty: true);

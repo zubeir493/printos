@@ -4,7 +4,6 @@ namespace App\Filament\Resources\Dispatches\Tables;
 
 use App\Filament\Resources\Dispatches\Actions\DispatchActions;
 use App\Filament\Tables\Filters\DateRangeFilter;
-use App\Models\JobOrder;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Tables\Columns\TextColumn;
@@ -16,6 +15,7 @@ class DispatchesTable
     public static function configure(Table $table): Table
     {
         return $table
+            ->deferLoading()
             ->columns([
                 TextColumn::make('jobOrder.job_order_number')
                     ->label('Job Order / Customer')
@@ -43,7 +43,8 @@ class DispatchesTable
 
                 SelectFilter::make('job_order_id')
                     ->label('Job Order')
-                    ->options(JobOrder::pluck('job_order_number', 'id')->toArray()),
+                    ->relationship('jobOrder', 'job_order_number')
+                    ->searchable(),
                 SelectFilter::make('status')
                     ->options([
                         'pending' => 'Pending',

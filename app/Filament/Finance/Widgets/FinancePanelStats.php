@@ -13,6 +13,8 @@ class FinancePanelStats extends StatsOverviewWidget
 {
     protected static ?int $sort = 1;
 
+    protected ?string $pollingInterval = null;
+
     protected function getStats(): array
     {
         $windowStart = now()->subDays(30)->startOfDay();

@@ -14,6 +14,8 @@ class AdminHealthStats extends BaseWidget
 {
     protected static ?int $sort = 1;
 
+    protected ?string $pollingInterval = null;
+
     protected int|string|array $columnSpan = 'full';
 
     protected function getStats(): array

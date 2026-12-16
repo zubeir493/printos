@@ -446,14 +446,17 @@ class JobOrderActions
             ->form([
                 Select::make('partner_id')
                     ->label('Supplier')
-                    ->options(fn (): array => Partner::query()
+                    ->getSearchResultsUsing(fn (string $search): array => Partner::query()
                         ->where('is_supplier', true)
+                        ->where('name', 'like', "%{$search}%")
                         ->orderBy('name')
+                        ->limit(50)
                         ->pluck('name', 'id')
                         ->all())
+                    ->getOptionLabelUsing(fn ($value): ?string => Partner::query()->where('is_supplier', true)->whereKey($value)->value('name'))
+                    ->exists('partners', 'id', modifyRuleUsing: fn ($rule) => $rule->where('is_supplier', true))
                     ->required()
-                    ->searchable()
-                    ->preload(),
+                    ->searchable(),
             ])
             ->requiresConfirmation()
             ->action(function ($record, array $data) {

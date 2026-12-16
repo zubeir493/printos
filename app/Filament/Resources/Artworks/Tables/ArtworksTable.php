@@ -31,6 +31,7 @@ class ArtworksTable
     public static function configure(Table $table): Table
     {
         return $table
+            ->deferLoading()
             ->columns([
                 TextColumn::make('jobOrder.name')
                     ->label('Task')
@@ -62,15 +63,9 @@ class ArtworksTable
 
                 SelectFilter::make('job_order_id')
                     ->label('Task')
-                    ->options(fn () => JobOrder::query()
-                        ->with('partner')
-                        ->get()
-                        ->mapWithKeys(fn ($task) => [
-                            $task->id => "{$task->name} (#{$task->job_order_number})",
-                        ])
-                    )
-                    ->searchable()
-                    ->preload(),
+                    ->relationship('jobOrder', 'name')
+                    ->getOptionLabelFromRecordUsing(fn (JobOrder $task): string => "{$task->name} (#{$task->job_order_number})")
+                    ->searchable(['name', 'job_order_number']),
                 TernaryFilter::make('is_approved')
                     ->label('Approval Status'),
             ])

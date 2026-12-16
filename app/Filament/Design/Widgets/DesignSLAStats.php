@@ -12,6 +12,8 @@ class DesignSLAStats extends BaseWidget
 {
     protected static ?int $sort = 1;
 
+    protected ?string $pollingInterval = null;
+
     protected function getStats(): array
     {
         $approvalTimeExpression = match (DB::connection()->getDriverName()) {

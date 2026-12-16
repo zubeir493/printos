@@ -13,6 +13,8 @@ class StockOverviewStats extends BaseWidget
 {
     public ?int $warehouse_id = null;
 
+    protected ?string $pollingInterval = null;
+
     protected function getStats(): array
     {
         $query = WarehouseAccess::scope(InventoryBalance::query(), 'inventory_balances.warehouse_id');

@@ -49,7 +49,6 @@ class InvoiceForm
                                     ->label('Customer')
                                     ->relationship('partner', 'name')
                                     ->searchable()
-                                    ->preload()
                                     ->required()
                                     ->live()
                                     ->afterStateUpdated(fn ($state, Set $set) => $set('email_recipient', Partner::find($state)?->email)),

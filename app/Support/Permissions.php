@@ -25,12 +25,15 @@ use Filament\Resources\Pages\EditRecord;
 use Filament\Resources\Pages\Page as ResourcePage;
 use Filament\Resources\RelationManagers\RelationManager;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class Permissions
 {
+    private const int USER_ROLE_CACHE_TTL_SECONDS = 3600;
+
     public const CRUD = [
         'viewAny' => 'See the list',
         'view' => 'View records',
@@ -72,9 +75,7 @@ class Permissions
             return false;
         }
 
-        $role = $user->loadMissing('userRole')->userRole;
-
-        return $role ? $role->isAdministrator() : $user->role === UserRole::Admin;
+        return self::cachedUserPermissions($user)['is_admin'];
     }
 
     public static function allows(string $group, string $ability, ?bool $legacy = null, ?User $user = null): bool
@@ -115,13 +116,13 @@ class Permissions
             return null;
         }
 
-        $role = $user->loadMissing('userRole')->userRole;
-        $state = $user->permission_overrides[$group][$ability] ?? $role?->permissions[$group][$ability] ?? null;
+        $cached = self::cachedUserPermissions($user);
+        $state = $user->permission_overrides[$group][$ability] ?? $cached['role_permissions'][$group][$ability] ?? null;
 
         return match ($state) {
             'allow' => true,
             'deny' => false,
-            default => $role && ! $role->base_role ? false : null,
+            default => $cached['is_custom_role'] ? false : null,
         };
     }
 
@@ -129,7 +130,13 @@ class Permissions
     {
         $user ??= auth()->user();
 
-        return $user?->loadMissing('userRole')->userRole?->base_role ?? $user?->role;
+        if (! $user) {
+            return null;
+        }
+
+        $baseRole = self::cachedUserPermissions($user)['base_role'];
+
+        return ($baseRole !== null ? UserRole::tryFrom($baseRole) : null) ?? $user->role;
     }
 
     public static function defaultAllowsForRole(UserRole $role, string $group, string $ability = ''): bool
@@ -244,10 +251,150 @@ class Permissions
      */
     public static function resolveUserPermissions(User $user, ?array $overrideOverrides = null): array
     {
-        $user->loadMissing('userRole');
-        $role = $user->userRole;
-        $overrides = $overrideOverrides ?? $user->permission_overrides ?? [];
-        $isAdmin = self::isAdmin($user);
+        $cached = self::cachedUserPermissions($user);
+
+        if ($overrideOverrides === null) {
+            return $cached['resolved'];
+        }
+
+        return self::computeUserPermissions($user, $cached, $overrideOverrides);
+    }
+
+    public static function forgetUserCache(User $user): void
+    {
+        if (! $user->exists) {
+            return;
+        }
+
+        $roleIds = array_unique([
+            0,
+            (int) ($user->user_role_id ?? 0),
+            (int) ($user->getRawOriginal('user_role_id') ?? 0),
+        ]);
+
+        foreach ($roleIds as $roleId) {
+            $roleVersion = $roleId > 0 ? self::roleCacheVersion($roleId) : '0';
+            Cache::memo()->forget("permissions:user:{$user->id}:role:{$roleId}:{$roleVersion}");
+        }
+    }
+
+    public static function forgetRoleCache(UserRoleRecord $role): void
+    {
+        if (! $role->exists) {
+            return;
+        }
+
+        $timestamp = $role->updated_at?->getTimestamp() ?? time();
+
+        Cache::memo()->forever(
+            "permissions:role_version:{$role->id}",
+            "{$timestamp}:".Str::ulid()->toBase32(),
+        );
+    }
+
+    /**
+     * @return array{
+     *     has_role: bool,
+     *     is_admin: bool,
+     *     is_custom_role: bool,
+     *     base_role: ?string,
+     *     role_permissions: array<string, array<string, mixed>>,
+     *     resolved: array<string, array<string, 'allow'|'deny'>>,
+     * }
+     */
+    private static function cachedUserPermissions(User $user): array
+    {
+        if (! self::canUseCachedUserPermissions($user)) {
+            $role = $user->loadMissing('userRole')->userRole;
+
+            return self::buildUserPermissionPayload($user, $role);
+        }
+
+        return Cache::memo()->remember(
+            self::userPermissionCacheKey($user),
+            self::USER_ROLE_CACHE_TTL_SECONDS,
+            static function () use ($user): array {
+                $role = $user->user_role_id
+                    ? UserRoleRecord::query()->find($user->user_role_id)
+                    : null;
+
+                return self::buildUserPermissionPayload($user, $role);
+            },
+        );
+    }
+
+    private static function canUseCachedUserPermissions(User $user): bool
+    {
+        return $user->exists
+            && ! $user->isDirty(['role', 'user_role_id', 'permission_overrides']);
+    }
+
+    private static function userPermissionCacheKey(User $user): string
+    {
+        $roleId = (int) ($user->user_role_id ?? 0);
+        $roleVersion = $roleId > 0 ? self::roleCacheVersion($roleId) : '0';
+
+        return "permissions:user:{$user->id}:role:{$roleId}:{$roleVersion}";
+    }
+
+    private static function roleCacheVersion(int $roleId): string
+    {
+        return (string) Cache::memo()->rememberForever(
+            "permissions:role_version:{$roleId}",
+            static function () use ($roleId): string {
+                $updatedAt = UserRoleRecord::query()
+                    ->whereKey($roleId)
+                    ->value('updated_at');
+
+                $timestamp = $updatedAt ? strtotime((string) $updatedAt) : 0;
+
+                return ($timestamp ?: 0).':'.Str::ulid()->toBase32();
+            },
+        );
+    }
+
+    /**
+     * @return array{
+     *     has_role: bool,
+     *     is_admin: bool,
+     *     is_custom_role: bool,
+     *     base_role: ?string,
+     *     role_permissions: array<string, array<string, mixed>>,
+     *     resolved: array<string, array<string, 'allow'|'deny'>>,
+     * }
+     */
+    private static function buildUserPermissionPayload(User $user, ?UserRoleRecord $role): array
+    {
+        $base = [
+            'has_role' => $role !== null,
+            'is_admin' => $role ? $role->isAdministrator() : $user->role === UserRole::Admin,
+            'is_custom_role' => $role !== null && ! $role->base_role,
+            'base_role' => $role?->base_role?->value,
+            'role_permissions' => $role?->permissions ?? [],
+        ];
+
+        return [
+            ...$base,
+            'resolved' => self::computeUserPermissions($user, $base, $user->permission_overrides ?? []),
+        ];
+    }
+
+    /**
+     * @param  array{
+     *     has_role: bool,
+     *     is_admin: bool,
+     *     is_custom_role: bool,
+     *     base_role: ?string,
+     *     role_permissions: array<string, array<string, mixed>>,
+     * }  $roleSnapshot
+     * @param  array<string, array<string, mixed>>  $overrides
+     * @return array<string, array<string, 'allow'|'deny'>>
+     */
+    private static function computeUserPermissions(User $user, array $roleSnapshot, array $overrides): array
+    {
+        $isAdmin = $roleSnapshot['is_admin'];
+        $baseRole = $roleSnapshot['base_role'] !== null ? UserRole::tryFrom($roleSnapshot['base_role']) : null;
+        $legacyRole = $baseRole ?? $user->role;
         $resolved = [];
 
         foreach (self::editableGroups() as $group => $definition) {
@@ -266,8 +413,8 @@ class Permissions
                     continue;
                 }
 
-                if ($role) {
-                    $explicit = $role->permissions[$group][$ability] ?? null;
+                if ($roleSnapshot['has_role']) {
+                    $explicit = $roleSnapshot['role_permissions'][$group][$ability] ?? null;
 
                     if (in_array($explicit, ['allow', 'deny'], true)) {
                         $resolved[$group][$ability] = $explicit;
@@ -275,8 +422,8 @@ class Permissions
                         continue;
                     }
 
-                    if ($role->base_role instanceof UserRole) {
-                        $resolved[$group][$ability] = self::defaultAllowsForRole($role->base_role, $group, $ability) ? 'allow' : 'deny';
+                    if ($baseRole instanceof UserRole) {
+                        $resolved[$group][$ability] = self::defaultAllowsForRole($baseRole, $group, $ability) ? 'allow' : 'deny';
 
                         continue;
                     }
@@ -286,7 +433,10 @@ class Permissions
                     continue;
                 }
 
-                $resolved[$group][$ability] = self::legacyAccess($user, $group, $ability) ? 'allow' : 'deny';
+                $resolved[$group][$ability] = $legacyRole instanceof UserRole
+                    && self::defaultAllowsForRole($legacyRole, $group, $ability)
+                    ? 'allow'
+                    : 'deny';
             }
         }
 

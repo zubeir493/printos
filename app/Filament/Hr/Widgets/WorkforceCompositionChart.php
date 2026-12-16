@@ -9,6 +9,8 @@ class WorkforceCompositionChart extends ChartWidget
 {
     protected static ?int $sort = 2;
 
+    protected ?string $pollingInterval = null;
+
     protected ?string $heading = 'Workforce by Department';
 
     protected function getData(): array

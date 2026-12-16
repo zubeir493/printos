@@ -18,9 +18,12 @@ use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Cache;
 
 class InvoiceResource extends PermissionResource
 {
+    public const string NAVIGATION_BADGE_CACHE_KEY = 'navigation_badge:invoices:overdue';
+
     protected static ?string $model = Invoice::class;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedReceiptPercent;
@@ -68,11 +71,30 @@ class InvoiceResource extends PermissionResource
         return parent::getEloquentQuery()->with(['partner', 'salesOrder', 'purchaseOrder', 'jobOrder', 'payment']);
     }
 
+    public static function getGlobalSearchEloquentQuery(): Builder
+    {
+        if (! static::canViewAny()) {
+            return static::getModel()::query()->whereRaw('1 = 0');
+        }
+
+        return parent::getGlobalSearchEloquentQuery()
+            ->with(['partner']);
+    }
+
     public static function getNavigationBadge(): ?string
     {
-        $count = static::getModel()::overdue()->count();
+        $count = Cache::remember(
+            self::NAVIGATION_BADGE_CACHE_KEY,
+            60,
+            fn (): int => static::getModel()::overdue()->count(),
+        );
 
         return $count > 0 ? (string) $count : null;
+    }
+
+    public static function forgetNavigationBadgeCache(): void
+    {
+        Cache::forget(self::NAVIGATION_BADGE_CACHE_KEY);
     }
 
     public static function form(Schema $schema): Schema

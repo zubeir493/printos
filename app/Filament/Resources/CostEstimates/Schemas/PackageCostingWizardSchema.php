@@ -50,11 +50,11 @@ class PackageCostingWizardSchema
                 ->visible(fn (Get $get): bool => $get('job_type') === 'packages')
                 ->columns(2)
                 ->schema([
-                    Select::make('services.material.board_item_id')->label('Board Item')->options(fn (): array => InventoryItem::query()->paperOrBoardMaterials()->pluck('name', 'id')->all())->searchable()->preload()->live()->required(),
-                    Select::make('services.material.ink_item_id')->label('Ink System')->options(fn (): array => InventoryItem::query()->inkMaterials()->pluck('name', 'id')->all())->searchable()->preload()->live(),
-                    Select::make('services.material.glue_item_id')->label('Glue Item')->options(fn (): array => InventoryItem::query()->glueMaterials()->pluck('name', 'id')->all())->searchable()->preload()->live(),
-                    Select::make('services.material.lamination_item_id')->label('Lamination')->options(fn (): array => InventoryItem::query()->laminationMaterials()->pluck('name', 'id')->all())->searchable()->preload()->live(),
-                    Select::make('services.material.coating_item_id')->label('Coating')->options(fn (): array => InventoryItem::query()->coatingMaterials()->pluck('name', 'id')->all())->searchable()->preload()->live(),
+                    LabelCostingWizardSchema::materialSelect('services.material.board_item_id', 'Board Item', 'paperOrBoardMaterials')->required(),
+                    LabelCostingWizardSchema::materialSelect('services.material.ink_item_id', 'Ink System', 'inkMaterials'),
+                    LabelCostingWizardSchema::materialSelect('services.material.glue_item_id', 'Glue Item', 'glueMaterials'),
+                    LabelCostingWizardSchema::materialSelect('services.material.lamination_item_id', 'Lamination', 'laminationMaterials'),
+                    LabelCostingWizardSchema::materialSelect('services.material.coating_item_id', 'Coating', 'coatingMaterials'),
                 ]),
             Step::make('Production Operations')
                 ->visible(fn (Get $get): bool => $get('job_type') === 'packages')
@@ -93,7 +93,7 @@ class PackageCostingWizardSchema
                     TextInput::make('services.packing.units_per_carton')->numeric()->default(1200)->minValue(1)->live(onBlur: true),
                     TextInput::make('services.packing.cartons_per_pallet')->numeric()->default(40)->minValue(1),
                     TextInput::make('services.packing.bundle_size')->numeric()->default(100),
-                    Select::make('services.packing.carton_item_id')->label('Carton / Bag Item')->options(fn (): array => InventoryItem::query()->packingMaterials()->pluck('name', 'id')->all())->searchable()->preload()->live(),
+                    LabelCostingWizardSchema::materialSelect('services.packing.carton_item_id', 'Carton / Bag Item', 'packingMaterials'),
                 ]),
             LabelCostingWizardSchema::commercialStep('packages'),
         ];

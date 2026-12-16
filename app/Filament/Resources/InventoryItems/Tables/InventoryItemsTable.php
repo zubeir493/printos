@@ -20,6 +20,7 @@ class InventoryItemsTable
     public static function configure(Table $table): Table
     {
         return $table
+            ->deferLoading()
             ->columns([
                 ImageColumn::make('image')
                     ->label('')

@@ -11,6 +11,8 @@ class MachinePerformanceWidget extends ChartWidget
 {
     protected ?string $heading = 'Machine Weekly Performance';
 
+    protected ?string $pollingInterval = null;
+
     public ?Machine $record = null;
 
     protected function getData(): array

@@ -6,7 +6,6 @@ use App\Filament\Resources\MaterialRequests\Pages\ManageMaterialRequests;
 use App\Filament\Support\MaterialRequestActionForms;
 use App\Filament\Support\PanelAccess;
 use App\Filament\Support\PermissionResource;
-use App\Models\JobOrder;
 use App\Models\MaterialRequest;
 use App\Services\MaterialIssueService;
 use App\Support\Permissions;
@@ -69,14 +68,12 @@ class MaterialRequestResource extends PermissionResource
                             )
                             ->getOptionLabelFromRecordUsing(fn ($record) => "{$record->name} ({$record->job_order_number})")
                             ->required()
-                            ->searchable()
-                            ->preload(),
+                            ->searchable(),
                         Select::make('inventory_item_id')
                             ->label('Material')
                             ->relationship('inventoryItem', 'name')
                             ->required()
-                            ->searchable()
-                            ->preload(),
+                            ->searchable(),
                     ])->columnSpanFull(),
                 Grid::make(3)
                     ->schema([
@@ -106,6 +103,7 @@ class MaterialRequestResource extends PermissionResource
     public static function table(Table $table): Table
     {
         return $table
+            ->deferLoading()
             ->columns([
                 TextColumn::make('jobOrder.name')
                     ->label('Task')
@@ -157,13 +155,8 @@ class MaterialRequestResource extends PermissionResource
             ->filters([
                 SelectFilter::make('job_order_id')
                     ->label('Job Order')
-                    ->options(JobOrder::pluck('job_order_number', 'id'))
-                    ->searchable()
-                    ->query(function ($query, array $data) {
-                        if ($data['value']) {
-                            $query->where('job_order_id', $data['value']);
-                        }
-                    }),
+                    ->relationship('jobOrder', 'job_order_number')
+                    ->searchable(),
                 SelectFilter::make('status')
                     ->options([
                         'pending' => 'Pending',

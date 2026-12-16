@@ -23,6 +23,7 @@ services:
   app:
     <<: *app
     build: .
+    command: ["/bin/sh", "-c", "php artisan optimize --no-interaction && chown -R www-data:www-data bootstrap/cache storage/framework storage/logs && exec apache2-foreground"]
     depends_on: *app-dependencies
     networks: [default, proxy]
     healthcheck:

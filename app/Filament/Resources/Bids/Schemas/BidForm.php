@@ -13,7 +13,6 @@ use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Components\Grid;
-use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 
 class BidForm
@@ -32,9 +31,8 @@ class BidForm
                             ->maxLength(255),
                         Select::make('partner_id')
                             ->label('Procuring Entity')
-                            ->relationship('partner', 'name', modifyQueryUsing: fn($query) => $query->where('is_customer', true))
+                            ->relationship('partner', 'name', modifyQueryUsing: fn ($query) => $query->where('is_customer', true))
                             ->searchable()
-                            ->preload()
                             ->createOptionForm([
                                 TextInput::make('name')->required(),
                                 TextInput::make('phone'),
@@ -47,7 +45,7 @@ class BidForm
                             ->numeric()
                             ->default(0)
                             ->live(onBlur: true)
-                            ->suffix(fn(): string => Money::suffix())
+                            ->suffix(fn (): string => Money::suffix())
                             ->required(),
                         DatePicker::make('deadline_date')
                             ->default(now()->addDays(30))
@@ -56,8 +54,8 @@ class BidForm
                             ->label('Bond Amount')
                             ->numeric()
                             ->minValue(0)
-                            ->maxValue(fn(callable $get): float => (float) ($get('estimated_value') ?? 0))
-                            ->suffix(fn(): string => Money::suffix()),
+                            ->maxValue(fn (callable $get): float => (float) ($get('estimated_value') ?? 0))
+                            ->suffix(fn (): string => Money::suffix()),
                         Hidden::make('status')
                             ->default(Bid::STATUS_DRAFT),
                     ])->columnSpanFull(),
@@ -68,9 +66,9 @@ class BidForm
                     ->label('Bid Files')
                     ->disk(config('filesystems.private_disk', 's3'))
                     ->visibility('private')
-                    ->getUploadedFileUsing(fn(BaseFileUpload $component, string $file, string|array|null $storedFileNames): ?array => PrivateStorage::uploadedFileInfo($component, $file, $storedFileNames))
-                    ->getOpenableFileUrlUsing(fn(string $file): ?string => PrivateStorage::url($file))
-                    ->getDownloadableFileUrlUsing(fn(string $file): ?string => PrivateStorage::downloadUrl($file))
+                    ->getUploadedFileUsing(fn (BaseFileUpload $component, string $file, string|array|null $storedFileNames): ?array => PrivateStorage::uploadedFileInfo($component, $file, $storedFileNames))
+                    ->getOpenableFileUrlUsing(fn (string $file): ?string => PrivateStorage::url($file))
+                    ->getDownloadableFileUrlUsing(fn (string $file): ?string => PrivateStorage::downloadUrl($file))
                     ->directory('bids')
                     ->multiple()
                     ->reorderable()

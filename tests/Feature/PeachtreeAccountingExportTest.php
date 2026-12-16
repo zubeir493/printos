@@ -284,6 +284,7 @@ test('the integration settings mappings and export history surfaces render', fun
     $this->actingAs($finance);
     Livewire::test(ListAccounts::class)->assertOk();
     Livewire::test(ListAccountingExports::class)
+        ->loadTable()
         ->assertSee('Peachtree exports')
         ->assertSee('Generate export');
 });

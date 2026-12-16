@@ -41,6 +41,7 @@ class MaintenanceStoreEntryResource extends PermissionResource
     public static function table(Table $table): Table
     {
         return $table
+            ->deferLoading()
             ->columns([
                 TextColumn::make('created_at')->label('Recorded')->dateTime()->sortable(),
                 TextColumn::make('inventoryItem.name')->label('Item')

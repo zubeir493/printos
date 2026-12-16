@@ -16,6 +16,8 @@ class ExecutivePulseWidget extends SparklineTableWidget
 
     protected static ?int $sort = 2;
 
+    protected ?string $pollingInterval = null;
+
     protected ?string $widgetLabel = 'Executive Pulse';
 
     protected function getData(): SparklineTableWidgetData

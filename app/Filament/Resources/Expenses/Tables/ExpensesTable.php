@@ -23,6 +23,7 @@ class ExpensesTable
     public static function configure(Table $table): Table
     {
         return $table
+            ->deferLoading()
             ->columns([
                 TextColumn::make('payment_number')
                     ->label('Expense')
@@ -110,8 +111,7 @@ class ExpensesTable
                 SelectFilter::make('partner')
                     ->relationship('partner', 'name')
                     ->label('Vendor / Partner')
-                    ->searchable()
-                    ->preload(),
+                    ->searchable(),
                 SelectFilter::make('payment_source')
                     ->label('Paid From')
                     ->options([

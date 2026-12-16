@@ -91,6 +91,7 @@ test('bank transaction resource lists balance affecting payments and completed t
         );
 
     Livewire::test(ListBankTransactions::class)
+        ->loadTable()
         ->assertSee('PAY-IN-001')
         ->assertSee('PAY-OUT-001')
         ->assertSee('BT-COMPLETE')

@@ -98,6 +98,14 @@ class User extends Authenticatable implements FilamentUser
                 $user->permission_overrides = null;
             }
         });
+
+        static::saved(function (User $user): void {
+            Permissions::forgetUserCache($user);
+        });
+
+        static::deleted(function (User $user): void {
+            Permissions::forgetUserCache($user);
+        });
     }
 
     public function canAccessPanel(Panel $panel): bool

@@ -16,6 +16,7 @@ class StockAdjustmentsTable
     public static function configure(Table $table): Table
     {
         return $table
+            ->deferLoading()
             ->columns([
                 TextColumn::make('adjustment_number')
                     ->searchable(),

@@ -234,7 +234,6 @@ class EditPayrollRun extends EditRecord
                             ->getSearchResultsUsing(fn (string $search): array => $this->addableEmployeeOptions($search))->getOptionLabelsUsing(fn (array $values): array => Employee::query()->whereKey($values)->get()->mapWithKeys(fn (Employee $employee): array => [$employee->id => $employee->full_name])->all())
                             ->multiple()
                             ->searchable()
-                            ->preload()
                             ->required(),
                     ])
                     ->action(function (array $data): void {

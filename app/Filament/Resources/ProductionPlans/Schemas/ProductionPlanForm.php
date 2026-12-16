@@ -49,7 +49,6 @@ class ProductionPlanForm
                                     )
                                     ->getOptionLabelFromRecordUsing(fn (JobOrder $record): string => $record->name.' - '.($record->partner?->name ?? 'Internal'))
                                     ->searchable()
-                                    ->preload()
                                     ->unique()
                                     ->required(),
                                 TextInput::make('planned_quantity')

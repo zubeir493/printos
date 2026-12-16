@@ -35,6 +35,7 @@ class BidsTable
     public static function configure(Table $table): Table
     {
         return $table
+            ->deferLoading()
             ->columns([
                 TextColumn::make('bid_number')
                     ->label('Bid #')
@@ -71,7 +72,8 @@ class BidsTable
                     ->options(Bid::statusOptions()),
                 SelectFilter::make('partner_id')
                     ->label('Procuring Entity')
-                    ->relationship('partner', 'name'),
+                    ->relationship('partner', 'name')
+                    ->searchable(),
             ])
             ->defaultSort('deadline_date')
             ->recordActions([

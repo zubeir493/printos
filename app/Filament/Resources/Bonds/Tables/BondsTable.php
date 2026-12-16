@@ -25,6 +25,7 @@ class BondsTable
     public static function configure(Table $table): Table
     {
         return $table
+            ->deferLoading()
             ->columns([
                 TextColumn::make('bid.bid_number')
                     ->label('Bid')
@@ -67,8 +68,7 @@ class BondsTable
                 SelectFilter::make('issuing_partner_id')
                     ->label('Procuring Entity')
                     ->relationship('issuingPartner', 'name')
-                    ->searchable()
-                    ->preload(),
+                    ->searchable(),
                 SelectFilter::make('bank_id')
                     ->label('Bank')
                     ->relationship('bank', 'name')

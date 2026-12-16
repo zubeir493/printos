@@ -15,6 +15,7 @@ class CashDepositsTable
     public static function configure(Table $table): Table
     {
         return $table
+            ->deferLoading()
             ->columns([
                 TextColumn::make('deposit_number')
                     ->label('Deposit')

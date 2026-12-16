@@ -51,6 +51,7 @@ test('finance can read and filter bids without mutation actions', function (): v
         ->and(BidResource::canDeleteAny())->toBeFalse();
 
     Livewire::test(ListBids::class)
+        ->loadTable()
         ->assertActionHidden('create')
         ->filterTable('status', Bid::STATUS_DRAFT)
         ->assertCanSeeTableRecords([$bid])
@@ -67,6 +68,7 @@ test('finance can read and filter bids without mutation actions', function (): v
     ]);
 
     Livewire::test(ListBids::class)
+        ->loadTable()
         ->filterTable('status', Bid::STATUS_BOND_SENT)
         ->assertCanSeeTableRecords([$bondSentBid])
         ->assertCanNotSeeTableRecords([$bid, $bondRecoveredBid])
@@ -126,12 +128,14 @@ test('bids are editable only while draft', function (): void {
         ->assertActionHidden('edit');
 
     Livewire::test(ListBids::class)
+        ->loadTable()
         ->filterTable('status', Bid::STATUS_DRAFT)
         ->assertCanSeeTableRecords([$draft])
         ->assertCanNotSeeTableRecords([$submitted])
         ->assertTableActionVisible('edit', $draft);
 
     Livewire::test(ListBids::class)
+        ->loadTable()
         ->filterTable('status', Bid::STATUS_SUBMITTED)
         ->assertCanSeeTableRecords([$submitted])
         ->assertCanNotSeeTableRecords([$draft])
@@ -630,6 +634,7 @@ test('bond tracker lists bonds and returns active bonds', function (): void {
     $performanceBond->issue('2026-06-12', 'cpo', $bank->id, cpoBankName: 'CBE');
 
     Livewire::test(ListBonds::class)
+        ->loadTable()
         ->assertCanSeeTableRecords([$bidBond, $performanceBond])
         ->assertTableActionVisible('return_bond', $performanceBond)
         ->assertTableActionHidden('return_bond', $bidBond)

@@ -13,6 +13,7 @@ class AccountingExportsTable
     public static function configure(Table $table): Table
     {
         return $table
+            ->deferLoading()
             ->defaultSort('created_at', 'desc')
             ->searchable()
             ->columns([
@@ -23,12 +24,12 @@ class AccountingExportsTable
                     ->sortable(),
                 TextColumn::make('status')
                     ->badge()
-                    ->icon(fn(string $state): string => match ($state) {
+                    ->icon(fn (string $state): string => match ($state) {
                         AccountingExport::STATUS_COMPLETED => 'heroicon-o-check-circle',
                         AccountingExport::STATUS_FAILED => 'heroicon-o-exclamation-triangle',
                         default => 'heroicon-o-arrow-path',
                     })
-                    ->color(fn(string $state): string => match ($state) {
+                    ->color(fn (string $state): string => match ($state) {
                         AccountingExport::STATUS_COMPLETED => 'success',
                         AccountingExport::STATUS_FAILED => 'danger',
                         default => 'gray',

@@ -24,7 +24,6 @@ class StockMovementForm
                     ->relationship('inventoryItem', 'name')
                     ->required()
                     ->searchable()
-                    ->preload()
                     ->reactive(),
                 Select::make('warehouse_id')
                     ->relationship('warehouse', 'name')

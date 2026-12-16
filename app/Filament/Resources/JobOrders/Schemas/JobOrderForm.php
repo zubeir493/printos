@@ -59,7 +59,6 @@ class JobOrderForm
                         TextInput::make('address'),
                         Hidden::make('is_customer')->default(true),
                     ])
-                    ->preload()
                     ->searchable()
                     ->live()
                     ->afterStateUpdated(fn (UtilitiesSet $set) => $set('cost_estimate_id', null))

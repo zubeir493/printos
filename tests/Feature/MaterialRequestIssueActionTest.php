@@ -44,6 +44,7 @@ it('renders the request date on the material requests table', function (): void 
     makeMaterialIssueScenario(stock: 10);
 
     Livewire::test(ManageMaterialRequests::class)
+        ->loadTable()
         ->assertTableColumnExists('created_at')
         ->assertCanRenderTableColumn('created_at');
 });

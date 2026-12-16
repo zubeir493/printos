@@ -13,6 +13,8 @@ class SystemBottlenecksChart extends ChartWidget
 
     protected static ?int $sort = 3;
 
+    protected ?string $pollingInterval = null;
+
     protected function getData(): array
     {
         $joPending = JobOrder::where('status', 'draft')->count();

@@ -31,7 +31,6 @@ class TextFileForm
                             ->getOptionLabelFromRecordUsing(fn ($record) => "{$record->name} ({$record->job_order_number})")
                             ->required()
                             ->searchable()
-                            ->preload()
                             ->live()
                             ->columnSpan(1),
                         Select::make('deliverable')

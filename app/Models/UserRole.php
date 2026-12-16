@@ -53,6 +53,17 @@ class UserRole extends Model
         ];
     }
 
+    protected static function booted(): void
+    {
+        static::saved(function (UserRole $role): void {
+            Permissions::forgetRoleCache($role);
+        });
+
+        static::deleted(function (UserRole $role): void {
+            Permissions::forgetRoleCache($role);
+        });
+    }
+
     public function operationalType(): RoleType
     {
         return $this->base_role ?? match ($this->operational_role) {

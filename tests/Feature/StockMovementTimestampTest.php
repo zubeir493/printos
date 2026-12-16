@@ -98,6 +98,7 @@ it('filters stock movements by movement date', function (): void {
     ]);
 
     Livewire::test(ListStockMovements::class)
+        ->loadTable()
         ->filterTable('movement_date_range', [
             'movement_date' => '2026-05-10 - 2026-05-10',
         ])
@@ -145,6 +146,7 @@ it('gives finance read only access to stock movements', function (): void {
         ->and(StockMovementResource::canCreate())->toBeFalse();
 
     Livewire::test(ListStockMovements::class)
+        ->loadTable()
         ->assertSuccessful()
         ->assertCanSeeTableRecords([$movement]);
 

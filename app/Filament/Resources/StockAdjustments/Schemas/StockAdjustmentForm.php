@@ -158,7 +158,6 @@ class StockAdjustmentForm
                             ->relationship('inventoryItem', 'name')
                             ->required()
                             ->searchable()
-                            ->preload()
                             ->reactive()
                             ->afterStateUpdated(function ($state, Set $set, Get $get): void {
                                 $warehouseId = $get('../../warehouse_id');

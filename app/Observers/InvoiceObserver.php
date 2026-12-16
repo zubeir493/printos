@@ -2,6 +2,7 @@
 
 namespace App\Observers;
 
+use App\Filament\Resources\Invoices\InvoiceResource;
 use App\Models\Invoice;
 use App\Notifications\InvoiceStatusChangedNotification;
 use App\Support\NotificationRecipients;
@@ -24,6 +25,21 @@ class InvoiceObserver
         }
 
         $this->notifyTeams($invoice);
+    }
+
+    public function saved(Invoice $invoice): void
+    {
+        InvoiceResource::forgetNavigationBadgeCache();
+    }
+
+    public function deleted(Invoice $invoice): void
+    {
+        InvoiceResource::forgetNavigationBadgeCache();
+    }
+
+    public function restored(Invoice $invoice): void
+    {
+        InvoiceResource::forgetNavigationBadgeCache();
     }
 
     private function notifyTeams(Invoice $invoice): void

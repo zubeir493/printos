@@ -68,6 +68,7 @@ class AttendanceSegmentResource extends PermissionResource
     public static function table(Table $table): Table
     {
         return $table
+            ->deferLoading()
             ->columns([
                 TextColumn::make('employee.first_name')->label('Employee')
                     ->formatStateUsing(fn (AttendanceSegment $record): ?string => $record->employee?->full_name)

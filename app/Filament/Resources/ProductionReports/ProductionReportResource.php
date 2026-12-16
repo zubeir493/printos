@@ -19,6 +19,10 @@ class ProductionReportResource extends PermissionResource
 {
     protected static ?string $model = ProductionReport::class;
 
+    protected static ?string $navigationLabel = 'Reports';
+
+    protected static ?string $navigationParentItem = 'Production Plans';
+
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedDocumentMagnifyingGlass;
 
     protected static ?int $navigationSort = 170;

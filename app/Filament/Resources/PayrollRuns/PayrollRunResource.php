@@ -150,6 +150,7 @@ class PayrollRunResource extends PermissionResource
         $currency = Money::currencyCode();
 
         return $table
+            ->deferLoading()
             ->modifyQueryUsing(fn ($query) => $query->withCount('employees')->withCount(['employees as payable_count' => fn ($employees) => $employees->where('net_pay', '>', 0)])->withSum('employees', 'net_pay'))
             ->columns([
                 TextColumn::make('name')->searchable(),

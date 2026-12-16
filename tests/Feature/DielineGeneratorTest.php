@@ -171,6 +171,7 @@ it('lists saved dielines and exposes compact edit page download actions', functi
     $dieline = Dieline::factory()->create();
 
     Livewire::test(ListDielines::class)
+        ->loadTable()
         ->assertSuccessful()
         ->assertCanSeeTableRecords([$dieline])
         ->assertActionExists('createDieline');
@@ -336,7 +337,7 @@ it('creates edits and exports every new packaging blueprint', function (string $
         }
     }
 
-    Livewire::test(ListDielines::class)->assertCanSeeTableRecords([$dieline])->assertSee($template->name());
+    Livewire::test(ListDielines::class)->loadTable()->assertCanSeeTableRecords([$dieline])->assertSee($template->name());
 })->with('packaging blueprints');
 
 it('switches field labels defaults and validation limits with the selected template', function (): void {

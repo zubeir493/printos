@@ -64,6 +64,7 @@ class GoodsReceiptResource extends PermissionResource
     public static function table(Table $table): Table
     {
         return $table
+            ->deferLoading()
             ->modifyQueryUsing(fn (Builder $query): Builder => $query->with(['supplier', 'purchaseOrder.partner', 'supplierBill']))
             ->columns([
                 Tables\Columns\TextColumn::make('source')

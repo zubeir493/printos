@@ -95,6 +95,7 @@ test('email history remains visible but cannot be manually created or changed', 
     ]);
 
     Livewire::test(ManageEmailLogs::class)
+        ->loadTable()
         ->assertCanSeeTableRecords([$emailLog])
         ->assertActionDoesNotExist('create');
 

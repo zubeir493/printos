@@ -918,6 +918,7 @@ it('counts only payable employees on payroll workspace and list table', function
         ->and($workspace->instance()->payrollRows())->toHaveCount(3);
 
     Livewire::test(ListPayrollRuns::class)
+        ->loadTable()
         ->assertCanSeeTableRecords([$payrollRun])
         ->assertTableColumnStateSet('payable_employees_count', '2', $payrollRun)
         ->assertTableColumnStateSet('payable_employees_net_pay', Money::format(3000, 2), $payrollRun);

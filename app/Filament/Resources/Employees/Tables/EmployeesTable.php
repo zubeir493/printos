@@ -28,6 +28,7 @@ class EmployeesTable
     public static function configure(Table $table): Table
     {
         return $table
+            ->deferLoading()
             ->modifyQueryUsing(fn ($query) => $query->with(['workAssignments' => fn ($assignments) => $assignments->with(['workSchedule', 'payPolicy'])->whereDate('effective_from', '<=', today())->where(fn ($dates) => $dates->whereNull('effective_to')->orWhereDate('effective_to', '>=', today()))]))
             ->columns([
                 TextColumn::make('full_name')

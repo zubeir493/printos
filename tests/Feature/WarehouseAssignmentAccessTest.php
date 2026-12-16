@@ -51,6 +51,7 @@ it('limits warehouse resource lists, direct records, and search by role and assi
     Filament::setCurrentPanel(Filament::getDefaultPanel());
 
     Livewire::test(ListStockMovements::class)
+        ->loadTable()
         ->assertCanSeeTableRecords([$movement])
         ->assertCanNotSeeTableRecords([$otherMovement]);
     expect(WarehouseResource::getEloquentQuery()->pluck('id')->all())->toBe([$assigned->id])

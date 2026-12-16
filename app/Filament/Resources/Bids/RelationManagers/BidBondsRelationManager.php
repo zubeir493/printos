@@ -41,7 +41,6 @@ class BidBondsRelationManager extends RelationManager
                 ->label('Issuing Institution')
                 ->relationship('issuingPartner', 'name', modifyQueryUsing: fn ($query) => $query->where('is_supplier', true))
                 ->searchable()
-                ->preload()
                 ->createOptionForm([
                     TextInput::make('name')->required(),
                     TextInput::make('phone'),

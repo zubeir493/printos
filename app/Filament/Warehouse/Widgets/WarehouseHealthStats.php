@@ -16,6 +16,8 @@ class WarehouseHealthStats extends BaseWidget
 {
     protected static ?int $sort = 1;
 
+    protected ?string $pollingInterval = null;
+
     protected function getStats(): array
     {
         // 1. Dead Stock Risk

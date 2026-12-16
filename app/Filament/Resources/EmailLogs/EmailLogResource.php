@@ -78,6 +78,7 @@ class EmailLogResource extends PermissionResource
     public static function table(Table $table): Table
     {
         return $table
+            ->deferLoading()
             ->recordTitleAttribute('recipient_email')
             ->columns([
                 TextColumn::make('recipient_email')

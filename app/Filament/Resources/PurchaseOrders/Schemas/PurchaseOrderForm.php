@@ -37,7 +37,6 @@ class PurchaseOrderForm
                                     ->label('Supplier')
                                     ->relationship('partner', 'name', modifyQueryUsing: fn ($query) => $query->where('is_supplier', true))
                                     ->searchable()
-                                    ->preload()
                                     ->createOptionForm([
                                         TextInput::make('name')
                                             ->required(),
@@ -75,7 +74,6 @@ class PurchaseOrderForm
                                 Select::make('inventory_item_id')
                                     ->relationship('inventoryItem', 'name', fn ($query) => $query->select('id', 'name', 'purchase_unit', 'unit', 'average_cost', 'price', 'conversion_factor'))
                                     ->searchable()
-                                    ->preload()
                                     ->required()
                                     ->live()
                                     ->getOptionLabelUsing(fn ($value) => Str::limit(

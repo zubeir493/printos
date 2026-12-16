@@ -15,6 +15,7 @@ class ActivityLogsTable
     public static function configure(Table $table): Table
     {
         return $table
+            ->deferLoading()
             ->modifyQueryUsing(fn (Builder $query) => $query->with(['causer', 'subject']))
             ->columns([
                 // Primary column: who did what to which record

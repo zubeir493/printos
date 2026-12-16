@@ -19,6 +19,7 @@ class PaymentsTable
     public static function configure(Table $table): Table
     {
         return $table
+            ->deferLoading()
             ->columns([
                 TextColumn::make('payment_number')
                     ->label('Payment')

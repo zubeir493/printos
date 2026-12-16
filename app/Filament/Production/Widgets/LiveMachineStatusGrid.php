@@ -16,7 +16,7 @@ class LiveMachineStatusGrid extends BaseWidget
 
     protected static ?string $heading = 'Live Machine Status';
 
-    protected ?string $pollingInterval = '30s';
+    protected ?string $pollingInterval = '60s';
 
     public function table(Table $table): Table
     {

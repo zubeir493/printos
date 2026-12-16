@@ -12,6 +12,8 @@ class ArtworkPipelineChart extends ChartWidget
 
     protected static ?int $sort = 2;
 
+    protected ?string $pollingInterval = null;
+
     protected function getData(): array
     {
         $waitingUpload = JobOrder::query()

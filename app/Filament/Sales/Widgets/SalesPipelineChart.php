@@ -9,6 +9,8 @@ class SalesPipelineChart extends ChartWidget
 {
     protected static ?int $sort = 2;
 
+    protected ?string $pollingInterval = null;
+
     protected ?string $heading = 'Sales Pipeline by Stage';
 
     protected function getData(): array

@@ -76,7 +76,6 @@ class PaymentForm
                                 $get('transaction_type') ?? PaymentTransactionType::CUSTOMER_RECEIPT->value
                             )?->requiresPartner() ?? false)
                             ->searchable()
-                            ->preload()
                             ->createOptionForm(fn ($get) => $get('transaction_type') === PaymentTransactionType::SUPPLIER_PAYMENT->value
                                 ? [
                                     TextInput::make('name')->required(),

@@ -21,6 +21,7 @@ use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Cache;
 
 class JobOrderResource extends PermissionResource
 {
@@ -46,9 +47,66 @@ class JobOrderResource extends PermissionResource
 
     public static function getNavigationBadge(): ?string
     {
-        $count = static::getEloquentQuery()->inProgress()->count();
+        $user = auth()->user();
+
+        if ($user?->hasOperationalRole(UserRole::Design)) {
+            $count = Cache::remember(
+                "navigation_badge:job_orders:design:{$user->id}",
+                60,
+                fn (): int => static::getModel()::inProgress()
+                    ->where('designer_id', $user->id)
+                    ->count(),
+            );
+        } elseif ($user?->hasOperationalRole(UserRole::Typist)) {
+            $count = Cache::remember(
+                "navigation_badge:job_orders:typist:{$user->id}",
+                60,
+                fn (): int => static::getModel()::inProgress()
+                    ->where('typist_id', $user->id)
+                    ->count(),
+            );
+        } elseif ($user?->hasOperationalRole(UserRole::Production)) {
+            $count = Cache::remember(
+                'navigation_badge:job_orders:production',
+                60,
+                fn (): int => static::getModel()::inProgress()
+                    ->where('status', 'production')
+                    ->whereNull('production_completed_at')
+                    ->count(),
+            );
+        } else {
+            $count = Cache::remember(
+                'navigation_badge:job_orders:all',
+                60,
+                fn (): int => static::getModel()::inProgress()->count(),
+            );
+        }
 
         return $count > 0 ? (string) $count : null;
+    }
+
+    public static function forgetNavigationBadgeCache(?JobOrder $jobOrder = null): void
+    {
+        Cache::forget('navigation_badge:job_orders:all');
+        Cache::forget('navigation_badge:job_orders:production');
+
+        if (! $jobOrder) {
+            return;
+        }
+
+        foreach (array_unique(array_filter([
+            $jobOrder->designer_id,
+            $jobOrder->getRawOriginal('designer_id'),
+        ])) as $designerId) {
+            Cache::forget("navigation_badge:job_orders:design:{$designerId}");
+        }
+
+        foreach (array_unique(array_filter([
+            $jobOrder->typist_id,
+            $jobOrder->getRawOriginal('typist_id'),
+        ])) as $typistId) {
+            Cache::forget("navigation_badge:job_orders:typist:{$typistId}");
+        }
     }
 
     public static function form(Schema $schema): Schema

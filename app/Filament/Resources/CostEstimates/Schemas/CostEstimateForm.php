@@ -3,7 +3,6 @@
 namespace App\Filament\Resources\CostEstimates\Schemas;
 
 use App\Filament\Support\PanelAccess;
-use App\Models\Partner;
 use App\Services\Costing\CostingRegistry;
 use App\Services\Costing\CostingResult;
 use App\Support\Money;
@@ -101,9 +100,8 @@ class CostEstimateForm
                     ->dehydrated(false),
                 Select::make('partner_id')
                     ->label('Customer')
-                    ->options(fn (): array => Partner::query()->where('is_customer', true)->pluck('name', 'id')->all())
-                    ->searchable()
-                    ->preload(),
+                    ->relationship('partner', 'name', modifyQueryUsing: fn ($query) => $query->where('is_customer', true))
+                    ->searchable(),
                 TextInput::make('description')
                     ->label('Product Name')
                     ->required()

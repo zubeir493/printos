@@ -21,6 +21,7 @@ class SalesOrdersTable
     public static function configure(Table $table): Table
     {
         return $table
+            ->deferLoading()
             ->columns([
                 TextColumn::make('order_number')
                     ->label('Sales Order')

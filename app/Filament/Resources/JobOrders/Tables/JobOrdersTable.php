@@ -22,6 +22,7 @@ class JobOrdersTable
     public static function configure(Table $table): Table
     {
         return $table
+            ->deferLoading()
             ->columns([
                 TextColumn::make('job_order_number')
                     ->label('Job Order')
@@ -71,7 +72,7 @@ class JobOrdersTable
                     ->sortable(),
             ])
             ->filters([
-                SelectFilter::make('proforma_id')->relationship('proforma', 'proforma_number')->searchable()->preload(),
+                SelectFilter::make('proforma_id')->relationship('proforma', 'proforma_number')->searchable(),
                 SelectFilter::make('production_mode')->label('Job source')->options(['make_to_order' => 'Client job', 'make_to_stock' => 'Internal job']),
                 DateRangeFilter::make('submission_date_range', 'submission_date', 'Submission date'),
 

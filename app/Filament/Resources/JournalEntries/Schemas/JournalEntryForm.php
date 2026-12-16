@@ -55,16 +55,53 @@ class JournalEntryForm
                             TextInput::make('credit')->numeric()->default(0)->suffix(fn (): string => Money::suffix())->live(),
                             Select::make('party')
                                 ->label('Party')
-                                ->options([
-                                    '🤝 Partners' => Partner::pluck('name', 'id')
-                                        ->mapWithKeys(fn ($n, $id) => ["Partner:{$id}" => "{$n}"])
-                                        ->toArray(),
-                                    '📑 Job Orders' => JobOrder::pluck('job_order_number', 'id')
-                                        ->mapWithKeys(fn ($n, $id) => ["JobOrder:{$id}" => "#{$n}"])
-                                        ->toArray(),
-                                ])
                                 ->searchable()
-                                ->preload(),
+                                ->getSearchResultsUsing(function (string $search): array {
+                                    $jobSearch = ltrim($search, '#');
+
+                                    $partners = Partner::query()
+                                        ->where('name', 'like', "%{$search}%")
+                                        ->orderBy('name')
+                                        ->limit(25)
+                                        ->pluck('name', 'id')
+                                        ->mapWithKeys(fn (string $name, int|string $id): array => ["Partner:{$id}" => $name])
+                                        ->all();
+
+                                    $jobOrders = JobOrder::query()
+                                        ->where(function ($query) use ($search, $jobSearch): void {
+                                            $query->where('job_order_number', 'like', "%{$jobSearch}%")
+                                                ->orWhere('name', 'like', "%{$search}%");
+                                        })
+                                        ->latest('id')
+                                        ->limit(25)
+                                        ->pluck('job_order_number', 'id')
+                                        ->mapWithKeys(fn (string $number, int|string $id): array => ["JobOrder:{$id}" => "#{$number}"])
+                                        ->all();
+
+                                    return array_filter([
+                                        '🤝 Partners' => $partners,
+                                        '📑 Job Orders' => $jobOrders,
+                                    ]);
+                                })
+                                ->getOptionLabelUsing(function (?string $value): ?string {
+                                    if (! is_string($value) || ! str_contains($value, ':')) {
+                                        return null;
+                                    }
+
+                                    [$type, $id] = explode(':', $value, 2);
+
+                                    if ($type === 'Partner') {
+                                        return Partner::query()->whereKey($id)->value('name');
+                                    }
+
+                                    if ($type === 'JobOrder') {
+                                        $number = JobOrder::query()->whereKey($id)->value('job_order_number');
+
+                                        return $number !== null ? "#{$number}" : null;
+                                    }
+
+                                    return null;
+                                }),
 
                         ])
                         ->minItems(2)->defaultItems(2)->columnSpanFull()->compact()->addActionLabel('Add line')

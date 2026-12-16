@@ -10,6 +10,8 @@ class BankBalancesChart extends ChartWidget
 {
     protected static ?int $sort = 2;
 
+    protected ?string $pollingInterval = null;
+
     public function getHeading(): string
     {
         $totalBalance = Bank::query()

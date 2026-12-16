@@ -48,6 +48,7 @@ class EditUserRole extends EditRecord
 
         if ($role->operationalType() !== $operationalType) {
             $role->users()->update(['role' => $role->operationalType()->value]);
+            Permissions::forgetRoleCache($role);
         }
 
         return $role;

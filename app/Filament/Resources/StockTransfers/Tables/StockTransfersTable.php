@@ -17,6 +17,7 @@ class StockTransfersTable
     public static function configure(Table $table): Table
     {
         return $table
+            ->deferLoading()
             ->columns([
                 TextColumn::make('transfer_number')
                     ->label('Transfer')

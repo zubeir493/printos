@@ -74,7 +74,6 @@ class StockTransferForm
                             ->relationship('inventoryItem', 'name')
                             ->required()
                             ->searchable()
-                            ->preload()
                             ->live()
                             ->afterStateUpdated(function ($state, callable $set) {
                                 $item = InventoryItem::find($state);

@@ -20,6 +20,8 @@ class EmployeeSalaryTrendChart extends ChartWidget
 
     protected static ?int $sort = 1;
 
+    protected ?string $pollingInterval = null;
+
     protected function getData(): array
     {
         $histories = $this->record->salaryHistories()

@@ -59,6 +59,7 @@ it('shows thumbnail image urls and svg placeholder in inventory items table', fu
     ]);
 
     $page = Livewire::test(ListInventoryItems::class)
+        ->loadTable()
         ->assertSuccessful()
         ->assertSeeHtml('data:image/svg+xml;base64,')
         ->assertSeeHtml('/private-storage/local/inventory/items/')

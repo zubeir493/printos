@@ -20,6 +20,7 @@ class StockMovementsTable
     public static function configure(Table $table): Table
     {
         return $table
+            ->deferLoading()
             ->columns([
                 TextColumn::make('inventoryItem.name')
                     ->label('Item / Warehouse')

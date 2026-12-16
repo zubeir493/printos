@@ -11,6 +11,8 @@ class HrPanelStats extends StatsOverviewWidget
 {
     protected static ?int $sort = 1;
 
+    protected ?string $pollingInterval = null;
+
     protected function getStats(): array
     {
         $activeEmployees = Employee::query()->where('status', 'Active');

@@ -325,6 +325,7 @@ test('payments table tabs filter by payment direction', function (): void {
     ]));
 
     Livewire::test(ListPayments::class)
+        ->loadTable()
         ->set('activeTab', 'inbound')
         ->assertCanSeeTableRecords([$inboundPayment])
         ->assertCanNotSeeTableRecords([$outboundPayment])

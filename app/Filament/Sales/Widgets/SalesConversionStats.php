@@ -12,6 +12,8 @@ class SalesConversionStats extends BaseWidget
 {
     protected static ?int $sort = 3;
 
+    protected ?string $pollingInterval = null;
+
     protected function getStats(): array
     {
         $orders = SalesOrder::query()->count();

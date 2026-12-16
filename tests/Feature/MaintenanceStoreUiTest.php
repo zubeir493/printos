@@ -55,7 +55,7 @@ it('checks out a tool and records partial and complete returns from the maintena
 
     $checkout = MaintenanceStoreEntry::query()->sole();
     $return = TestAction::make('returnTool')->table($checkout);
-    $page->assertCanSeeTableRecords([$checkout])->assertSee($employee->full_name)
+    $page->loadTable()->assertCanSeeTableRecords([$checkout])->assertSee($employee->full_name)
         ->callAction($return, data: ['quantity' => 1])
         ->assertHasNoActionErrors()->assertNotified('Tool return recorded');
 
@@ -133,6 +133,7 @@ it('only lists stock transactions for warehouses assigned to the signed-in staff
     Filament::setCurrentPanel(Filament::getDefaultPanel());
 
     Livewire::test(ManageMaintenanceStoreEntries::class)
+        ->loadTable()
         ->assertCanSeeTableRecords([$assignedCheckout])
         ->assertCanNotSeeTableRecords([$outsideCheckout])
         ->callAction('checkoutTool', data: [

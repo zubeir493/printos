@@ -2,6 +2,7 @@
 
 namespace App\Observers;
 
+use App\Filament\Resources\JobOrders\JobOrderResource;
 use App\Models\JobOrder;
 use App\Models\Setting;
 use App\Notifications\DesignerAssignedToTask;
@@ -97,6 +98,7 @@ class JobOrderObserver
 
     public function updated(JobOrder $jobOrder): void
     {
+        JobOrderResource::forgetNavigationBadgeCache($jobOrder);
         $this->notifyAssignments($jobOrder);
         if ($jobOrder->wasChanged('status')) {
             $status = (string) $jobOrder->status;
@@ -126,12 +128,27 @@ class JobOrderObserver
         }
     }
 
+    public function saved(JobOrder $jobOrder): void
+    {
+        JobOrderResource::forgetNavigationBadgeCache($jobOrder);
+    }
+
     public function deleting(JobOrder $jobOrder): void
     {
         if ((string) $jobOrder->status !== 'draft' || $jobOrder->proforma_task_id || $jobOrder->payments()->exists()
             || $jobOrder->invoices()->exists() || $jobOrder->materialMovements()->exists()) {
             throw ValidationException::withMessages(['job_order' => 'Only manual drafts without financial or stock history can be deleted. Cancel jobs created from quotations.']);
         }
+    }
+
+    public function deleted(JobOrder $jobOrder): void
+    {
+        JobOrderResource::forgetNavigationBadgeCache($jobOrder);
+    }
+
+    public function restored(JobOrder $jobOrder): void
+    {
+        JobOrderResource::forgetNavigationBadgeCache($jobOrder);
     }
 
     private function notifyAssignments(JobOrder $jobOrder, bool $created = false): void

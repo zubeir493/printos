@@ -48,7 +48,6 @@ class EmployeeLoanResource extends PermissionResource
                 ->label('Employee')
                 ->relationship('employee', 'first_name')
                 ->searchable()
-                ->preload()
                 ->required(),
             DatePicker::make('loan_date')
                 ->label('Loan Date')
@@ -80,6 +79,7 @@ class EmployeeLoanResource extends PermissionResource
     public static function table(Table $table): Table
     {
         return $table
+            ->deferLoading()
             ->modifyQueryUsing(fn (Builder $query) => $query->with(['employee', 'installments']))
             ->searchable(true)
             ->columns([
@@ -116,8 +116,7 @@ class EmployeeLoanResource extends PermissionResource
                 SelectFilter::make('employee_id')
                     ->label('Employee')
                     ->relationship('employee', 'first_name')
-                    ->searchable()
-                    ->preload(),
+                    ->searchable(),
                 SelectFilter::make('status')
                     ->options([
                         'pending' => 'Pending approval',

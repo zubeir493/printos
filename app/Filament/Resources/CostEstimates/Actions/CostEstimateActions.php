@@ -59,9 +59,16 @@ class CostEstimateActions
             ->schema([
                 Select::make('partner_id')
                     ->label('Customer')
-                    ->options(fn (): array => Partner::query()->where('is_customer', true)->pluck('name', 'id')->all())
+                    ->getSearchResultsUsing(fn (string $search): array => Partner::query()
+                        ->where('is_customer', true)
+                        ->where('name', 'like', "%{$search}%")
+                        ->orderBy('name')
+                        ->limit(50)
+                        ->pluck('name', 'id')
+                        ->all())
+                    ->getOptionLabelUsing(fn ($value): ?string => Partner::query()->where('is_customer', true)->whereKey($value)->value('name'))
+                    ->exists('partners', 'id', modifyRuleUsing: fn ($rule) => $rule->where('is_customer', true))
                     ->searchable()
-                    ->preload()
                     ->required(),
                 DatePicker::make('issue_date')
                     ->default(now())

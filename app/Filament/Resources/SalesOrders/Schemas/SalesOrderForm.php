@@ -49,7 +49,6 @@ class SalesOrderForm
                                     ->label('Customer')
                                     ->relationship('partner', 'name', modifyQueryUsing: fn ($query) => $query->where('is_customer', true))
                                     ->searchable()
-                                    ->preload()
                                     ->default(fn () => Partner::query()
                                         ->where('is_customer', true)
                                         ->where('name', 'Walk-In Customer')
@@ -278,7 +277,6 @@ class SalesOrderForm
                                     ->label('Item')
                                     ->relationship('inventoryItem', 'name', fn ($query) => $query->where('is_sellable', true))
                                     ->searchable()
-                                    ->preload()
                                     ->required()
                                     ->live()
                                     ->afterStateUpdated(function ($state, callable $set, callable $get) {

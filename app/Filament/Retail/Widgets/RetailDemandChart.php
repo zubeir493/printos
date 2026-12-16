@@ -9,6 +9,8 @@ class RetailDemandChart extends ChartWidget
 {
     protected static ?int $sort = 2;
 
+    protected ?string $pollingInterval = null;
+
     protected ?string $heading = '7-Day Counter Demand';
 
     protected function getData(): array

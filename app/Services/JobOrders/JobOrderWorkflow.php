@@ -2,6 +2,7 @@
 
 namespace App\Services\JobOrders;
 
+use App\Filament\Resources\JobOrders\JobOrderResource;
 use App\Models\JobOrder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -48,6 +49,7 @@ class JobOrderWorkflow
             $status = (string) $locked->status;
             if (! $locked->productionIsComplete() && $locked->production_completed_at) {
                 $locked->updateQuietly(['production_completed_at' => null]);
+                JobOrderResource::forgetNavigationBadgeCache($locked);
             }
             if ($status === 'completed') {
                 if (! $locked->canComplete()) {

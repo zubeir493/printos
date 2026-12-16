@@ -5,6 +5,7 @@ namespace App\Filament\Resources\CostEstimates\Schemas;
 use App\Models\InventoryItem;
 use App\Models\Machine;
 use App\Support\Money;
+use Closure;
 use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Select;
@@ -44,37 +45,12 @@ class LabelCostingWizardSchema
                 ->visible(fn (Get $get): bool => $get('job_type') === 'labels')
                 ->columns(2)
                 ->schema([
-                    Select::make('services.material.material_item_id')
-                        ->label('Label Stock')
-                        ->options(fn (): array => InventoryItem::query()->paperMaterials()->pluck('name', 'id')->all())
-                        ->searchable()
-                        ->preload()
-                        ->live()
+                    self::materialSelect('services.material.material_item_id', 'Label Stock', 'paperMaterials')
                         ->required(),
-                    Select::make('services.material.ink_item_id')
-                        ->label('Ink Item')
-                        ->options(fn (): array => InventoryItem::query()->inkMaterials()->pluck('name', 'id')->all())
-                        ->searchable()
-                        ->preload()
-                        ->live(),
-                    Select::make('services.material.adhesive_item_id')
-                        ->label('Adhesive')
-                        ->options(fn (): array => InventoryItem::query()->adhesiveMaterials()->pluck('name', 'id')->all())
-                        ->searchable()
-                        ->preload()
-                        ->live(),
-                    Select::make('services.material.liner_item_id')
-                        ->label('Liner')
-                        ->options(fn (): array => InventoryItem::query()->linerMaterials()->pluck('name', 'id')->all())
-                        ->searchable()
-                        ->preload()
-                        ->live(),
-                    Select::make('services.material.lamination_item_id')
-                        ->label('Lamination')
-                        ->options(fn (): array => InventoryItem::query()->laminationMaterials()->pluck('name', 'id')->all())
-                        ->searchable()
-                        ->preload()
-                        ->live()
+                    self::materialSelect('services.material.ink_item_id', 'Ink Item', 'inkMaterials'),
+                    self::materialSelect('services.material.adhesive_item_id', 'Adhesive', 'adhesiveMaterials'),
+                    self::materialSelect('services.material.liner_item_id', 'Liner', 'linerMaterials'),
+                    self::materialSelect('services.material.lamination_item_id', 'Lamination', 'laminationMaterials')
                         ->visible(fn (Get $get): bool => in_array('lamination', $get('services.label.finishing_options') ?? [], true)),
                 ]),
             Step::make('Production Setup')
@@ -108,15 +84,36 @@ class LabelCostingWizardSchema
                 ->schema([
                     TextInput::make('services.finishing.cutting_unit_cost')->numeric()->suffix(fn (): string => Money::suffix())->default(25)->live(onBlur: true),
                     TextInput::make('services.finishing.bundle_size')->numeric()->default(2000)->minValue(1)->live(onBlur: true),
-                    Select::make('services.finishing.packing_item_id')
-                        ->label('Packing Item')
-                        ->options(fn (): array => InventoryItem::query()->packingMaterials()->pluck('name', 'id')->all())
-                        ->searchable()
-                        ->preload()
-                        ->live(),
+                    self::materialSelect('services.finishing.packing_item_id', 'Packing Item', 'packingMaterials'),
                 ]),
             self::commercialStep('labels'),
         ];
+    }
+
+    /**
+     * Build a lazy-searched material select scoped to a bounded result window.
+     */
+    public static function materialSelect(string $name, string $label, string $scope): Select
+    {
+        return Select::make($name)
+            ->label($label)
+            ->searchable()
+            ->getSearchResultsUsing(fn (string $search): array => InventoryItem::query()
+                ->{$scope}()
+                ->where('name', 'like', "%{$search}%")
+                ->orderBy('name')
+                ->limit(50)
+                ->pluck('name', 'id')
+                ->all())
+            ->getOptionLabelUsing(fn (mixed $value): ?string => filled($value)
+                ? InventoryItem::query()->{$scope}()->whereKey($value)->value('name')
+                : null)
+            ->rule(fn (): Closure => function (string $attribute, mixed $value, Closure $fail) use ($scope): void {
+                if (filled($value) && ! InventoryItem::query()->{$scope}()->whereKey($value)->exists()) {
+                    $fail('The selected option is invalid.');
+                }
+            })
+            ->live();
     }
 
     public static function commercialStep(string $serviceType): Step

@@ -19,6 +19,7 @@ class ProformasTable
     public static function configure(Table $table): Table
     {
         return $table
+            ->deferLoading()
             ->columns([
                 TextColumn::make('proforma_number')
                     ->label('Proforma #')

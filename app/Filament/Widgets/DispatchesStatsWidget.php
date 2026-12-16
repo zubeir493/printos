@@ -9,6 +9,8 @@ use Filament\Widgets\StatsOverviewWidget\Stat;
 
 class DispatchesStatsWidget extends BaseWidget
 {
+    protected ?string $pollingInterval = null;
+
     protected function getStats(): array
     {
         $dispatches = WarehouseAccess::scope(Dispatch::query(), 'dispatches.warehouse_id');

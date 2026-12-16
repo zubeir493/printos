@@ -51,6 +51,7 @@ test('expenses resource is read only and scoped to expense payments', function (
         ->and(ExpenseResource::canDelete($expense))->toBeFalse();
 
     Livewire::test(ListExpenses::class)
+        ->loadTable()
         ->assertCanSeeTableRecords([$expense, $pettyCashExpense])
         ->assertCanNotSeeTableRecords([$supplierPayment])
         ->assertTableColumnStateSet('expenseAccount.name', 'Rent Expense', $pettyCashExpense)
@@ -106,6 +107,7 @@ test('expenses table filters by tracking item and expense account', function ():
     ]));
 
     Livewire::test(ListExpenses::class)
+        ->loadTable()
         ->filterTable('expense_tracking_item_id', $vehicle->id)
         ->assertCanSeeTableRecords([$vehicleExpense])
         ->assertCanNotSeeTableRecords([$departmentExpense])

@@ -23,17 +23,17 @@ beforeEach(function (): void {
 });
 
 it('shows all employees attendance by default with a search input', function (): void {
-    Livewire::test(ManageAttendanceSegments::class)->assertCanSeeTableRecords([$this->record, $this->otherRecord])
+    Livewire::test(ManageAttendanceSegments::class)->loadTable()->assertCanSeeTableRecords([$this->record, $this->otherRecord])
         ->assertSee('Search name, employee ID or FP number')->assertDontSee('selectedEmployeeId');
 });
 
 it('searches attendance by employee names identifiers and historical FP numbers', function (string $search): void {
-    Livewire::test(ManageAttendanceSegments::class)->searchTable($search)
+    Livewire::test(ManageAttendanceSegments::class)->loadTable()->searchTable($search)
         ->assertCanSeeTableRecords([$this->record])->assertCanNotSeeTableRecords([$this->otherRecord]);
 })->with(['Abas', 'Seman', 'Abas Seman', 'STAFF-ABC', '00995', 'OLD-0042']);
 
 it('optionally filters attendance to an employee and resets back to everyone', function (): void {
-    Livewire::test(ManageAttendanceSegments::class)->filterTable('employee', $this->employee->id)
+    Livewire::test(ManageAttendanceSegments::class)->loadTable()->filterTable('employee', $this->employee->id)
         ->assertCanSeeTableRecords([$this->record])->assertCanNotSeeTableRecords([$this->otherRecord])
         ->resetTableFilters()->assertCanSeeTableRecords([$this->record, $this->otherRecord]);
 });

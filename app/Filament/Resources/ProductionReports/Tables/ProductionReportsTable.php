@@ -14,6 +14,7 @@ class ProductionReportsTable
     public static function configure(Table $table): Table
     {
         return $table
+            ->deferLoading()
             ->columns([
                 TextColumn::make('productionPlan.id')
                     ->label('Production Plan')

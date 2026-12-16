@@ -25,7 +25,7 @@ class DispatchForm
                 ->relationship('jobOrder', 'job_order_number', modifyQueryUsing: fn ($query) => $query
                     ->where('production_mode', 'make_to_order')->whereIn('status', ['production', 'completed'])->with('partner'))
                 ->getOptionLabelFromRecordUsing(fn (JobOrder $record): string => $record->job_order_number.' — '.$record->name)
-                ->searchable()->preload()->required()->live(),
+                ->searchable()->required()->live(),
             DatePicker::make('delivery_date')->default(today())->required(),
             Select::make('warehouse_id')
                 ->relationship('warehouse', 'name', modifyQueryUsing: fn (Builder $query): Builder => WarehouseAccess::scope($query, 'warehouses.id'))

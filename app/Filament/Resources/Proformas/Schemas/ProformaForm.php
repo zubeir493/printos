@@ -58,7 +58,6 @@ class ProformaForm
                                 ->label('Customer')
                                 ->relationship('partner', 'name', modifyQueryUsing: fn ($query) => $query->where('is_customer', true))
                                 ->searchable()
-                                ->preload()
                                 ->required()
                                 ->createOptionForm([
                                     TextInput::make('name')->required(),
@@ -126,13 +125,16 @@ class ProformaForm
                                     ->schema([
                                         Select::make('inventory_item_id')
                                             ->label('Material')
-                                            ->options(fn (): array => InventoryItem::query()
-                                                ->orderBy('name')
+                                            ->searchable()
+                                            ->getSearchResultsUsing(fn (string $search): array => InventoryItem::query()
                                                 ->rawMaterials()
+                                                ->where('name', 'like', "%{$search}%")
+                                                ->orderBy('name')
+                                                ->limit(50)
                                                 ->pluck('name', 'id')
                                                 ->all())
-                                            ->searchable()
-                                            ->preload(),
+                                            ->getOptionLabelUsing(fn ($value): ?string => InventoryItem::query()->whereKey($value)->value('name'))
+                                            ->exists('inventory_items', 'id', modifyRuleUsing: fn ($rule) => $rule->where('type', 'raw_material')),
                                         TextInput::make('required_quantity')->numeric()->minValue(0)->default(0),
                                         TextInput::make('reserve_quantity')->numeric()->minValue(0)->default(0),
                                     ])

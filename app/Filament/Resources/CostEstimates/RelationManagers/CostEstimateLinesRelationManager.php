@@ -64,8 +64,7 @@ class CostEstimateLinesRelationManager extends RelationManager
                 SelectFilter::make('inventory_item_id')
                     ->label('Material')
                     ->relationship('inventoryItem', 'name')
-                    ->searchable()
-                    ->preload(),
+                    ->searchable(),
             ])
             ->emptyStateHeading('No costed lines')
             ->searchable(true)

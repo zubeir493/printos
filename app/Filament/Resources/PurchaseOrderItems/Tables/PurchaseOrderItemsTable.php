@@ -17,6 +17,7 @@ class PurchaseOrderItemsTable
     public static function configure(Table $table): Table
     {
         return $table
+            ->deferLoading()
             ->columns([
                 TextColumn::make('purchaseOrder.po_number')
                     ->label('PO #')

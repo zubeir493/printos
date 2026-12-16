@@ -4,10 +4,12 @@ namespace App\Filament\Resources\InventoryItems\Schemas;
 
 use App\Filament\Support\PanelAccess;
 use App\Models\InventoryItem;
+use App\Support\InventoryItemMedia;
 use App\Support\Money;
 use App\Support\PrivateStorage;
 use Filament\Forms\Components\BaseFileUpload;
 use Filament\Forms\Components\FileUpload;
+use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
@@ -15,6 +17,7 @@ use Filament\Schemas\Components\Group;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
+use Illuminate\Support\HtmlString;
 
 class InventoryItemForm
 {
@@ -111,18 +114,28 @@ class InventoryItemForm
                         ->default(false),
                 ])->columnSpan(4)->columns(2),
                 Group::make([
+                    Placeholder::make('image_preview')
+                        ->label('Image')
+                        ->visibleOn('view')
+                        ->content(function (?InventoryItem $record): HtmlString {
+                            $src = ($record ? InventoryItemMedia::thumbnailUrl($record) : null)
+                                ?? InventoryItemMedia::placeholderDataUri();
+                            $alt = e($record?->name ?? 'Inventory item');
+
+                            return new HtmlString('<img src="'.e($src).'" alt="'.$alt.'" class="w-48 h-48 rounded-xl object-cover border border-gray-200 bg-gray-50 shadow-sm" />');
+                        }),
                     FileUpload::make('image')
                         ->image()
                         ->imageEditor()
                         ->imageAspectRatio('1:1')
                         ->maxSize(1024)
                         ->acceptedFileTypes(['image/jpeg', 'image/png', 'image/webp'])
-                        ->disk('s3')
+                        ->disk(fn (): string => InventoryItemMedia::diskName())
                         ->visibility('private')
                         ->getUploadedFileUsing(fn (BaseFileUpload $component, string $file, string|array|null $storedFileNames): ?array => PrivateStorage::uploadedFileInfo($component, $file, $storedFileNames))
-                        ->getOpenableFileUrlUsing(fn (string $file): ?string => PrivateStorage::url($file))
-                        ->getDownloadableFileUrlUsing(fn (string $file): ?string => PrivateStorage::downloadUrl($file))
-                        ->directory('inventory/items')
+                        ->getOpenableFileUrlUsing(fn (string $file): ?string => PrivateStorage::url($file, disk: InventoryItemMedia::diskName()))
+                        ->getDownloadableFileUrlUsing(fn (string $file): ?string => PrivateStorage::downloadUrl($file, disk: InventoryItemMedia::diskName()))
+                        ->directory(InventoryItemMedia::DIRECTORY)
                         ->previewable(false)
                         ->hiddenOn('view'),
                 ])->columnSpan(2),

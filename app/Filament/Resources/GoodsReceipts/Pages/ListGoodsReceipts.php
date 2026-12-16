@@ -2,6 +2,8 @@
 
 namespace App\Filament\Resources\GoodsReceipts\Pages;
 
+use App\Filament\Exports\GoodsReceiptExporter;
+use App\Filament\Imports\GoodsReceiptImporter;
 use App\Filament\Resources\GoodsReceipts\GoodsReceiptResource;
 use App\Filament\Resources\Pages\ListRecords;
 use App\Models\InventoryItem;
@@ -9,6 +11,9 @@ use App\Models\Partner;
 use App\Services\PostDirectGoodsReceipt;
 use App\Support\WarehouseAccess;
 use Filament\Actions\Action;
+use Filament\Actions\ActionGroup;
+use Filament\Actions\ExportAction;
+use Filament\Actions\ImportAction;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Repeater\TableColumn;
@@ -79,6 +84,15 @@ class ListGoodsReceipts extends ListRecords
 
                     Notification::make()->success()->title('Receipt posted')->body($receipt->receipt_number)->send();
                 }),
+            ActionGroup::make([
+                ImportAction::make()
+                    ->label('Import')
+                    ->modalHeading('Import goods receipts')
+                    ->importer(GoodsReceiptImporter::class)
+                    ->chunkSize(500),
+                ExportAction::make()
+                    ->exporter(GoodsReceiptExporter::class),
+            ]),
         ];
     }
 

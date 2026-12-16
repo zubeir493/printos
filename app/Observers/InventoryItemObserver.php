@@ -3,7 +3,7 @@
 namespace App\Observers;
 
 use App\Models\InventoryItem;
-use Illuminate\Support\Facades\Storage;
+use App\Support\InventoryItemMedia;
 
 class InventoryItemObserver
 {
@@ -12,9 +12,8 @@ class InventoryItemObserver
      */
     public function updated(InventoryItem $inventoryItem): void
     {
-        // Cleanup old image from S3 if it was changed
         if ($inventoryItem->wasChanged('image') && $inventoryItem->getOriginal('image')) {
-            Storage::disk('s3')->delete($inventoryItem->getOriginal('image'));
+            InventoryItemMedia::delete($inventoryItem->getOriginal('image'));
         }
     }
 
@@ -24,7 +23,7 @@ class InventoryItemObserver
     public function deleted(InventoryItem $inventoryItem): void
     {
         if ($inventoryItem->image) {
-            Storage::disk('s3')->delete($inventoryItem->image);
+            InventoryItemMedia::delete($inventoryItem->image);
         }
     }
 }

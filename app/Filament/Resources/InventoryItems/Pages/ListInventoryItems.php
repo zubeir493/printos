@@ -22,7 +22,8 @@ class ListInventoryItems extends ListRecords
             CreateAction::make(),
             ActionGroup::make([
                 ImportAction::make()
-                    ->importer(InventoryItemImporter::class),
+                    ->importer(InventoryItemImporter::class)
+                    ->chunkSize(500),
                 ExportAction::make()
                     ->exporter(InventoryItemExporter::class),
             ]),

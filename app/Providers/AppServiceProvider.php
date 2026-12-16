@@ -2,6 +2,8 @@
 
 namespace App\Providers;
 
+use App\Filament\Imports\GoodsReceiptImporter;
+use App\Filament\Imports\InventoryItemImporter;
 use App\Filament\Resources\Payments\Pages\ListPayments;
 use App\Filament\Support\RelationManagerToolbarTabs;
 use App\Filament\Support\TableBadgeFormatter;
@@ -49,6 +51,7 @@ use App\Support\Permissions;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\CreateAction;
+use Filament\Actions\Imports\Events\ImportCompleted;
 use Filament\Actions\View\ActionsIconAlias;
 use Filament\Forms\Components\FileUpload;
 use Filament\Resources\Pages\EditRecord;
@@ -161,6 +164,16 @@ class AppServiceProvider extends ServiceProvider
 
         Event::listen(Login::class, function (Login $event): void {
             session()->flash('show_webpush_permission_prompt', true);
+        });
+
+        Event::listen(ImportCompleted::class, function (ImportCompleted $event): void {
+            $import = $event->getImport();
+
+            if ($import->importer === GoodsReceiptImporter::class) {
+                GoodsReceiptImporter::finalize($import, $event->getOptions());
+            } elseif ($import->importer === InventoryItemImporter::class) {
+                InventoryItemImporter::cleanup($import, $event->getOptions());
+            }
         });
 
         Event::listen(WebPushNotificationSent::class, function (WebPushNotificationSent $event): void {

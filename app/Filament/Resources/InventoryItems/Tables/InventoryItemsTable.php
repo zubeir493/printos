@@ -3,11 +3,14 @@
 namespace App\Filament\Resources\InventoryItems\Tables;
 
 use App\Filament\Exports\InventoryItemExporter;
+use App\Models\InventoryItem;
+use App\Support\InventoryItemMedia;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
 use Filament\Actions\ExportBulkAction;
+use Filament\Tables\Columns\ImageColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
@@ -18,10 +21,21 @@ class InventoryItemsTable
     {
         return $table
             ->columns([
+                ImageColumn::make('image')
+                    ->label('')
+                    ->state(fn (InventoryItem $record): ?string => InventoryItemMedia::thumbnailUrl($record))
+                    ->defaultImageUrl(InventoryItemMedia::placeholderDataUri())
+                    ->checkFileExistence(false)
+                    ->imageSize(40)
+                    ->square()
+                    ->extraImgAttributes(fn (InventoryItem $record): array => [
+                        'alt' => $record->name,
+                        'class' => 'rounded-lg object-cover border border-gray-200 bg-gray-50',
+                    ]),
                 TextColumn::make('name')
                     ->label('Item')
                     ->description(fn ($record) => $record->sku)
-                    ->searchable()
+                    ->searchable(['name', 'sku'])
                     ->sortable()
                     ->weight('bold')
                     ->color('primary'),

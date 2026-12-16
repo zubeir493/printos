@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\InventoryItemMedia;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -14,15 +15,19 @@ class PrivateStorageController extends Controller
 {
     public function show(Request $request, string $disk, string $path): StreamedResponse
     {
+        $path = ltrim($path, '/');
         $allowedDisks = array_unique(array_filter([
             config('filesystems.private_disk'),
             's3',
             'b2',
         ]));
-        abort_unless(in_array($disk, $allowedDisks, true), 404);
+        $allowLocalInventoryMedia = $disk === 'local'
+            && str_starts_with($path, InventoryItemMedia::DIRECTORY.'/')
+            && ! str_contains($path, '..');
+
+        abort_unless(in_array($disk, $allowedDisks, true) || $allowLocalInventoryMedia, 404);
 
         $storage = Storage::disk($disk);
-        $path = ltrim($path, '/');
 
         try {
             $stream = $storage->readStream($path);
@@ -36,6 +41,9 @@ class PrivateStorageController extends Controller
         $disposition = $request->query('disposition') === 'attachment' ? 'attachment' : 'inline';
         $mimeType = $this->mimeTypeFromPath($path);
 
+        $isCacheableInventoryThumbnail = $disposition === 'inline'
+            && str_starts_with($path, InventoryItemMedia::DIRECTORY.'/');
+
         return response()->stream(function () use ($stream): void {
             fpassthru($stream);
 
@@ -45,7 +53,7 @@ class PrivateStorageController extends Controller
         }, 200, array_filter([
             'Content-Type' => $mimeType,
             'Content-Disposition' => (new ResponseHeaderBag)->makeDisposition($disposition, $name, $this->fallbackName($name)),
-            'Cache-Control' => 'private, max-age=0, no-store',
+            'Cache-Control' => $isCacheableInventoryThumbnail ? 'private, max-age=1800' : 'private, max-age=0, no-store',
         ]));
     }
 

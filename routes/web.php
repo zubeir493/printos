@@ -22,7 +22,7 @@ Route::get('login-home', function () {
 
 Route::get('private-storage/{disk}/{path}', [PrivateStorageController::class, 'show'])
     ->where('path', '.*')
-    ->middleware(['signed', 'rate.requests:120,1'])
+    ->middleware('signed')
     ->name('private-storage.show');
 
 Route::middleware(['auth', 'rate.requests:30,1'])->group(function (): void {

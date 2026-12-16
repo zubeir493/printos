@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\GoodsReceipts;
 
+use App\Filament\Exports\GoodsReceiptExporter;
 use App\Filament\Resources\GoodsReceipts\Pages\ListGoodsReceipts;
 use App\Filament\Resources\Invoices\InvoiceResource;
 use App\Filament\Support\PanelAccess;
@@ -18,6 +19,8 @@ use App\UserRole;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
+use Filament\Actions\BulkActionGroup;
+use Filament\Actions\ExportBulkAction;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Textarea;
@@ -86,6 +89,12 @@ class GoodsReceiptResource extends PermissionResource
                 DateRangeFilter::make('receipt_date_range', 'receipt_date', 'Receipt date'),
             ])
             ->recordActions([self::receiptActions()])
+            ->bulkActions([
+                BulkActionGroup::make([
+                    ExportBulkAction::make()
+                        ->exporter(GoodsReceiptExporter::class),
+                ]),
+            ])
             ->defaultSort('receipt_date', 'desc');
     }
 

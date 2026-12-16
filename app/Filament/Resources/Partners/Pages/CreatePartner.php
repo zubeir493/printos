@@ -4,7 +4,6 @@ namespace App\Filament\Resources\Partners\Pages;
 
 use App\Filament\Resources\Pages\CreateRecord;
 use App\Filament\Resources\Partners\PartnerResource;
-use App\Filament\Support\PanelAccess;
 
 class CreatePartner extends CreateRecord
 {
@@ -12,6 +11,6 @@ class CreatePartner extends CreateRecord
 
     public static function canAccess($record = null): bool
     {
-        return PanelAccess::canManagePartners();
+        return PartnerResource::canCreate();
     }
 }

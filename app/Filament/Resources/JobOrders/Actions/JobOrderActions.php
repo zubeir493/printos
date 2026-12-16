@@ -76,7 +76,7 @@ class JobOrderActions
             ->color('gray')
             ->url(fn ($record): string => JobOrderResource::getUrl('edit', ['record' => $record]))
             ->visible(fn ($record = null): bool => is_object($record)
-                && Permissions::allows('job-orders', 'update', PanelAccess::canManageJobOrders())
+                && Permissions::allows('job-orders', 'update', PanelAccess::legacyRoleIs('admin', 'operations'))
                 && Gate::allows('update', $record));
     }
 
@@ -87,7 +87,7 @@ class JobOrderActions
             ->icon('heroicon-o-document-duplicate')
             ->color('gray')
             ->visible(fn ($record = null): bool => is_object($record)
-                && Permissions::allows('job-orders', 'reorder', PanelAccess::canManageJobOrders())
+                && Permissions::allows('job-orders', 'reorder', PanelAccess::legacyRoleIs('admin', 'operations'))
                 && in_array((string) $record->status, ['completed', 'cancelled'], true))
             ->requiresConfirmation()
             ->modalHeading('Reorder this job order?')
@@ -438,7 +438,7 @@ class JobOrderActions
             ->color('gray')
             ->visible(
                 fn ($record = null): bool => is_object($record) &&
-                    PanelAccess::canManagePurchaseOrders() &&
+                    Permissions::allows('job-orders', 'generate_po', PanelAccess::legacyRoleIs('admin', 'operations')) &&
                     in_array((string) $record->status, ['design', 'production'], true) &&
                     ! $record->production_completed_at &&
                     collect($record->materials_summary)->where('remaining', '>', 0)->isNotEmpty()

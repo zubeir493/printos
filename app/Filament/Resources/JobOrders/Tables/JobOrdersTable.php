@@ -107,7 +107,7 @@ class JobOrdersTable
                 BulkActionGroup::make([
                     ExportBulkAction::make()
                         ->exporter(JobOrderExporter::class)
-                        ->visible(fn () => Permissions::allows('job-orders', 'exportBulk', PanelAccess::canManageJobOrders())),
+                        ->visible(fn () => Permissions::allows('job-orders', 'exportBulk', PanelAccess::legacyRoleIs('admin', 'operations'))),
                 ]),
             ]);
     }

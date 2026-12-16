@@ -19,11 +19,13 @@ use Illuminate\Notifications\HasDatabaseNotifications;
 use Illuminate\Notifications\Notifiable;
 use NotificationChannels\WebPush\HasPushSubscriptions;
 use NotificationChannels\WebPush\PushSubscription;
+use Spatie\Activitylog\LogOptions;
+use Spatie\Activitylog\Traits\LogsActivity;
 
 class User extends Authenticatable implements FilamentUser
 {
     /** @use HasFactory<UserFactory> */
-    use HasDatabaseNotifications, HasFactory, HasPushSubscriptions, Notifiable;
+    use HasDatabaseNotifications, HasFactory, HasPushSubscriptions, LogsActivity, Notifiable;
 
     /**
      * The attributes that are mass assignable.
@@ -37,11 +39,13 @@ class User extends Authenticatable implements FilamentUser
         'role',
         'user_role_id',
         'permission_overrides',
+        'is_active',
     ];
 
     protected $attributes = [
         'user_role_id' => null,
         'permission_overrides' => null,
+        'is_active' => true,
     ];
 
     /**
@@ -53,6 +57,15 @@ class User extends Authenticatable implements FilamentUser
         'password',
         'remember_token',
     ];
+
+    public function getActivitylogOptions(): LogOptions
+    {
+        return LogOptions::defaults()
+            ->logOnly(['name', 'email', 'role', 'user_role_id', 'permission_overrides', 'is_active'])
+            ->logOnlyDirty()
+            ->dontSubmitEmptyLogs()
+            ->useLogName('user');
+    }
 
     /**
      * Get the attributes that should be cast.
@@ -66,6 +79,7 @@ class User extends Authenticatable implements FilamentUser
             'password' => 'hashed',
             'role' => UserRole::class,
             'permission_overrides' => 'array',
+            'is_active' => 'boolean',
         ];
     }
 
@@ -88,7 +102,9 @@ class User extends Authenticatable implements FilamentUser
 
     public function canAccessPanel(Panel $panel): bool
     {
-        return $panel->getId() === 'admin' && $this->role instanceof UserRole;
+        return $panel->getId() === 'admin'
+            && ($this->is_active ?? true)
+            && $this->role instanceof UserRole;
     }
 
     public function userRole(): BelongsTo
@@ -99,6 +115,52 @@ class User extends Authenticatable implements FilamentUser
     public function hasOperationalRole(UserRole $role): bool
     {
         return $this->role === $role || Permissions::legacyRole($this) === $role;
+    }
+
+    /**
+     * @return array<string, array<string, 'allow'|'deny'>>
+     */
+    public function effectivePermissions(?array $overrideOverrides = null): array
+    {
+        return Permissions::resolveUserPermissions($this, $overrideOverrides);
+    }
+
+    /**
+     * @return array{allowed: int, denied: int, total: int}
+     */
+    public function overrideSummary(): array
+    {
+        if (Permissions::isAdmin($this)) {
+            return ['allowed' => 0, 'denied' => 0, 'total' => 0];
+        }
+
+        $allowed = 0;
+        $denied = 0;
+        $editable = Permissions::editableGroups();
+
+        foreach ($this->permission_overrides ?? [] as $group => $abilities) {
+            if (! isset($editable[$group]) || ! is_array($abilities)) {
+                continue;
+            }
+
+            foreach ($abilities as $ability => $decision) {
+                if (! isset($editable[$group]['abilities'][$ability])) {
+                    continue;
+                }
+
+                if ($decision === 'allow') {
+                    $allowed++;
+                } elseif ($decision === 'deny') {
+                    $denied++;
+                }
+            }
+        }
+
+        return [
+            'allowed' => $allowed,
+            'denied' => $denied,
+            'total' => $allowed + $denied,
+        ];
     }
 
     public function assignedDesignJobOrders(): HasMany

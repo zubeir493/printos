@@ -65,7 +65,7 @@ class PartnersTable
                 ActionGroup::make([
                     EditAction::make()
                         ->color('gray')
-                        ->visible(fn () => Permissions::allows('partners', 'update', PanelAccess::canManagePartners())),
+                        ->visible(fn () => Permissions::allows('partners', 'update', PanelAccess::legacyRoleIs('admin', 'operations'))),
                     Action::make('statement')
                         ->label('Statement')
                         ->icon(Heroicon::OutlinedDocumentText)
@@ -76,10 +76,10 @@ class PartnersTable
             ->bulkActions([
                 BulkActionGroup::make([
                     DeleteBulkAction::make()
-                        ->visible(fn () => Permissions::allows('partners', 'deleteAny', PanelAccess::canManagePartners())),
+                        ->visible(fn () => Permissions::allows('partners', 'deleteAny', PanelAccess::legacyRoleIs('admin', 'operations'))),
                     ExportBulkAction::make()
                         ->exporter(PartnerExporter::class)
-                        ->visible(fn () => Permissions::allows('partners', 'exportBulk', PanelAccess::canManagePartners())),
+                        ->visible(fn () => Permissions::allows('partners', 'exportBulk', PanelAccess::legacyRoleIs('admin', 'operations'))),
                 ]),
             ]);
     }

@@ -103,7 +103,7 @@ class AppServiceProvider extends ServiceProvider
             ->disabled(fn (Action $action): bool => ! Permissions::actionAllowed($action)));
         CreateAction::configureUsing(fn (CreateAction $action) => $action->createAnother(false));
         Gate::before(Permissions::gate(...));
-        Gate::define('manageUserRoles', fn (User $user): bool => Permissions::isAdmin($user));
+        Gate::define('manageUserRoles', fn (User $user): bool => Permissions::isAdmin($user) || Permissions::allows('user-roles', 'viewAny', false, $user));
         Livewire::listen('mount', $this->authorizeDashboardWidget(...));
         Livewire::listen('hydrate', $this->authorizeDashboardWidget(...));
         Livewire::listen('hydrate', function (object $component): void {

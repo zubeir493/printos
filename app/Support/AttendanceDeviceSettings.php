@@ -3,7 +3,6 @@
 namespace App\Support;
 
 use App\Models\Setting;
-use App\UserRole;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
@@ -34,7 +33,7 @@ class AttendanceDeviceSettings
     /** @param array<string, mixed> $data */
     public static function save(array $data): void
     {
-        abort_unless(auth()->user()?->role === UserRole::Admin, 403);
+        abort_unless(Permissions::isAdmin(), 403);
 
         $validated = Validator::make($data, [
             'enabled' => ['required', 'boolean'],

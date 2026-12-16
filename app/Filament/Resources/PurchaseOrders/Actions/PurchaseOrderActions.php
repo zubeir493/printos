@@ -50,7 +50,7 @@ class PurchaseOrderActions
             ->label('Approve')
             ->icon('heroicon-o-check-circle')
             ->color('gray')
-            ->visible(fn (PurchaseOrder $record): bool => $record->status === 'draft' && Permissions::allows('purchase-orders', 'approve', PanelAccess::canManagePurchaseOrders()))
+            ->visible(fn (PurchaseOrder $record): bool => $record->status === 'draft' && Permissions::allows('purchase-orders', 'approve', PanelAccess::legacyRoleIs('admin', 'operations')))
             ->requiresConfirmation()
             ->modalHeading('Approve this Purchase Order?')
             ->modalDescription('This marks the purchase order as approved and ready for receiving.')
@@ -66,7 +66,7 @@ class PurchaseOrderActions
             ->label('Receive Items')
             ->icon('heroicon-o-archive-box-arrow-down')
             ->color('gray')
-            ->visible(fn (PurchaseOrder $record): bool => $record->status === 'approved' && Permissions::allows('purchase-orders', 'receive', PanelAccess::canAccessWarehouseSection()))
+            ->visible(fn (PurchaseOrder $record): bool => $record->status === 'approved' && Permissions::allows('purchase-orders', 'receive', PanelAccess::legacyRoleIs('admin', 'warehouse')))
             ->modalHeading('Receive Items')
             ->modalDescription(fn (PurchaseOrder $record): string => "Record stock received against {$record->po_number}. Items will be added to inventory immediately.")
             ->schema([
@@ -170,7 +170,7 @@ class PurchaseOrderActions
             ->icon('heroicon-o-check-circle')
             ->color('gray')
             ->visible(fn (PurchaseOrder $record): bool => $record->status === 'approved'
-                && Permissions::allows('purchase-orders', 'mark_received', PanelAccess::canManagePurchaseOrders())
+                && Permissions::allows('purchase-orders', 'mark_received', PanelAccess::legacyRoleIs('admin', 'operations'))
                 && $record->goodsReceipts()->whereNotNull('posted_at')->exists())
             ->requiresConfirmation()
             ->modalHeading('Close remaining quantity')
@@ -193,7 +193,7 @@ class PurchaseOrderActions
             ->label('Cancel')
             ->icon('heroicon-o-x-circle')
             ->color('gray')
-            ->visible(fn (PurchaseOrder $record): bool => in_array($record->status, ['draft', 'approved'], true) && Permissions::allows('purchase-orders', 'cancel', PanelAccess::canManagePurchaseOrders())
+            ->visible(fn (PurchaseOrder $record): bool => in_array($record->status, ['draft', 'approved'], true) && Permissions::allows('purchase-orders', 'cancel', PanelAccess::legacyRoleIs('admin', 'operations'))
                 && ! $record->goodsReceipts()->whereNotNull('posted_at')->exists() && $record->paid_amount <= 0)
             ->requiresConfirmation()
             ->modalHeading('Cancel Purchase Order')
@@ -208,7 +208,7 @@ class PurchaseOrderActions
     {
         return EditAction::make()
             ->color('gray')
-            ->visible(fn (PurchaseOrder $record): bool => $record->status === 'draft' && Permissions::allows('purchase-orders', 'update', PanelAccess::canManagePurchaseOrders()));
+            ->visible(fn (PurchaseOrder $record): bool => $record->status === 'draft' && Permissions::allows('purchase-orders', 'update', PanelAccess::legacyRoleIs('admin', 'operations')));
     }
 
     public static function pay(): Action
@@ -218,7 +218,7 @@ class PurchaseOrderActions
             ->icon('heroicon-o-banknotes')
             ->color('gray')
             ->visible(fn (PurchaseOrder $record): bool => $record->balance > 0
-                && Permissions::allows('purchase-orders', 'pay', PanelAccess::canAccessFinanceSection())
+                && Permissions::allows('purchase-orders', 'pay', PanelAccess::legacyRoleIs('admin', 'finance'))
                 && in_array($record->status, ['approved', 'received'], true))
             ->schema([
                 Grid::make(2)->schema([
@@ -314,6 +314,6 @@ class PurchaseOrderActions
     public static function delete(): DeleteAction
     {
         return DeleteAction::make()
-            ->visible(fn (PurchaseOrder $record): bool => $record->status === 'draft' && PanelAccess::canManagePurchaseOrders());
+            ->visible(fn (PurchaseOrder $record): bool => $record->status === 'draft' && Permissions::allows('purchase-orders', 'delete', PanelAccess::legacyRoleIs('admin', 'operations')));
     }
 }

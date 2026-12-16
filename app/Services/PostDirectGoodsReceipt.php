@@ -121,7 +121,8 @@ class PostDirectGoodsReceipt
     /** @param array<string, mixed> $data */
     public function recordSupplierBill(GoodsReceipt $receipt, array $data): Invoice
     {
-        abort_unless(in_array(auth()->user()?->role, [UserRole::Admin, UserRole::Finance], true), 403);
+        $actor = auth()->user();
+        abort_unless($actor && Permissions::allows('goods-receipts', 'matchSupplierBill', in_array(Permissions::legacyRole($actor), [UserRole::Admin, UserRole::Finance], true), $actor), 403);
         $data = Validator::validate($data, [
             'bill_number' => ['required', 'string', 'max:120'],
             'invoice_date' => ['required', 'date_format:Y-m-d'],
@@ -173,7 +174,7 @@ class PostDirectGoodsReceipt
     public function unmatchSupplierBill(GoodsReceipt $receipt, string $reason): void
     {
         $actor = auth()->user();
-        abort_unless($actor && Permissions::allows('goods-receipts', 'matchSupplierBill', in_array(Permissions::legacyRole($actor), [UserRole::Admin, UserRole::Finance], true), $actor), 403);
+        abort_unless($actor && Permissions::allows('goods-receipts', 'unmatchSupplierBill', in_array(Permissions::legacyRole($actor), [UserRole::Admin, UserRole::Finance], true), $actor), 403);
         Validator::validate(['reason' => $reason], ['reason' => ['required', 'string', 'max:1000']]);
 
         DB::transaction(function () use ($receipt, $reason, $actor): void {

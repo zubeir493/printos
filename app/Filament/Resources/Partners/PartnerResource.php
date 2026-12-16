@@ -87,7 +87,7 @@ class PartnerResource extends PermissionResource
 
     public static function getGlobalSearchEloquentQuery(): Builder
     {
-        if (! PanelAccess::canManagePartners()) {
+        if (! static::canViewAny()) {
             return static::getModel()::query()->whereRaw('1 = 0');
         }
 

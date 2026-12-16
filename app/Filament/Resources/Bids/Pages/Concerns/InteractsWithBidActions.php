@@ -65,7 +65,7 @@ trait InteractsWithBidActions
             ->label('Submit Bid')
             ->icon('heroicon-o-paper-airplane')
             ->color('gray')
-            ->visible(fn (): bool => $this->record->status === Bid::STATUS_DRAFT && Permissions::allows('bids', 'submit', PanelAccess::canManageJobOrders()))
+            ->visible(fn (): bool => $this->record->status === Bid::STATUS_DRAFT && Permissions::allows('bids', 'submit', PanelAccess::legacyRoleIs('admin', 'operations')))
             ->requiresConfirmation()
             ->action(function (): void {
                 $this->record->markSubmitted();
@@ -81,7 +81,7 @@ trait InteractsWithBidActions
             ->label('Mark Awarded')
             ->icon('heroicon-o-trophy')
             ->color('gray')
-            ->visible(fn (): bool => $this->record->status === Bid::STATUS_SUBMITTED && Permissions::allows('bids', 'award', PanelAccess::canManageJobOrders()))
+            ->visible(fn (): bool => $this->record->status === Bid::STATUS_SUBMITTED && Permissions::allows('bids', 'award', PanelAccess::legacyRoleIs('admin', 'operations')))
             ->requiresConfirmation()
             ->action(function (): void {
                 $this->record->markAwarded();
@@ -97,7 +97,7 @@ trait InteractsWithBidActions
             ->label('Mark Lost')
             ->icon('heroicon-o-x-circle')
             ->color('gray')
-            ->visible(fn (): bool => $this->record->status === Bid::STATUS_SUBMITTED && Permissions::allows('bids', 'mark_lost', PanelAccess::canManageJobOrders()))
+            ->visible(fn (): bool => $this->record->status === Bid::STATUS_SUBMITTED && Permissions::allows('bids', 'mark_lost', PanelAccess::legacyRoleIs('admin', 'operations')))
             ->requiresConfirmation()
             ->action(function (): void {
                 $this->record->markLost();
@@ -116,7 +116,7 @@ trait InteractsWithBidActions
             ->visible(fn (): bool => $this->record->status === Bid::STATUS_DRAFT
                 && (float) ($this->record->bid_bond_amount ?? 0) > 0
                 && blank($this->record->currentBidBond()?->issue_payment_id)
-                && Permissions::allows('bids', 'send_bond', PanelAccess::canManageBidBonds()))
+                && Permissions::allows('bids', 'send_bond', PanelAccess::legacyRoleIs('admin')))
             ->schema($this->bidBondPaymentSchema())
             ->modalDescription('This records the bond payment and marks the bid as submitted.')
             ->modalSubmitActionLabel('Send bond')
@@ -145,7 +145,7 @@ trait InteractsWithBidActions
             ->color('gray')
             ->visible(fn (): bool => filled($this->record->currentBidBond()?->issue_payment_id)
                 && blank($this->record->currentBidBond()?->recovery_payment_id)
-                && Permissions::allows('bids', 'return_bond', PanelAccess::canManageBidBonds()))
+                && Permissions::allows('bids', 'return_bond', PanelAccess::legacyRoleIs('admin')))
             ->schema(fn (): array => $this->bidBondPaymentSchema($this->record->currentBidBond()))
             ->action(fn (array $data, Action $action): mixed => $this->handleBidBondAction(
                 $action,
@@ -170,7 +170,7 @@ trait InteractsWithBidActions
             ->color('gray')
             ->visible(fn (): bool => $this->record->status === Bid::STATUS_AWARDED
                 && blank($this->record->activePerformanceBond())
-                && Permissions::allows('bids', 'send_performance_bond', PanelAccess::canManageBidBonds()))
+                && Permissions::allows('bids', 'send_performance_bond', PanelAccess::legacyRoleIs('admin')))
             ->schema($this->performanceBondPaymentSchema())
             ->modalSubmitActionLabel('Send bond')
             ->action(fn (array $data, Action $action): mixed => $this->handleBidBondAction(
@@ -200,7 +200,7 @@ trait InteractsWithBidActions
             ->color('gray')
             ->visible(fn (): bool => in_array($this->record->status, [Bid::STATUS_AWARDED, Bid::STATUS_BOND_SENT], true)
                 && filled($this->record->activePerformanceBond())
-                && Permissions::allows('bids', 'return_performance_bond', PanelAccess::canManageBidBonds()))
+                && Permissions::allows('bids', 'return_performance_bond', PanelAccess::legacyRoleIs('admin')))
             ->schema(fn (): array => $this->bidBondPaymentSchema($this->record->activePerformanceBond()))
             ->action(fn (array $data, Action $action): mixed => $this->handleBidBondAction(
                 $action,

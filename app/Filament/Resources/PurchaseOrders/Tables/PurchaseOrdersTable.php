@@ -118,7 +118,7 @@ class PurchaseOrdersTable
                 BulkActionGroup::make([
                     ExportBulkAction::make()
                         ->exporter(PurchaseOrderExporter::class)
-                        ->visible(fn () => Permissions::allows('purchase-orders', 'exportBulk', PanelAccess::canManagePurchaseOrders())),
+                        ->visible(fn () => Permissions::allows('purchase-orders', 'exportBulk', PanelAccess::legacyRoleIs('admin', 'operations'))),
                 ]),
             ]);
     }

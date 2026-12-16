@@ -34,7 +34,13 @@ class EditUser extends EditRecord
     protected function mutateFormDataBeforeSave(array $data): array
     {
         if ($this->record->is(Auth::user())) {
-            unset($data['user_role_id']);
+            unset($data['user_role_id'], $data['is_active']);
+        }
+
+        if (isset($data['user_role_id'])
+            && (string) $data['user_role_id'] !== (string) $this->record->user_role_id
+            && ($this->data['override_transition'] ?? 'clear') === 'clear') {
+            $data['permission_overrides'] = null;
         }
 
         return $data;

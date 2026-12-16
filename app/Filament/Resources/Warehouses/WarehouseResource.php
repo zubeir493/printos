@@ -9,10 +9,10 @@ use App\Filament\Resources\Warehouses\Pages\ViewWarehouse;
 use App\Filament\Resources\Warehouses\RelationManagers\StockMovementsRelationManager;
 use App\Filament\Resources\Warehouses\Schemas\WarehouseForm;
 use App\Filament\Resources\Warehouses\Tables\WarehousesTable;
+use App\Filament\Support\PanelAccess;
 use App\Filament\Support\PermissionResource;
 use App\Models\Warehouse;
 use App\Support\WarehouseAccess;
-use App\UserRole;
 use BackedEnum;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
@@ -40,22 +40,22 @@ class WarehouseResource extends PermissionResource
 
     protected static function allowsCreate(): bool
     {
-        return static::permits('create', auth()->user()?->role !== UserRole::Warehouse);
+        return static::permits('create', PanelAccess::legacyRoleIs('admin', 'operations'));
     }
 
     protected static function allowsEdit(Model $record): bool
     {
-        return static::permits('update', auth()->user()?->role !== UserRole::Warehouse);
+        return static::permits('update', PanelAccess::legacyRoleIs('admin', 'operations'));
     }
 
     protected static function allowsDelete(Model $record): bool
     {
-        return static::permits('delete', auth()->user()?->role !== UserRole::Warehouse);
+        return static::permits('delete', PanelAccess::legacyRoleIs('admin', 'operations'));
     }
 
     protected static function allowsDeleteAny(): bool
     {
-        return static::permits('deleteAny', auth()->user()?->role !== UserRole::Warehouse);
+        return static::permits('deleteAny', PanelAccess::legacyRoleIs('admin', 'operations'));
     }
 
     public static function table(Table $table): Table

@@ -8,6 +8,7 @@ use App\Filament\Resources\JobOrders\JobOrderResource;
 use App\Filament\Resources\Pages\ListRecords;
 use App\Filament\Support\PanelAccess;
 use App\Filament\Widgets\JobOrdersStatsWidget;
+use App\Support\Permissions;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\CreateAction;
 use Filament\Actions\ExportAction;
@@ -21,12 +22,12 @@ class ListJobOrders extends ListRecords
     {
         return [
             CreateAction::make()
-                ->visible(fn () => PanelAccess::canManageJobOrders()),
+                ->visible(fn () => JobOrderResource::canCreate()),
             ActionGroup::make([
                 ImportAction::make()
-                    ->importer(JobOrderImporter::class)->visible(fn (): bool => PanelAccess::canManageJobOrders()),
+                    ->importer(JobOrderImporter::class)->visible(fn (): bool => Permissions::allows('job-orders', 'import', PanelAccess::legacyRoleIs('admin', 'operations'))),
                 ExportAction::make()
-                    ->exporter(JobOrderExporter::class)->visible(fn (): bool => PanelAccess::canSeeMoneyValues()),
+                    ->exporter(JobOrderExporter::class)->visible(fn (): bool => Permissions::allows('job-orders', 'export', PanelAccess::canSeeMoneyValues())),
             ]),
         ];
     }

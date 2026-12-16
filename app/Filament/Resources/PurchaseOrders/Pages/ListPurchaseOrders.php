@@ -6,7 +6,6 @@ use App\Filament\Exports\PurchaseOrderExporter;
 use App\Filament\Imports\PurchaseOrderImporter;
 use App\Filament\Resources\Pages\ListRecords;
 use App\Filament\Resources\PurchaseOrders\PurchaseOrderResource;
-use App\Filament\Support\PanelAccess;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\CreateAction;
 use Filament\Actions\ExportAction;
@@ -20,7 +19,7 @@ class ListPurchaseOrders extends ListRecords
     {
         return [
             CreateAction::make()
-                ->visible(fn () => PanelAccess::canManagePurchaseOrders()),
+                ->visible(fn () => PurchaseOrderResource::canCreate()),
             ActionGroup::make([
                 ImportAction::make()
                     ->importer(PurchaseOrderImporter::class),

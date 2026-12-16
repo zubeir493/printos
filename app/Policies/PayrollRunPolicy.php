@@ -36,6 +36,6 @@ class PayrollRunPolicy
 
     public function approve(User $user, PayrollRun $record): bool
     {
-        return Permissions::allows('payroll-runs', 'approve', in_array(Permissions::legacyRole($user), [UserRole::Admin, UserRole::Finance], true), $user) && $record->status === 'draft' && ($user->role === UserRole::Admin || $record->created_by !== $user->id);
+        return Permissions::allows('payroll-runs', 'approve', in_array(Permissions::legacyRole($user), [UserRole::Admin, UserRole::Finance], true), $user) && $record->status === 'draft' && (Permissions::isAdmin($user) || $record->created_by !== $user->id);
     }
 }

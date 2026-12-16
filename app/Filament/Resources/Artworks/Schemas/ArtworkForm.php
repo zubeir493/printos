@@ -2,7 +2,9 @@
 
 namespace App\Filament\Resources\Artworks\Schemas;
 
+use App\Filament\Support\PanelAccess;
 use App\Models\JobOrder;
+use App\Support\Permissions;
 use App\Support\PrivateStorage;
 use App\UserRole;
 use Filament\Forms\Components\BaseFileUpload;
@@ -28,7 +30,7 @@ class ArtworkForm
                     ->schema([
                         Select::make('job_order_id')
                             ->label('Job Order')
-                            ->relationship('jobOrder', 'name', fn ($query) => $query->with('partner')->when(auth()->user()?->role === UserRole::Design, fn ($jobs) => $jobs->where('designer_id', auth()->id())))
+                            ->relationship('jobOrder', 'name', fn ($query) => $query->with('partner')->when(auth()->user()?->hasOperationalRole(UserRole::Design), fn ($jobs) => $jobs->where('designer_id', auth()->id())))
                             ->getOptionLabelFromRecordUsing(fn ($record) => "{$record->name} ({$record->job_order_number})")
                             ->required()
                             ->searchable()
@@ -58,8 +60,8 @@ class ArtworkForm
                             ->columnSpanFull(),
                     ])->columnSpanFull(),
                 Flex::make([
-                    Toggle::make('is_approved')->disabled(fn (): bool => ! in_array(auth()->user()?->role, [UserRole::Admin, UserRole::Operations], true))
-                        ->dehydrated(fn (): bool => in_array(auth()->user()?->role, [UserRole::Admin, UserRole::Operations], true))
+                    Toggle::make('is_approved')->disabled(fn (): bool => ! Permissions::allows('artworks', 'approve', PanelAccess::legacyRoleIs('admin', 'operations')))
+                        ->dehydrated(fn (): bool => Permissions::allows('artworks', 'approve', PanelAccess::legacyRoleIs('admin', 'operations')))
                         ->label('Production Ready')
                         ->onColor('success')
                         ->offColor('danger')

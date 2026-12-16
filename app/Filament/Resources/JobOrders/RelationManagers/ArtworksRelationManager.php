@@ -5,6 +5,7 @@ namespace App\Filament\Resources\JobOrders\RelationManagers;
 use App\Filament\Support\PanelAccess;
 use App\Filament\Tables\Filters\DateRangeFilter;
 use App\Models\Artwork;
+use App\Support\Permissions;
 use App\Support\PrivateStorage;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
@@ -66,7 +67,7 @@ class ArtworksRelationManager extends RelationManager
                             ->required(),
                         Grid::make(2)
                             ->schema([
-                                Toggle::make('is_approved')->disabled(fn (): bool => ! PanelAccess::canManageJobOrders())->dehydrated(fn (): bool => PanelAccess::canManageJobOrders())
+                                Toggle::make('is_approved')->disabled(fn (): bool => ! Permissions::allows('job-orders', 'artworks_approve', PanelAccess::legacyRoleIs('admin', 'operations')))->dehydrated(fn (): bool => Permissions::allows('job-orders', 'artworks_approve', PanelAccess::legacyRoleIs('admin', 'operations')))
                                     ->label('Approved for Production')
                                     ->default(false)
                                     ->onColor('success')
@@ -135,7 +136,7 @@ class ArtworksRelationManager extends RelationManager
             ->recordActions([
                 ActionGroup::make([
                     EditAction::make(),
-                    Action::make('approve')->authorize(fn ($record): bool => Gate::allows('approve', $record))->visible(fn (): bool => PanelAccess::canManageJobOrders())
+                    Action::make('approve')->authorize(fn ($record): bool => Gate::allows('approve', $record))
                         ->label('Approve')
                         ->icon('heroicon-m-check-badge')
                         ->color('gray')

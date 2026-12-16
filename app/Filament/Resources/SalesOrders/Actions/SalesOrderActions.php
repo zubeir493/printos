@@ -54,7 +54,7 @@ class SalesOrderActions
             ->color('gray')
             ->visible(fn (SalesOrder $record): bool => $record->status === SalesOrder::STATUS_DRAFT
                 && $record->isCashSale()
-                && Permissions::allows('sales-orders', 'complete', PanelAccess::canManageSalesOrders()))
+                && Permissions::allows('sales-orders', 'complete', PanelAccess::legacyRoleIs('admin', 'finance', 'sales', 'retail')))
             ->requiresConfirmation()
             ->modalHeading('Complete this Sales Order?')
             ->modalDescription('This will mark the sale as completed and deduct inventory.')
@@ -91,7 +91,7 @@ class SalesOrderActions
                 SalesOrder::STATUS_DEPOSIT_RECEIVED,
             ], true)
                 && $record->payment_mode === 'credit'
-                && Permissions::allows('sales-orders', 'submit_items', PanelAccess::canManageSalesOrders()))
+                && Permissions::allows('sales-orders', 'submit_items', PanelAccess::legacyRoleIs('admin', 'finance', 'sales', 'retail')))
             ->requiresConfirmation()
             ->modalHeading('Submit items for this credit sale?')
             ->modalDescription('This will post the sale and deduct inventory. The order will only be completed after full payment is received.')
@@ -130,7 +130,7 @@ class SalesOrderActions
             ->visible(fn (SalesOrder $record): bool => $record->payment_mode === 'credit'
                 && $record->status !== SalesOrder::STATUS_VOID
                 && $record->balance > 0
-                && Permissions::allows('sales-orders', 'pay', PanelAccess::canAccessFinanceSection())
+                && Permissions::allows('sales-orders', 'pay', PanelAccess::legacyRoleIs('admin', 'finance'))
                 && in_array($record->status, [
                     SalesOrder::STATUS_DRAFT,
                     SalesOrder::STATUS_DEPOSIT_RECEIVED,
@@ -233,7 +233,7 @@ class SalesOrderActions
             ->label('Invoice')
             ->icon('heroicon-o-document-text')
             ->color('gray')
-            ->hidden(fn (SalesOrder $record): bool => $record->invoices()->exists() || ! Permissions::allows('sales-orders', 'invoice', PanelAccess::canSeeMoneyValues()) || $record->balance <= 0)
+            ->hidden(fn (SalesOrder $record): bool => $record->invoices()->exists() || ! Permissions::allows('sales-orders', 'invoice', PanelAccess::legacyRoleIs('admin', 'finance')) || $record->balance <= 0)
             ->action(function (SalesOrder $record): void {
                 try {
                     $invoiceService = app(InvoiceGeneratorService::class);

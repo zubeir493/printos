@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Models\User;
+use App\Models\UserRole as UserRoleRecord;
 use App\UserRole;
 use Closure;
 use Illuminate\Console\Command;
@@ -54,10 +55,13 @@ class CreateProductionAdmin extends Command
             return self::FAILURE;
         }
 
+        $adminRoleId = UserRoleRecord::query()->where('base_role', UserRole::Admin->value)->value('id');
+
         User::create([
             ...$identity->validated(),
             'password' => Hash::make($password->validated()['password']),
             'role' => UserRole::Admin,
+            'user_role_id' => $adminRoleId,
         ]);
 
         $this->info('Administrator created.');

@@ -11,7 +11,6 @@ use App\Services\Dielines\DielineGeometryService;
 use App\Services\Dielines\DielineTemplateRegistry;
 use App\Services\Dielines\Renderers\SvgDielineRenderer;
 use App\Support\Permissions;
-use App\UserRole;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\EditRecord;
 use Illuminate\Contracts\Support\Htmlable;
@@ -212,14 +211,14 @@ class EditDieline extends EditRecord
 
     public function backUrl(): string
     {
-        return auth()->user()?->role === UserRole::Design
+        return (! Permissions::isAdmin() && Permissions::allows('dielines', 'viewAny'))
             ? DielineResource::getUrl('index')
             : url('/');
     }
 
     public function backLabel(): string
     {
-        return auth()->user()?->role === UserRole::Design
+        return (! Permissions::isAdmin() && Permissions::allows('dielines', 'viewAny'))
             ? 'Back to dielines'
             : 'Back to dashboard';
     }

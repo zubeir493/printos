@@ -18,7 +18,10 @@ class PanelAccess
 
     public static function canManageBidBonds(): bool
     {
-        return self::legacyRoleIs('admin');
+        return Permissions::allows('bids', 'send_bond', self::legacyRoleIs('admin'))
+            || Permissions::allows('bids', 'return_bond', self::legacyRoleIs('admin'))
+            || Permissions::allows('bids', 'send_performance_bond', self::legacyRoleIs('admin'))
+            || Permissions::allows('bids', 'return_performance_bond', self::legacyRoleIs('admin'));
     }
 
     public static function canSeeMoneyValues(): bool
@@ -28,27 +31,32 @@ class PanelAccess
 
     public static function canApproveMaterialOverIssues(): bool
     {
-        return self::legacyRoleIs('admin', 'operations');
+        return Permissions::allows('material-issue-approvals', 'approve', self::legacyRoleIs('admin', 'operations'))
+            || Permissions::allows('material-issue-approvals', 'reject', self::legacyRoleIs('admin', 'operations'));
     }
 
     public static function canManageJobOrders(): bool
     {
-        return self::legacyRoleIs('admin', 'operations');
+        return Permissions::allows('job-orders', 'create', self::legacyRoleIs('admin', 'operations'))
+            || Permissions::allows('job-orders', 'update', self::legacyRoleIs('admin', 'operations'));
     }
 
     public static function canManagePartners(): bool
     {
-        return self::legacyRoleIs('admin', 'operations');
+        return Permissions::allows('partners', 'create', self::legacyRoleIs('admin', 'operations'))
+            || Permissions::allows('partners', 'update', self::legacyRoleIs('admin', 'operations'));
     }
 
     public static function canManagePurchaseOrders(): bool
     {
-        return self::legacyRoleIs('admin', 'operations');
+        return Permissions::allows('purchase-orders', 'create', self::legacyRoleIs('admin', 'operations'))
+            || Permissions::allows('purchase-orders', 'update', self::legacyRoleIs('admin', 'operations'));
     }
 
     public static function canManageSalesOrders(): bool
     {
-        return self::legacyRoleIs('admin', 'finance', 'sales', 'retail');
+        return Permissions::allows('sales-orders', 'create', self::legacyRoleIs('admin', 'finance', 'sales', 'retail'))
+            || Permissions::allows('sales-orders', 'update', self::legacyRoleIs('admin', 'finance', 'sales', 'retail'));
     }
 
     public static function legacyRoleIs(string ...$roles): bool

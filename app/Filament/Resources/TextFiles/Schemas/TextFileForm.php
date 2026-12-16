@@ -2,7 +2,9 @@
 
 namespace App\Filament\Resources\TextFiles\Schemas;
 
+use App\Filament\Support\PanelAccess;
 use App\Models\JobOrder;
+use App\Support\Permissions;
 use App\Support\PrivateStorage;
 use App\UserRole;
 use Filament\Forms\Components\BaseFileUpload;
@@ -25,7 +27,7 @@ class TextFileForm
                     ->schema([
                         Select::make('job_order_id')
                             ->label('Job Order')
-                            ->relationship('jobOrder', 'name', fn ($query) => $query->with('partner')->when(auth()->user()?->role === UserRole::Typist, fn ($jobs) => $jobs->where('typist_id', auth()->id())))
+                            ->relationship('jobOrder', 'name', fn ($query) => $query->with('partner')->when(auth()->user()?->hasOperationalRole(UserRole::Typist), fn ($jobs) => $jobs->where('typist_id', auth()->id())))
                             ->getOptionLabelFromRecordUsing(fn ($record) => "{$record->name} ({$record->job_order_number})")
                             ->required()
                             ->searchable()
@@ -65,8 +67,8 @@ class TextFileForm
                             ->live()
                             ->columnSpanFull(),
                     ])->columnSpanFull(),
-                Toggle::make('is_approved')->disabled(fn (): bool => ! in_array(auth()->user()?->role, [UserRole::Admin, UserRole::Operations], true))
-                    ->dehydrated(fn (): bool => in_array(auth()->user()?->role, [UserRole::Admin, UserRole::Operations], true))
+                Toggle::make('is_approved')->disabled(fn (): bool => ! Permissions::allows('text-files', 'approve', PanelAccess::legacyRoleIs('admin', 'operations')))
+                    ->dehydrated(fn (): bool => Permissions::allows('text-files', 'approve', PanelAccess::legacyRoleIs('admin', 'operations')))
                     ->label('Approved for Production')
                     ->default(false)
                     ->onColor('success')

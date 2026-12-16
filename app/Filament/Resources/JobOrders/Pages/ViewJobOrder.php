@@ -38,7 +38,7 @@ class ViewJobOrder extends ViewRecord
         $primary = match (true) {
             (string) $record->status === 'draft' && Gate::allows('runWorkflowAction', [$record, 'activate']) => JobOrderActions::activate(),
             (string) $record->status === 'design' && $record->productionReleaseIssues() === [] && Gate::allows('runWorkflowAction', [$record, 'send_to_production']) => JobOrderWorkflowActions::sendToProduction(),
-            (string) $record->status === 'design' && filled($record->deliverables) && ! $record->isReadyForProduction() && in_array(auth()->user()?->role, [UserRole::Admin, UserRole::Operations, UserRole::Design, UserRole::Typist], true) => Action::make('review_files')->label('Review required files')->icon('heroicon-o-document-check')->url('#job-order-files'),
+            (string) $record->status === 'design' && filled($record->deliverables) && ! $record->isReadyForProduction() && Permissions::allows('job-orders', 'review_files', in_array(Permissions::legacyRole(), [UserRole::Admin, UserRole::Operations, UserRole::Design, UserRole::Typist], true)) => Action::make('review_files')->label('Review required files')->icon('heroicon-o-document-check')->url('#job-order-files'),
             (string) $record->status === 'production' && ! $record->production_completed_at && (empty($record->deliverables) || $record->isReadyForProduction()) && Gate::allows('logProduction', $record) => JobOrderWorkflowActions::logProduction(),
             $record->requiresCostedStockReceipt() && $record->production_completed_at && ! $record->stock_received_at
                 && (string) $record->status === 'production' && Gate::allows('reviewProductionCost', [$record, 'receive_finished_stock']) => $record->actual_production_costs

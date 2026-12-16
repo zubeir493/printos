@@ -57,6 +57,7 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\HtmlString;
 use Illuminate\Validation\ValidationException;
+use Livewire\Attributes\Locked;
 use Throwable;
 
 class Settings extends Page implements HasForms, HasTable
@@ -73,8 +74,16 @@ class Settings extends Page implements HasForms, HasTable
 
     public ?array $data = [];
 
+    #[Locked]
+    public ?string $initialSection = null;
+
     public function mount(): void
     {
+        $section = request()->query('section');
+        if (is_string($section) && $section !== '') {
+            $this->initialSection = $section;
+        }
+
         $settings = Setting::getSettings();
         AccountingIntegration::ensureConfiguredProviders();
         $integrations = AccountingIntegration::query()->get()->keyBy('provider');
@@ -102,29 +111,46 @@ class Settings extends Page implements HasForms, HasTable
                     ->hiddenLabel()
                     ->contained(false)
                     ->id('settings-tabs')
-                    ->activeTab(auth()->user()?->role !== UserRole::Admin ? 1 : match (request()->query('section')) {
-                        'payroll' => 3,
-                        'user-roles' => 6,
-                        default => 1,
+                    ->activeTab(function (Tabs $component): int {
+                        if (filled($this->initialSection)) {
+                            foreach (array_values($component->getChildSchema()->getComponents()) as $index => $tab) {
+                                if ($tab instanceof Tab && $tab->getId() === $this->initialSection) {
+                                    return $index + 1;
+                                }
+                            }
+                        }
+
+                        return 1;
                     })
                     ->extraAttributes(['class' => 'settings-tabs'])
                     ->tabs([
-                        Tab::make('Company')->visible(fn (): bool => auth()->user()?->role === UserRole::Admin)
+                        Tab::make('Company')
+                            ->id('company')
+                            ->visible(fn (): bool => Permissions::isAdmin())
                             ->icon(Heroicon::OutlinedBuildingOffice)
                             ->schema($this->companySettingsSchema()),
-                        Tab::make('Finance')->visible(fn (): bool => auth()->user()?->role === UserRole::Admin)
+                        Tab::make('Finance')
+                            ->id('finance')
+                            ->visible(fn (): bool => Permissions::isAdmin())
                             ->icon(Heroicon::OutlinedBanknotes)
                             ->schema($this->financeSettingsSchema()),
                         Tab::make('Payroll')
+                            ->id('payroll')
+                            ->visible(fn (): bool => Permissions::isAdmin() || Permissions::allows('payroll-settings', 'viewAny', Permissions::legacyRole() === UserRole::Finance))
                             ->icon(Heroicon::OutlinedUsers)
                             ->schema($this->payrollSettingsSchema()),
-                        Tab::make('Communication')->visible(fn (): bool => auth()->user()?->role === UserRole::Admin)
+                        Tab::make('Communication')
+                            ->id('communication')
+                            ->visible(fn (): bool => Permissions::isAdmin())
                             ->icon(Heroicon::OutlinedEnvelope)
                             ->schema($this->communicationSettingsSchema()),
-                        Tab::make('Integrations')->visible(fn (): bool => auth()->user()?->role === UserRole::Admin)
+                        Tab::make('Integrations')
+                            ->id('integrations')
+                            ->visible(fn (): bool => Permissions::isAdmin())
                             ->icon(Heroicon::OutlinedPuzzlePiece)
                             ->schema($this->integrationSettingsTabSchema()),
-                        Tab::make('User roles')
+                        Tab::make('Role blueprints')
+                            ->id('user-roles')
                             ->visible(fn (): bool => Gate::allows('manageUserRoles'))
                             ->icon(Heroicon::OutlinedShieldCheck)
                             ->schema([EmbeddedTable::make()]),
@@ -155,7 +181,8 @@ class Settings extends Page implements HasForms, HasTable
             throw ValidationException::withMessages(collect($exception->errors())->mapWithKeys(fn (array $messages, string $field): array => [($field === 'effective_from' ? 'data.pay_rules_from' : 'data.pay_rules.'.$field) => $messages])->all());
         }
         $data = Arr::except($data, ['pay_rules', 'pay_rules_from']);
-        if (auth()->user()->role !== UserRole::Admin) {
+        if (! Permissions::isAdmin()) {
+            abort_unless(Permissions::allows('payroll-settings', 'viewAny', Permissions::legacyRole() === UserRole::Finance), 403);
             Setting::getSettings()->update(Arr::only($data, ['workers_union_enabled', 'workers_union_rate', 'employee_pension_rate', 'employer_pension_rate']));
             Cache::forget('app_settings');
             $this->mount();
@@ -237,7 +264,7 @@ class Settings extends Page implements HasForms, HasTable
 
     public function generatePeachtreeExport(): void
     {
-        abort_unless(auth()->user()?->role === UserRole::Admin, 403);
+        abort_unless(Permissions::isAdmin(), 403);
         $integration = AccountingIntegration::peachtreeDesktop();
         $export = app(GenerateAccountingExport::class)->handle(
             $integration,
@@ -265,7 +292,8 @@ class Settings extends Page implements HasForms, HasTable
     public static function canAccess(): bool
     {
         return Permissions::isAdmin()
-            || Permissions::allows('payroll-settings', 'viewAny', Permissions::legacyRole() === UserRole::Finance);
+            || Permissions::allows('payroll-settings', 'viewAny', Permissions::legacyRole() === UserRole::Finance)
+            || Gate::allows('manageUserRoles');
     }
 
     protected function getHeaderActions(): array
@@ -273,6 +301,7 @@ class Settings extends Page implements HasForms, HasTable
         return [
             Action::make('save')
                 ->label('Save Settings')
+                ->visible(fn (): bool => Permissions::isAdmin() || Permissions::allows('payroll-settings', 'viewAny', Permissions::legacyRole() === UserRole::Finance))
                 ->action(fn () => $this->save())
                 ->keyBindings(['command+s', 'ctrl+s']),
         ];
@@ -502,7 +531,7 @@ class Settings extends Page implements HasForms, HasTable
             Group::make()->extraAttributes(['class' => 'integration-footer'])->schema([
                 SchemaActions::make([
                     Action::make('configureAttendanceDevice')->label('Configure')->icon(Heroicon::OutlinedCog6Tooth)->color('gray')->size('sm')
-                        ->authorize(fn (): bool => auth()->user()?->role === UserRole::Admin)
+                        ->authorize(fn (): bool => Permissions::isAdmin())
                         ->modalHeading('Attendance device')->modalWidth('lg')->modalSubmitActionLabel('Save')
                         ->fillForm(fn (): array => AttendanceDeviceSettings::formState())
                         ->schema([
@@ -533,10 +562,10 @@ class Settings extends Page implements HasForms, HasTable
                             Notification::make()->title('Device settings saved')->success()->send();
                         }),
                     Action::make('testAttendanceDevice')->label('Test')->color('gray')->size('sm')
-                        ->authorize(fn (): bool => auth()->user()?->role === UserRole::Admin)
+                        ->authorize(fn (): bool => Permissions::isAdmin())
                         ->disabled(fn (): bool => ! config('attendance_device.network_enabled'))
                         ->action(function (): void {
-                            abort_unless(auth()->user()?->role === UserRole::Admin, 403);
+                            abort_unless(Permissions::isAdmin(), 403);
                             try {
                                 app(ReadZktecoAttendance::class)->testConnection();
                                 Notification::make()->title('Device connected')->success()->send();

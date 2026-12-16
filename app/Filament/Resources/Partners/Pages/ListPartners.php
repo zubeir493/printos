@@ -6,7 +6,6 @@ use App\Filament\Exports\PartnerExporter;
 use App\Filament\Imports\PartnerImporter;
 use App\Filament\Resources\Pages\ListRecords;
 use App\Filament\Resources\Partners\PartnerResource;
-use App\Filament\Support\PanelAccess;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\CreateAction;
 use Filament\Actions\ExportAction;
@@ -20,7 +19,7 @@ class ListPartners extends ListRecords
     {
         return [
             CreateAction::make()
-                ->visible(fn () => PanelAccess::canManagePartners()),
+                ->visible(fn () => PartnerResource::canCreate()),
             ActionGroup::make([
                 ImportAction::make()
                     ->importer(PartnerImporter::class),

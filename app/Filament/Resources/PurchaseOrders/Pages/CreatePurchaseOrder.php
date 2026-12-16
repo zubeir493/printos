@@ -4,7 +4,6 @@ namespace App\Filament\Resources\PurchaseOrders\Pages;
 
 use App\Filament\Resources\Pages\CreateRecord;
 use App\Filament\Resources\PurchaseOrders\PurchaseOrderResource;
-use App\Filament\Support\PanelAccess;
 
 class CreatePurchaseOrder extends CreateRecord
 {
@@ -12,6 +11,6 @@ class CreatePurchaseOrder extends CreateRecord
 
     public static function canAccess($record = null): bool
     {
-        return PanelAccess::canManagePurchaseOrders();
+        return PurchaseOrderResource::canCreate();
     }
 }

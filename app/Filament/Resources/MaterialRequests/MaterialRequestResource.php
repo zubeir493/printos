@@ -193,7 +193,7 @@ class MaterialRequestResource extends PermissionResource
                         ->color('gray')
                         ->modalHeading(fn (MaterialRequest $record): string => "Issue {$record->inventoryItem->name}")
                         ->modalWidth('lg')
-                        ->visible(fn ($record) => Permissions::allows('material-requests', 'issue', PanelAccess::canAccessWarehouseSection()) && $record->issued_quantity < $record->requested_quantity && ! $record->pendingIssueApprovals()->exists())
+                        ->visible(fn ($record) => Permissions::allows('material-requests', 'issue', PanelAccess::legacyRoleIs('admin', 'warehouse')) && $record->issued_quantity < $record->requested_quantity && ! $record->pendingIssueApprovals()->exists())
                         ->form([
                             MaterialRequestActionForms::warehouseSelect(),
                             MaterialRequestActionForms::singleIssueQuantityInput(),

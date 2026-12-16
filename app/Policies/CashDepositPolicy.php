@@ -50,7 +50,7 @@ class CashDepositPolicy
 
     public function reconcile(User $user, CashDeposit $cashDeposit): bool
     {
-        return Permissions::allows('cash-deposits', 'reconcile', Permissions::legacyRole($user) === UserRole::Admin, $user)
+        return Permissions::allows('cash-deposits', 'reconcile_cash', Permissions::legacyRole($user) === UserRole::Admin, $user)
             && CashDeposit::cashOnHandBalance() < 0;
     }
 

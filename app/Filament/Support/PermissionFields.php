@@ -21,7 +21,9 @@ class PermissionFields
     /** @return array<string, array{label: string, roles: list<string>, abilities: array<string, string>}> */
     public static function groups(): array
     {
-        return collect(config('permissions.groups'))->except('users')->all();
+        return collect(config('permissions.groups'))
+            ->except(['users', 'user-roles', 'settings', 'profile'])
+            ->all();
     }
 
     /** @param list<Section> $groups */

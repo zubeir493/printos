@@ -6,7 +6,7 @@
     "keywords": ["laravel", "framework"],
     "license": "MIT",
     "require": {
-        "php": "^8.2",
+        "php": "^8.5",
         "barryvdh/laravel-dompdf": "~3.1.2",
         "bezhansalleh/filament-exceptions": "~4.2.0",
         "doctrine/dbal": "~4.4.3",
@@ -18,7 +18,6 @@
         "hafizasifali/zkteco-php": "dev-main#c59a28116c3bbc30bb2a2e0f28c16b0faee3ff8f",
         "laravel-notification-channels/webpush": "^10.5",
         "laravel/framework": "^12.58",
-        "laravel/octane": "^2.17",
         "laravel/tinker": "~2.11.1",
         "laraveldaily/filawidgets": "^0.1.2",
         "league/flysystem-aws-s3-v3": "~3.32.0",
@@ -115,7 +114,7 @@
             "php-http/discovery": true
         },
         "platform": {
-            "php": "8.3.0"
+            "php": "8.5.0"
         }
     },
     "minimum-stability": "stable",

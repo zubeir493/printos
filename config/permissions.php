@@ -330,6 +330,7 @@ return [
             'label' => 'Dashboard',
             'roles' => [],
             'abilities' => [
+                'admin' => 'Admin dashboard widgets',
                 'design' => 'Design dashboard widgets',
                 'finance' => 'Finance dashboard widgets',
                 'hr' => 'HR dashboard widgets',
@@ -823,6 +824,13 @@ return [
                 'export' => 'Export report',
             ],
         ],
+        'profile' => [
+            'label' => 'Profile',
+            'roles' => ['admin', 'design', 'finance', 'hr', 'operations', 'production', 'retail', 'sales', 'staff', 'warehouse'],
+            'abilities' => [
+                'save' => 'Save profile',
+            ],
+        ],
         'proformas' => [
             'label' => 'Proformas',
             'roles' => ['finance', 'operations'],
@@ -913,6 +921,23 @@ return [
                 'exportBulk' => 'Export selected records',
             ],
         ],
+        'settings' => [
+            'label' => 'Settings',
+            'roles' => [],
+            'abilities' => [
+                'save' => 'Save settings',
+                'create' => 'Create user roles',
+                'update' => 'Edit user roles',
+                'delete' => 'Delete user roles',
+                'configureAttendanceDevice' => 'Configure attendance device',
+                'testAttendanceDevice' => 'Test attendance device',
+                'configure_peachtree_desktop' => 'Configure Peachtree Desktop integration',
+                'configure_xero' => 'Configure Xero integration',
+                'configure_quickbooks' => 'Configure QuickBooks integration',
+                'configure_sage_cloud' => 'Configure Sage Cloud integration',
+                'configure_sql' => 'Configure SQL export integration',
+            ],
+        ],
         'shifts' => [
             'label' => 'Shifts',
             'roles' => ['hr'],
@@ -990,6 +1015,18 @@ return [
             'abilities' => [
                 'viewAny' => 'Open report',
                 'export' => 'Export report',
+            ],
+        ],
+        'user-roles' => [
+            'label' => 'User roles',
+            'roles' => [],
+            'abilities' => [
+                'viewAny' => 'See the list',
+                'view' => 'View records',
+                'create' => 'Create records',
+                'update' => 'Edit records',
+                'delete' => 'Delete records',
+                'deleteAny' => 'Bulk delete records',
             ],
         ],
         'users' => [

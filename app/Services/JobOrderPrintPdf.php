@@ -60,7 +60,7 @@ class JobOrderPrintPdf
             ->setOption('defaultFont', 'Arial')
             ->setOption('fontDir', public_path('fonts'))
             ->setOption('fontCache', public_path('fonts'))
-            ->setOption('isRemoteEnabled', true);
+            ->setOption('isRemoteEnabled', false);
 
         return $pdf->download($this->filenameFor($jobOrder));
     }

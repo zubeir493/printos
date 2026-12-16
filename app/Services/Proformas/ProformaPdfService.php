@@ -51,7 +51,7 @@ class ProformaPdfService
             ->setOption('defaultFont', 'Arial')
             ->setOption('fontDir', public_path('fonts'))
             ->setOption('fontCache', public_path('fonts'))
-            ->setOption('isRemoteEnabled', true);
+            ->setOption('isRemoteEnabled', false);
     }
 
     public function downloadUrl(Proforma $proforma): ?string

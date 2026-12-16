@@ -1,6 +1,7 @@
 <?php
 
 use App\Filament\Resources\Dielines\Pages\EditDieline;
+use App\Jobs\EstimateDielineImposition;
 use App\Jobs\GenerateDielineImposition;
 use App\Models\Dieline;
 use App\Models\DielineImposition;
@@ -30,7 +31,7 @@ beforeEach(function (): void {
 });
 
 it('previews custom sheets without generating files and queues an unsaved snapshot only on generate', function (): void {
-    Queue::fake();
+    Queue::fake([GenerateDielineImposition::class]);
     $dieline = Dieline::factory()->create();
     $original = $dieline->dimensions;
     $page = Livewire::test(EditDieline::class, ['record' => $dieline->id])
@@ -80,7 +81,7 @@ it('rejects invalid custom sheet settings before queuing any work', function (st
 ]);
 
 it('reports when the custom sheet cannot fit a single copy', function (): void {
-    Queue::fake();
+    Queue::fake([GenerateDielineImposition::class]);
     $page = Livewire::test(EditDieline::class, ['record' => Dieline::factory()->create()->id])
         ->set('impositionSettings', ['width' => 10, 'height' => 10, 'horizontal_spacing' => 0, 'vertical_spacing' => 0, 'minimum_parallel_clearance' => 3])
         ->assertSet('impositionPreview', null)->assertSee('No copies fit at 100% scale');
@@ -88,7 +89,7 @@ it('reports when the custom sheet cannot fit a single copy', function (): void {
 });
 
 it('caches the quick estimate and allows zero spacing and cut clearance', function (): void {
-    Queue::fake();
+    Queue::fake([GenerateDielineImposition::class]);
     $nesting = Mockery::mock(DielineImpositionService::class);
     $nesting->shouldReceive('nest')->once()->withArgs(fn (DielineImposition $draft, int $searchMilliseconds): bool => $draft->margin === 0.0 && $draft->horizontal_gap === 0.0 && $draft->vertical_gap === 0.0 && $draft->minimum_parallel_clearance === 0.0 && $searchMilliseconds === 1200)
         ->andReturn(['copies' => 2, 'utilisation' => 54.5]);
@@ -110,6 +111,32 @@ it('invalidates the estimate when either spacing or the cut-line minimum changes
         ->set('impositionSettings.vertical_spacing', 5)
         ->set('impositionSettings.minimum_parallel_clearance', 2)
         ->call('refreshImpositionPreview')->assertHasNoErrors();
+});
+
+it('dispatches imposition preview nesting asynchronously to the dielines queue without blocking the HTTP request', function (): void {
+    Queue::fake();
+    $nesting = Mockery::mock(DielineImpositionService::class);
+    $nesting->shouldNotReceive('nest');
+    app()->instance(DielineImpositionService::class, $nesting);
+
+    $page = Livewire::test(EditDieline::class, ['record' => Dieline::factory()->create()->id])
+        ->call('refreshImpositionPreview')
+        ->assertSet('impositionPreviewPending', true)
+        ->assertSee('Calculating copies…')
+        ->assertSeeHtml('wire:poll.750ms.keep-alive="checkImpositionPreview"');
+
+    Queue::assertPushedOn('dielines', EstimateDielineImposition::class);
+    Queue::assertNotPushed(GenerateDielineImposition::class);
+
+    $pushedJob = Queue::pushed(EstimateDielineImposition::class)->first();
+    $workerNesting = Mockery::mock(DielineImpositionService::class);
+    $workerNesting->shouldReceive('nest')->once()->andReturn(['copies' => 3, 'utilisation' => 61.2]);
+    $pushedJob->handle($workerNesting);
+
+    $page->call('checkImpositionPreview')
+        ->assertSet('impositionPreviewPending', false)
+        ->assertSee('Estimated 3 copies per sheet')
+        ->assertSee('61.2% material use');
 });
 
 it('rejects invalid dieline measurements before queuing work', function (): void {

@@ -4,6 +4,7 @@ namespace App\Services\Costing;
 
 use Brick\Math\BigDecimal;
 use Brick\Math\RoundingMode;
+use InvalidArgumentException;
 
 class EstimateArithmetic
 {
@@ -26,12 +27,30 @@ class EstimateArithmetic
 
     public static function sellingPrice(float $cost, float $percent, string $mode): float
     {
-        $percentage = BigDecimal::of((string) $percent)->dividedBy(100, 10, RoundingMode::HALF_UP);
-        $cost = BigDecimal::of((string) $cost);
+        $percentDecimal = BigDecimal::of((string) $percent);
+        $costDecimal = BigDecimal::of((string) $cost);
 
-        return ($mode === 'markup'
-            ? $cost->multipliedBy($percentage->plus(1))
-            : $cost->dividedBy(BigDecimal::one()->minus($percentage), 10, RoundingMode::HALF_UP))
-            ->toScale(2, RoundingMode::HALF_UP)->toFloat();
+        if ($mode !== 'markup') {
+            if ($percentDecimal->isNegative() || $percentDecimal->isGreaterThanOrEqualTo(100)) {
+                throw new InvalidArgumentException('Margin percentage must be greater than or equal to 0 and strictly less than 100.');
+            }
+
+            $marginRatio = $percentDecimal->dividedBy(100, 20, RoundingMode::HALF_UP);
+            $divisor = BigDecimal::one()->minus($marginRatio);
+
+            if (! $divisor->isPositive()) {
+                throw new InvalidArgumentException('Margin percentage must be strictly less than 100.');
+            }
+
+            return $costDecimal->dividedBy($divisor, 10, RoundingMode::HALF_UP)
+                ->toScale(2, RoundingMode::HALF_UP)
+                ->toFloat();
+        }
+
+        $markupRatio = $percentDecimal->dividedBy(100, 10, RoundingMode::HALF_UP);
+
+        return $costDecimal->multipliedBy($markupRatio->plus(1))
+            ->toScale(2, RoundingMode::HALF_UP)
+            ->toFloat();
     }
 }

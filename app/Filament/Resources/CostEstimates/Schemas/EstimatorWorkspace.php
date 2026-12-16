@@ -169,7 +169,13 @@ class EstimatorWorkspace
                     Step::make('Pricing')->key('pricing')->schema(Schema::make()->components([
                         Group::make()->schema([
                             Select::make('services.commercial.pricing_mode')->label('Profit method')->options(['margin' => 'Gross margin on selling price', 'markup' => 'Markup on production cost'])->default('margin')->live(),
-                            self::number('services.commercial.profit_percent', 'Target profit')->default(20)->suffix('%')->maxValue(fn (Get $get): int => $get('services.commercial.pricing_mode') === 'markup' ? 1000 : 99),
+                            self::number('services.commercial.profit_percent', 'Target profit')
+                                ->default(20)
+                                ->suffix('%')
+                                ->maxValue(fn (Get $get): ?int => $get('services.commercial.pricing_mode') === 'markup' ? 1000 : null)
+                                ->rules(fn (Get $get): array => $get('services.commercial.pricing_mode') === 'markup'
+                                    ? ['numeric', 'gte:0', 'lte:1000']
+                                    : ['numeric', 'gte:0', 'lt:100']),
                             self::number('services.commercial.discount_percent', 'Discount')->default(0)->maxValue(99)->suffix('%'),
                             self::number('services.commercial.overhead_fixed', 'Additional overhead · fixed')->default(0)->suffix(fn (): string => self::sources()->currencySuffix()),
                             self::number('services.commercial.overhead_percent', 'Additional overhead · percent')->default(0)->suffix('%'),

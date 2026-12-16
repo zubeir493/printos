@@ -4,10 +4,10 @@ namespace App\Filament\Resources\Dielines\Pages;
 
 use App\Filament\Resources\Dielines\DielineResource;
 use App\Filament\Resources\Dielines\Pages\Concerns\PreparesDielineData;
+use App\Jobs\EstimateDielineImposition;
 use App\Jobs\GenerateDielineImposition;
 use App\Models\DielineImposition;
 use App\Services\Dielines\DielineGeometryService;
-use App\Services\Dielines\DielineImpositionService;
 use App\Services\Dielines\DielineTemplateRegistry;
 use App\Services\Dielines\Renderers\SvgDielineRenderer;
 use App\Support\Permissions;
@@ -43,6 +43,12 @@ class EditDieline extends EditRecord
     #[Locked]
     public ?string $impositionPreviewError = null;
 
+    #[Locked]
+    public ?string $impositionPreviewKey = null;
+
+    #[Locked]
+    public bool $impositionPreviewPending = false;
+
     public function mount(int|string $record): void
     {
         parent::mount($record);
@@ -59,22 +65,77 @@ class EditDieline extends EditRecord
     {
         $this->impositionPreview = null;
         $this->impositionPreviewError = null;
+        $this->impositionPreviewPending = false;
+        $this->impositionPreviewKey = null;
 
         try {
             $draft = $this->impositionDraft();
-            $key = 'dieline-imposition-preview:v4:'.hash('sha256', json_encode($draft->getAttributes(), JSON_THROW_ON_ERROR));
-            $layout = Cache::remember($key, now()->addMinutes(5), fn (): array => app(DielineImpositionService::class)->nest($draft, (int) config('dielines.imposition.preview_search_ms')));
-            $this->impositionPreview = ['copies' => $layout['copies'], 'utilisation' => $layout['utilisation']];
         } catch (ValidationException) {
             $this->impositionPreviewError = 'Enter valid sheet and dieline measurements to calculate copies.';
-        } catch (\RuntimeException $exception) {
-            if (str_contains($exception->getMessage(), 'does not fit')) {
-                $this->impositionPreviewError = 'No copies fit at 100% scale. Increase the sheet size or reduce the spacing.';
+
+            return;
+        }
+
+        $key = 'dieline-imposition-preview:v4:'.hash('sha256', json_encode($draft->getAttributes(), JSON_THROW_ON_ERROR));
+        $this->impositionPreviewKey = $key;
+
+        if ($this->applyCachedPreview($key)) {
+            return;
+        }
+
+        if (Cache::add("{$key}:pending", true, now()->addSeconds(50))) {
+            EstimateDielineImposition::dispatch(
+                $draft->attributesToArray(),
+                $key,
+                (int) config('dielines.imposition.preview_search_ms'),
+            );
+        }
+
+        if (! $this->applyCachedPreview($key)) {
+            if (Cache::has("{$key}:pending")) {
+                $this->impositionPreviewPending = true;
             } else {
-                report($exception);
                 $this->impositionPreviewError = 'The copy estimate could not be calculated. Please try again.';
             }
         }
+    }
+
+    public function checkImpositionPreview(): void
+    {
+        if (! $this->impositionPreviewPending || ! $this->impositionPreviewKey) {
+            return;
+        }
+
+        if (! $this->applyCachedPreview($this->impositionPreviewKey) && ! Cache::has("{$this->impositionPreviewKey}:pending")) {
+            $this->impositionPreviewPending = false;
+            $this->impositionPreviewError = 'The copy estimate could not be calculated. Please try again.';
+        }
+    }
+
+    private function applyCachedPreview(string $key): bool
+    {
+        $cached = Cache::get($key);
+
+        if (! is_array($cached)) {
+            return false;
+        }
+
+        $this->impositionPreviewPending = false;
+
+        if (($cached['status'] ?? null) === 'ready') {
+            $this->impositionPreview = [
+                'copies' => (int) $cached['copies'],
+                'utilisation' => (float) $cached['utilisation'],
+            ];
+            $this->impositionPreviewError = null;
+
+            return true;
+        }
+
+        $this->impositionPreview = null;
+        $this->impositionPreviewError = (string) ($cached['message'] ?? 'The copy estimate could not be calculated. Please try again.');
+
+        return true;
     }
 
     private function impositionDraft(): DielineImposition

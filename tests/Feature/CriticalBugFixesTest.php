@@ -275,10 +275,9 @@ test('nightly invoice reconciliation preserves cancellation and alerts only on a
     $cancelled = $newInvoice($voidedSale, 'sent', today()->subDay());
     app(VoidSalesOrder::class)->handle($voidedSale);
 
-    $openSale = $newOrder();
-    $sent = $newInvoice($openSale, 'sent', today()->addDays(5));
-    $draft = $newInvoice($openSale, 'draft', today()->addDays(5));
-    $overdue = $newInvoice($openSale, 'sent', today()->subDay());
+    $sent = $newInvoice($newOrder(), 'sent', today()->addDays(5));
+    $draft = $newInvoice($newOrder(), 'draft', today()->addDays(5));
+    $overdue = $newInvoice($newOrder(), 'sent', today()->subDay());
     foreach (range(1, 2) as $night) {
         $this->artisan('invoices:fix-balances')->assertSuccessful();
         $this->artisan('invoices:update-overdue')->assertSuccessful();

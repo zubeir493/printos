@@ -44,6 +44,19 @@ class Permissions
         'reorder' => 'Reorder records',
     ];
 
+    public static function isAdmin(?User $user = null): bool
+    {
+        $user ??= auth()->user();
+
+        if (! $user) {
+            return false;
+        }
+
+        $role = $user->loadMissing('userRole')->userRole;
+
+        return $role ? $role->isAdministrator() : $user->role === UserRole::Admin;
+    }
+
     public static function allows(string $group, string $ability, ?bool $legacy = null, ?User $user = null): bool
     {
         $user ??= auth()->user();
@@ -52,12 +65,23 @@ class Permissions
             return false;
         }
 
-        if ($user->role === UserRole::Admin) {
+        if (self::isAdmin($user)) {
             return $legacy ?? true;
         }
 
-        if (in_array($group, ['users', 'settings'], true)) {
-            return $group === 'settings' && ($legacy ?? false);
+        if ($group === 'profile') {
+            return $legacy ?? true;
+        }
+
+        if (in_array($group, ['users', 'user-roles'], true)) {
+            return false;
+        }
+
+        if ($group === 'settings') {
+            return match ($ability) {
+                'save' => $legacy ?? self::allows('payroll-settings', 'viewAny', self::legacyRole($user) === UserRole::Finance, $user),
+                default => $legacy ?? false,
+            };
         }
 
         return self::configured($user, $group, $ability)
@@ -67,7 +91,7 @@ class Permissions
 
     public static function configured(User $user, string $group, string $ability): ?bool
     {
-        if ($user->role === UserRole::Admin || in_array($group, ['users', 'settings'], true)) {
+        if (self::isAdmin($user) || in_array($group, ['users', 'user-roles', 'settings', 'profile'], true)) {
             return null;
         }
 
@@ -97,18 +121,40 @@ class Permissions
         return $role === UserRole::Admin || in_array($role?->value, $roles, true);
     }
 
-    public static function dashboardWidgets(): array
+    public static function dashboardWidgets(?User $user = null): array
     {
+        $user ??= auth()->user();
+
+        if (! $user) {
+            return [];
+        }
+
         $widgets = config('permissions.dashboard_widgets');
-        if (auth()->user()?->role === UserRole::Admin) {
-            return $widgets['admin'];
+        $isAdmin = self::isAdmin($user);
+        $legacyRole = $isAdmin ? null : self::legacyRole($user)?->value;
+        $allowedGroups = [];
+
+        if (self::allows('dashboard', 'admin', $isAdmin ? true : null, $user)) {
+            $allowedGroups[] = 'admin';
+        }
+
+        if (! $isAdmin) {
+            foreach (array_keys($widgets) as $roleKey) {
+                if ($roleKey === 'admin') {
+                    continue;
+                }
+
+                if (self::allows('dashboard', $roleKey, $legacyRole === $roleKey, $user)) {
+                    $allowedGroups[] = $roleKey;
+                }
+            }
         }
 
         return collect($widgets)
-            ->except('admin')
-            ->filter(fn (array $group, string $role): bool => self::allows('dashboard', $role, self::legacyRole()?->value === $role))
+            ->only($allowedGroups)
             ->flatten()
             ->unique()
+            ->values()
             ->all();
     }
 
@@ -145,15 +191,18 @@ class Permissions
     {
         $component = $action->getLivewire();
 
+        if (! ($component instanceof ResourcePage || $component instanceof RelationManager || $component instanceof Page)) {
+            return true;
+        }
+
         $group = match (true) {
             $component instanceof ResourcePage => $component::getResource()::getSlug(),
             $component instanceof RelationManager => $component->getPageClass()::getResource()::getSlug(),
             $component instanceof Page => $component::getSlug(),
-            default => null,
         };
 
         if (! $group || ! config("permissions.groups.{$group}")) {
-            return true;
+            return false;
         }
 
         $ability = match (true) {
@@ -174,7 +223,7 @@ class Permissions
         };
 
         if (! $ability) {
-            return true;
+            return false;
         }
 
         $ability = preg_replace('/^(download|instant|save_download)_(pdf|svg|dxf)$/', '$1_formats', $ability);

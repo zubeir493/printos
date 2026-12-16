@@ -46,7 +46,6 @@ use App\Services\Costing\EstimatorRequestContext;
 use App\Services\Costing\SheetLayoutCalculator;
 use App\Services\Dielines\DielineTemplateRegistry;
 use App\Support\Permissions;
-use App\UserRole;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\CreateAction;
@@ -104,7 +103,7 @@ class AppServiceProvider extends ServiceProvider
             ->disabled(fn (Action $action): bool => ! Permissions::actionAllowed($action)));
         CreateAction::configureUsing(fn (CreateAction $action) => $action->createAnother(false));
         Gate::before(Permissions::gate(...));
-        Gate::define('manageUserRoles', fn (User $user): bool => $user->role === UserRole::Admin);
+        Gate::define('manageUserRoles', fn (User $user): bool => Permissions::isAdmin($user));
         Livewire::listen('mount', $this->authorizeDashboardWidget(...));
         Livewire::listen('hydrate', $this->authorizeDashboardWidget(...));
         Livewire::listen('hydrate', function (object $component): void {
@@ -214,7 +213,7 @@ class AppServiceProvider extends ServiceProvider
 
     private function authorizeDashboardWidget(object $component): void
     {
-        if (! $component instanceof Widget || auth()->user()?->role === UserRole::Admin) {
+        if (! $component instanceof Widget) {
             return;
         }
 

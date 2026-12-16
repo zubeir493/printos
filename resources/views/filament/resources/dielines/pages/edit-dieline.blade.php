@@ -89,24 +89,28 @@
                 @endforeach
             </div>
 
-            <div class="rounded-lg bg-gray-50 p-4 text-sm dark:bg-gray-800" role="status" aria-live="polite">
-                <div wire:loading wire:target="refreshImpositionPreview,impositionSettings">Calculating copies…</div>
-                <div wire:loading.remove wire:target="refreshImpositionPreview,impositionSettings" class="space-y-1">
-                    @if ($this->impositionPreviewError)
-                        <p class="text-danger-600">{{ $this->impositionPreviewError }}</p>
-                    @elseif ($this->impositionPreview)
-                        <p class="font-semibold">Estimated {{ $this->impositionPreview['copies'] }} {{ $this->impositionPreview['copies'] === 1 ? 'copy' : 'copies' }} per sheet</p>
-                        <p class="text-xs text-gray-500 dark:text-gray-400">{{ $this->impositionSettings['width'] }} × {{ $this->impositionSettings['height'] }} mm · {{ number_format($this->impositionPreview['utilisation'], 1) }}% material use</p>
-                    @else
-                        <p class="text-gray-500">Enter sheet measurements to calculate copies.</p>
-                    @endif
-                </div>
+            <div class="rounded-lg bg-gray-50 p-4 text-sm dark:bg-gray-800" role="status" aria-live="polite" @if ($this->impositionPreviewPending) wire:poll.750ms.keep-alive="checkImpositionPreview" @endif>
+                @if ($this->impositionPreviewPending)
+                    <div>Calculating copies…</div>
+                @else
+                    <div wire:loading wire:target="refreshImpositionPreview,impositionSettings">Calculating copies…</div>
+                    <div wire:loading.remove wire:target="refreshImpositionPreview,impositionSettings" class="space-y-1">
+                        @if ($this->impositionPreviewError)
+                            <p class="text-danger-600">{{ $this->impositionPreviewError }}</p>
+                        @elseif ($this->impositionPreview)
+                            <p class="font-semibold">Estimated {{ $this->impositionPreview['copies'] }} {{ $this->impositionPreview['copies'] === 1 ? 'copy' : 'copies' }} per sheet</p>
+                            <p class="text-xs text-gray-500 dark:text-gray-400">{{ $this->impositionSettings['width'] }} × {{ $this->impositionSettings['height'] }} mm · {{ number_format($this->impositionPreview['utilisation'], 1) }}% material use</p>
+                        @else
+                            <p class="text-gray-500">Enter sheet measurements to calculate copies.</p>
+                        @endif
+                    </div>
+                @endif
             </div>
             @if (in_array($imposition?->status, ['queued', 'processing'], true))
                 <p class="text-sm text-gray-500" role="status">An imposition is already generating. We will notify you when it is ready.</p>
             @endif
             <div class="flex justify-end">
-                <x-filament::button type="submit" wire:loading.attr="disabled" :disabled="! $this->impositionPreview || in_array($imposition?->status, ['queued', 'processing'], true)">
+                <x-filament::button type="submit" wire:loading.attr="disabled" :disabled="$this->impositionPreviewPending || ! $this->impositionPreview || in_array($imposition?->status, ['queued', 'processing'], true)">
                     Generate files
                 </x-filament::button>
             </div>

@@ -264,7 +264,7 @@ class Settings extends Page implements HasForms, HasTable
 
     public static function canAccess(): bool
     {
-        return auth()->user()?->role === UserRole::Admin
+        return Permissions::isAdmin()
             || Permissions::allows('payroll-settings', 'viewAny', Permissions::legacyRole() === UserRole::Finance);
     }
 

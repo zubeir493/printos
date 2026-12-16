@@ -4,6 +4,8 @@ namespace App\Models;
 
 use App\Support\Money;
 use App\Support\SequentialNumber;
+use Brick\Math\BigDecimal;
+use Brick\Math\RoundingMode;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -158,16 +160,22 @@ class Invoice extends Model
     public function canBeCancelled(): bool
     {
         return in_array($this->status, ['draft', 'sent', 'unpaid', 'overdue'], true)
-            && (float) $this->balance_due >= (float) $this->total_amount;
+            && $this->decimal($this->balance_due)->isGreaterThanOrEqualTo($this->decimal($this->total_amount));
     }
 
-    public function syncPaymentBalance(float $paidAmount): void
+    public function syncPaymentBalance(float|int|string $paidAmount): void
     {
         if ($this->status === 'cancelled') {
             return;
         }
 
-        $balance = max(0.0, round((float) $this->total_amount - $paidAmount, 2));
+        $totalAmount = $this->decimal($this->total_amount);
+        $paid = $this->decimal($paidAmount);
+        $balance = $totalAmount->minus($paid)->toScale(2, RoundingMode::HALF_UP);
+        if ($balance->isNegative()) {
+            $balance = BigDecimal::zero()->toScale(2, RoundingMode::HALF_UP);
+        }
+
         $hasPaymentStatus = in_array($this->status, ['paid', 'partial'], true);
         $openStatus = $hasPaymentStatus ? ($this->options['status_before_payment'] ?? 'sent') : $this->status;
         if ($this->emailed_at && in_array($openStatus, ['draft', 'unpaid'], true)) {
@@ -175,13 +183,13 @@ class Invoice extends Model
         }
 
         $status = match (true) {
-            $balance === 0.0 => 'paid',
+            $balance->isZero() => 'paid',
             $openStatus === 'overdue' => 'overdue',
-            $paidAmount > 0 => 'partial',
+            $paid->isPositive() => 'partial',
             default => $openStatus,
         };
 
-        $this->fill(['balance_due' => $balance, 'status' => $status]);
+        $this->fill(['balance_due' => (string) $balance, 'status' => $status]);
         if (! $hasPaymentStatus && in_array($status, ['paid', 'partial'], true)) {
             $this->options = [...($this->options ?? []), 'status_before_payment' => $openStatus];
         }
@@ -236,7 +244,20 @@ class Invoice extends Model
      */
     public function isPaid(): bool
     {
-        return $this->balance_due <= 0;
+        return $this->decimal($this->balance_due)->isLessThanOrEqualTo(BigDecimal::zero());
+    }
+
+    private function decimal(int|float|string|BigDecimal|null $value, int $scale = 2): BigDecimal
+    {
+        if ($value instanceof BigDecimal) {
+            return $value->toScale($scale, RoundingMode::HALF_UP);
+        }
+
+        if ($value === null || $value === '') {
+            return BigDecimal::zero()->toScale($scale, RoundingMode::HALF_UP);
+        }
+
+        return BigDecimal::of((string) $value)->toScale($scale, RoundingMode::HALF_UP);
     }
 
     /**

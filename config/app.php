@@ -1,5 +1,7 @@
 <?php
 
+$appName = env('APP_NAME', 'PrintOS');
+
 return [
 
     /*
@@ -13,7 +15,7 @@ return [
     |
     */
 
-    'name' => env('APP_NAME', 'PrintOS'),
+    'name' => $appName === 'Packledge' ? 'PrintOS' : $appName,
 
     /*
     |--------------------------------------------------------------------------

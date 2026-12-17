@@ -8,6 +8,13 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);
 
+test('the panel renders a local initials avatar and the current product name', function (): void {
+    $this->actingAs(User::factory()->create(['name' => 'Sam Taylor', 'role' => UserRole::Admin]));
+
+    $this->get('/')->assertSuccessful()->assertDontSee('Packledge logo')
+        ->assertSee('data:image/svg+xml;base64,', false)->assertDontSee('ui-avatars.com');
+});
+
 test('cost estimates are available to users who can see costing', function (string $role): void {
     $this->actingAs(User::factory()->create(['role' => UserRole::from($role)]));
     Filament::setCurrentPanel(Filament::getDefaultPanel());

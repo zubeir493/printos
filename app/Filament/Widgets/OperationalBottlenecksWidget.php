@@ -54,7 +54,7 @@ class OperationalBottlenecksWidget extends Widget
             $rows[] = new BreakdownItemData(
                 'Open purchase orders', PurchaseOrderResource::getEloquentQuery()->whereIn('status', ['draft', 'approved'])->count(),
                 icon: 'heroicon-o-shopping-cart',
-                url: PurchaseOrderResource::getUrl(),
+                url: PurchaseOrderResource::getUrl(parameters: ['filters' => ['open' => ['isActive' => 1]]]),
             );
         }
 

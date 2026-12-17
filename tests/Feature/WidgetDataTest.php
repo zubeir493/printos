@@ -4,6 +4,7 @@ use App\Filament\Design\Widgets\ArtworkPipelineWidget;
 use App\Filament\Design\Widgets\DesignSLAStats;
 use App\Filament\Finance\Widgets\CashflowActivityWidget;
 use App\Filament\Production\Widgets\FloorEfficiencyStats;
+use App\Filament\Resources\PurchaseOrders\Pages\ListPurchaseOrders;
 use App\Filament\Retail\Widgets\RetailCounterStats;
 use App\Filament\Widgets\AdminHealthStats;
 use App\Filament\Widgets\BankBalanceMixWidget;
@@ -18,6 +19,7 @@ use App\Models\User;
 use App\UserRole;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Livewire\Livewire;
 
 uses(RefreshDatabase::class);
 
@@ -240,6 +242,16 @@ test('operational bottlenecks widget counts open purchase orders using valid wor
         ->all();
 
     expect($items['Open purchase orders'])->toBe(2.0);
+
+    $open = PurchaseOrder::whereIn('status', ['draft', 'approved'])->get();
+    $paid = PurchaseOrder::where('status', 'received')->sole();
+    Payment::factory()->createQuietly(['direction' => 'outbound', 'payable_id' => $paid->id, 'payable_type' => PurchaseOrder::class, 'amount' => 300]);
+    Payment::factory()->createQuietly(['direction' => 'outbound', 'payable_id' => $open->first()->id, 'payable_type' => PurchaseOrder::class, 'amount' => 100, 'voided_at' => now()]);
+
+    Livewire::withQueryParams(['filters' => ['open' => ['isActive' => 1]]])->test(ListPurchaseOrders::class)
+        ->loadTable()->assertCountTableRecords(2)->assertCanSeeTableRecords($open)
+        ->removeTableFilters()->filterTable('unpaid')
+        ->assertCanSeeTableRecords($open)->assertCanNotSeeTableRecords([$paid]);
 });
 
 test('cashflow activity heatmap counts daily inbound and outbound payments', function () {

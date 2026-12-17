@@ -7,6 +7,8 @@ use App\Filament\Resources\PurchaseOrders\Actions\PurchaseOrderActions;
 use App\Filament\Support\PanelAccess;
 use App\Filament\Tables\Filters\DateRangeFilter;
 use App\Models\Partner;
+use App\Models\Payment;
+use App\Models\PurchaseOrder;
 use App\Support\Money;
 use App\Support\Permissions;
 use Filament\Actions\BulkActionGroup;
@@ -15,6 +17,8 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
 
 class PurchaseOrdersTable
 {
@@ -106,9 +110,21 @@ class PurchaseOrdersTable
                         ->orderBy('name')
                         ->pluck('name', 'id')
                         ->all()),
+                Filter::make('open')
+                    ->label('Open purchase orders')
+                    ->query(fn (Builder $query): Builder => $query->whereIn('status', ['draft', 'approved']))
+                    ->toggle(),
                 Filter::make('unpaid')
                     ->label('Unpaid Only')
-                    ->query(fn ($query) => $query->where('balance', '>', 0))
+                    ->query(fn (Builder $query): Builder => $query->where(
+                        Payment::query()
+                            ->selectRaw('COALESCE(SUM(amount), 0)')
+                            ->whereColumn('payable_id', 'purchase_orders.id')
+                            ->where('payable_type', (new PurchaseOrder)->getMorphClass())
+                            ->whereNull('voided_at'),
+                        '<',
+                        DB::raw('CASE WHEN short_close_subtotal IS NULL THEN total ELSE ROUND(short_close_subtotal + COALESCE(short_close_tax, 0), 2) END'),
+                    ))
                     ->toggle(),
             ])
             ->defaultSort('order_date', 'desc')

@@ -11,14 +11,21 @@ class PrimaryColorAvatarProvider implements AvatarProvider
 {
     public function get(Model|Authenticatable $record): string
     {
-        $name = str(Filament::getNameForDefaultAvatar($record))
+        $initials = str(Filament::getNameForDefaultAvatar($record))
             ->trim()
-            ->explode(' ')
-            ->map(fn (string $segment): string => filled($segment) ? mb_strtoupper(mb_substr($segment, 0, 1)) : '')
-            ->join('+');
+            ->split('/\s+/u')
+            ->take(2)
+            ->map(fn (string $part): string => mb_strtoupper(mb_substr($part, 0, 1)))
+            ->implode('');
 
-        // Indigo-600 (#4f46e5) — matches the primary color set in all panel providers
-        // bold=true makes the initial heavier; font-size=0.5 gives a larger letter
-        return 'https://ui-avatars.com/api/?name='.urlencode($name).'&format=svg&color=FFFFFF&background=4f46e5&bold=true&font-size=0.5';
+        $label = htmlspecialchars($initials ?: '?', ENT_QUOTES | ENT_XML1 | ENT_SUBSTITUTE, 'UTF-8');
+        $svg = <<<SVG
+            <svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+                <rect width="64" height="64" fill="#4f46e5"/>
+                <text x="32" y="43" text-anchor="middle" font-family="sans-serif" font-size="30" font-weight="700" fill="white">{$label}</text>
+            </svg>
+            SVG;
+
+        return 'data:image/svg+xml;base64,'.base64_encode($svg);
     }
 }

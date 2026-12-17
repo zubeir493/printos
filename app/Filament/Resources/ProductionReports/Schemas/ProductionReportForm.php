@@ -11,6 +11,7 @@ use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
+use Illuminate\Database\Eloquent\Builder;
 
 class ProductionReportForm
 {
@@ -41,7 +42,7 @@ class ProductionReportForm
                     ->columnSpan(4),
                 Repeater::make('machines')
                     ->label('Machine Reports')
-                    ->relationship()
+                    ->relationship(modifyQueryUsing: fn (Builder $query): Builder => $query->with('productionPlanMachine.machine'))
                     ->schema([
                         Placeholder::make('machine_name')
                             ->label('Machine')
@@ -56,7 +57,7 @@ class ProductionReportForm
                                 TableColumn::make('Rounds')->alignLeft(),
                                 TableColumn::make('Date')->alignLeft()->width('200px'),
                             ])
-                            ->relationship()
+                            ->relationship(modifyQueryUsing: fn (Builder $query): Builder => $query->with('productionPlanItem.jobOrder'))
                             ->schema([
                                 Placeholder::make('job_order_task')
                                     ->label('Task')

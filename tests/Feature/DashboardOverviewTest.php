@@ -22,6 +22,7 @@ use App\UserRole;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
 uses(RefreshDatabase::class);
 
@@ -39,15 +40,19 @@ test('the dashboard compares adjacent calendar periods using net amounts on vali
     Payment::factory()->create(['payment_date' => today(), 'direction' => 'inbound', 'amount' => 800, 'voided_at' => now()]);
     Payment::factory()->create(['payment_date' => today()->addDay(), 'direction' => 'inbound', 'amount' => 70]);
 
-    Livewire::test(ExecutivePulseWidget::class)
+    $widget = Livewire::test(ExecutivePulseWidget::class)
         ->assertViewHas('metrics', fn (array $metrics): bool => $metrics['net']['total'] === 125.0 && $metrics['out']['prior'] === 100.0)
         ->call('changePeriod', 7)
         ->assertViewHas('metrics', fn (array $metrics): bool => $metrics['net']['total'] === -110.0
             && $metrics['in']['change'] === 100.0 && $metrics['out']['change'] === null
             && $metrics['net']['values'][1] === [-580.0, 0.0, 0.0, 0.0, 0.0, 0.0, 470.0])
         ->call('changePeriod', 30)
-        ->assertViewHas('metrics', fn (array $metrics): bool => $metrics['net']['total'] === 25.0)
-        ->call('changePeriod', 90)->assertStatus(422);
+        ->assertViewHas('metrics', fn (array $metrics): bool => $metrics['net']['total'] === 25.0);
+
+    // The application's Livewire exception hook can turn HTTP errors into notifications.
+    expect(fn () => $widget->instance()->changePeriod(90))
+        ->toThrow(fn (HttpException $exception) => expect($exception->getStatusCode())->toBe(422));
+    $widget->assertSet('days', 30);
 });
 
 test('design deadlines only link assigned active jobs due before the next week', function (): void {

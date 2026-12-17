@@ -7,22 +7,29 @@ use App\Services\Dielines\Templates\AutoBottomTuckTopTemplate;
 use App\Services\Dielines\Templates\BurgerBoxTemplate;
 use App\Services\Dielines\Templates\CarryBagTemplate;
 use App\Services\Dielines\Templates\ClamshellBurgerBoxTemplate;
+use App\Services\Dielines\Templates\CrashLockDisplayCartonTemplate;
+use App\Services\Dielines\Templates\CrashLockGableCartonTemplate;
+use App\Services\Dielines\Templates\CrashLockOverlapCartonTemplate;
 use App\Services\Dielines\Templates\FlipTopBurgerBoxTemplate;
 use App\Services\Dielines\Templates\FoodTrayTemplate;
 use App\Services\Dielines\Templates\FriesScoopTemplate;
 use App\Services\Dielines\Templates\FullOverlapCartonTemplate;
 use App\Services\Dielines\Templates\GableBoxTemplate;
 use App\Services\Dielines\Templates\HangTabCartonTemplate;
+use App\Services\Dielines\Templates\HexagonPizzaBoxTemplate;
 use App\Services\Dielines\Templates\LockTabPizzaBoxTemplate;
 use App\Services\Dielines\Templates\OpenFoodTrayTemplate;
 use App\Services\Dielines\Templates\PizzaBoxTemplate;
+use App\Services\Dielines\Templates\PizzaSliceBoxTemplate;
 use App\Services\Dielines\Templates\ReverseTuckFlapBoxTemplate;
 use App\Services\Dielines\Templates\RolloverPizzaBoxTemplate;
 use App\Services\Dielines\Templates\SandwichWedgeTemplate;
 use App\Services\Dielines\Templates\SealEndCartonTemplate;
+use App\Services\Dielines\Templates\SideLockBurgerBoxTemplate;
 use App\Services\Dielines\Templates\SleeveBoxTemplate;
 use App\Services\Dielines\Templates\SnapLockBottomTemplate;
 use App\Services\Dielines\Templates\StraightTuckFlapTemplate;
+use App\Services\Dielines\Templates\TaperedBurgerBoxTemplate;
 use App\Services\Dielines\Templates\VialInsertTemplate;
 use Illuminate\Support\Collection;
 
@@ -41,22 +48,29 @@ class DielineTemplateRegistry
             'burger-box' => BurgerBoxTemplate::class,
             'carry-bag' => CarryBagTemplate::class,
             'clamshell-burger-box' => ClamshellBurgerBoxTemplate::class,
+            'crash-lock-display-carton' => CrashLockDisplayCartonTemplate::class,
+            'crash-lock-gable-carton' => CrashLockGableCartonTemplate::class,
+            'crash-lock-overlap-carton' => CrashLockOverlapCartonTemplate::class,
             'flip-top-burger-box' => FlipTopBurgerBoxTemplate::class,
             'four-corner-food-tray' => FoodTrayTemplate::class,
             'fries-scoop' => FriesScoopTemplate::class,
             'full-overlap-carton' => FullOverlapCartonTemplate::class,
             'gable-box' => GableBoxTemplate::class,
             'hang-tab-carton' => HangTabCartonTemplate::class,
+            'hexagon-pizza-box' => HexagonPizzaBoxTemplate::class,
             'lock-tab-pizza-box' => LockTabPizzaBoxTemplate::class,
             'open-food-tray' => OpenFoodTrayTemplate::class,
             'open-ended-sleeve' => SleeveBoxTemplate::class,
             'pizza-box' => PizzaBoxTemplate::class,
+            'pizza-slice-box' => PizzaSliceBoxTemplate::class,
             'reverse-tuck-flap-box' => ReverseTuckFlapBoxTemplate::class,
             'rollover-pizza-box' => RolloverPizzaBoxTemplate::class,
             'sandwich-wedge' => SandwichWedgeTemplate::class,
             'seal-end-carton' => SealEndCartonTemplate::class,
+            'side-lock-burger-box' => SideLockBurgerBoxTemplate::class,
             'snap-lock-bottom-tuck-top' => SnapLockBottomTemplate::class,
             'straight-tuck-flap' => StraightTuckFlapTemplate::class,
+            'tapered-burger-box' => TaperedBurgerBoxTemplate::class,
             'vial-insert' => VialInsertTemplate::class,
         ];
     }

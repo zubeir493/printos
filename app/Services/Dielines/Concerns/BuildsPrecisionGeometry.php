@@ -43,18 +43,18 @@ trait BuildsPrecisionGeometry
     }
 
     /**
-     * Tessellate a circular arc with a maximum chord error of 0.01 mm.
+     * Tessellate a circular arc with the specified maximum chord error in mm.
      *
      * @return array<int, array{x1: float, y1: float, x2: float, y2: float}>
      */
-    protected function precisionArc(float $cx, float $cy, float $radius, float $start, float $end): array
+    protected function precisionArc(float $cx, float $cy, float $radius, float $start, float $end, float $tolerance = .01): array
     {
         if ($radius <= 0) {
             return [];
         }
 
         $sweep = $end - $start;
-        $step = 2 * acos(max(-1, min(1, 1 - 0.01 / $radius)));
+        $step = 2 * acos(max(-1, min(1, 1 - $tolerance / $radius)));
         $segments = max(4, 4 * (int) ceil(abs($sweep) / max($step, 0.001) / 4));
         $points = [];
 

@@ -7,16 +7,23 @@ use App\Models\WorkSchedule;
 use App\Services\Dielines\Templates\BurgerBoxTemplate;
 use App\Services\Dielines\Templates\CarryBagTemplate;
 use App\Services\Dielines\Templates\ClamshellBurgerBoxTemplate;
+use App\Services\Dielines\Templates\CrashLockDisplayCartonTemplate;
+use App\Services\Dielines\Templates\CrashLockGableCartonTemplate;
+use App\Services\Dielines\Templates\CrashLockOverlapCartonTemplate;
 use App\Services\Dielines\Templates\FlipTopBurgerBoxTemplate;
 use App\Services\Dielines\Templates\FriesScoopTemplate;
 use App\Services\Dielines\Templates\GableBoxTemplate;
 use App\Services\Dielines\Templates\HangTabCartonTemplate;
+use App\Services\Dielines\Templates\HexagonPizzaBoxTemplate;
 use App\Services\Dielines\Templates\LockTabPizzaBoxTemplate;
 use App\Services\Dielines\Templates\OpenFoodTrayTemplate;
 use App\Services\Dielines\Templates\PizzaBoxTemplate;
+use App\Services\Dielines\Templates\PizzaSliceBoxTemplate;
 use App\Services\Dielines\Templates\RolloverPizzaBoxTemplate;
 use App\Services\Dielines\Templates\SandwichWedgeTemplate;
 use App\Services\Dielines\Templates\SealEndCartonTemplate;
+use App\Services\Dielines\Templates\SideLockBurgerBoxTemplate;
+use App\Services\Dielines\Templates\TaperedBurgerBoxTemplate;
 use App\Services\Dielines\Templates\VialInsertTemplate;
 use Carbon\CarbonImmutable;
 use Tests\TestCase;
@@ -36,6 +43,13 @@ dataset('packaging blueprints', [
     SealEndCartonTemplate::class,
     HangTabCartonTemplate::class,
     VialInsertTemplate::class,
+    CrashLockGableCartonTemplate::class,
+    CrashLockDisplayCartonTemplate::class,
+    CrashLockOverlapCartonTemplate::class,
+    PizzaSliceBoxTemplate::class,
+    HexagonPizzaBoxTemplate::class,
+    TaperedBurgerBoxTemplate::class,
+    SideLockBurgerBoxTemplate::class,
 ]);
 
 /*

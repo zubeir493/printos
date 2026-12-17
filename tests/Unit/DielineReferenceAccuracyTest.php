@@ -5,22 +5,29 @@ use App\Services\Dielines\Templates\AutoBottomTuckTopTemplate;
 use App\Services\Dielines\Templates\BurgerBoxTemplate;
 use App\Services\Dielines\Templates\CarryBagTemplate;
 use App\Services\Dielines\Templates\ClamshellBurgerBoxTemplate;
+use App\Services\Dielines\Templates\CrashLockDisplayCartonTemplate;
+use App\Services\Dielines\Templates\CrashLockGableCartonTemplate;
+use App\Services\Dielines\Templates\CrashLockOverlapCartonTemplate;
 use App\Services\Dielines\Templates\FlipTopBurgerBoxTemplate;
 use App\Services\Dielines\Templates\FoodTrayTemplate;
 use App\Services\Dielines\Templates\FriesScoopTemplate;
 use App\Services\Dielines\Templates\FullOverlapCartonTemplate;
 use App\Services\Dielines\Templates\GableBoxTemplate;
 use App\Services\Dielines\Templates\HangTabCartonTemplate;
+use App\Services\Dielines\Templates\HexagonPizzaBoxTemplate;
 use App\Services\Dielines\Templates\LockTabPizzaBoxTemplate;
 use App\Services\Dielines\Templates\OpenFoodTrayTemplate;
 use App\Services\Dielines\Templates\PizzaBoxTemplate;
+use App\Services\Dielines\Templates\PizzaSliceBoxTemplate;
 use App\Services\Dielines\Templates\ReverseTuckFlapBoxTemplate;
 use App\Services\Dielines\Templates\RolloverPizzaBoxTemplate;
 use App\Services\Dielines\Templates\SandwichWedgeTemplate;
 use App\Services\Dielines\Templates\SealEndCartonTemplate;
+use App\Services\Dielines\Templates\SideLockBurgerBoxTemplate;
 use App\Services\Dielines\Templates\SleeveBoxTemplate;
 use App\Services\Dielines\Templates\SnapLockBottomTemplate;
 use App\Services\Dielines\Templates\StraightTuckFlapTemplate;
+use App\Services\Dielines\Templates\TaperedBurgerBoxTemplate;
 use App\Services\Dielines\Templates\VialInsertTemplate;
 
 /**
@@ -224,10 +231,14 @@ it('matches every fries scoop cut and fold to the public reference within 0.03 m
     }
 });
 
-it('copies the replacement and variant source contours without adding or dropping manufacturing paths', function (string $class, string $fixture): void {
-    $geometry = (new $class)->generate(sourceDielineDimensions((new $class)->key()));
-
+it('copies the replacement and variant source contours without adding or dropping manufacturing paths', function (string $class, string $fixture, bool $matchesDefaults = false): void {
     $template = new $class;
+    $dimensions = sourceDielineDimensions($template->key());
+    if ($matchesDefaults) {
+        expect($template->defaults())->toEqual($dimensions);
+    }
+    $geometry = $template->generate($dimensions);
+    $tolerance = $matchesDefaults ? .002 : .01;
     $preview = new DOMDocument;
     $preview->load(__DIR__.'/../../public/dieline-assets/references/'.$template->key().'.svg');
     expect($preview->documentElement->namespaceURI)->toBe('http://www.w3.org/2000/svg')
@@ -249,11 +260,18 @@ it('copies the replacement and variant source contours without adding or droppin
 
         expect($actual)->not->toBeEmpty();
         $point = null;
-        $this->assertLessThan(0.01, dielineContourDeviation($source, $actual, $point), $layer.' source '.json_encode($point));
-        $this->assertLessThan(0.01, dielineContourDeviation($actual, $source, $point), $layer.' output '.json_encode($point));
+        $this->assertLessThan($tolerance, dielineContourDeviation($source, $actual, $point), $layer.' source '.json_encode($point));
+        $this->assertLessThan($tolerance, dielineContourDeviation($actual, $source, $point), $layer.' output '.json_encode($point));
     }
 })->with([
     [PizzaBoxTemplate::class, 'pizza-box.svg'],
+    [PizzaSliceBoxTemplate::class, 'pizza-slice-box.svg', true],
+    [HexagonPizzaBoxTemplate::class, 'hexagon-pizza-box.svg', true],
+    [TaperedBurgerBoxTemplate::class, 'tapered-burger-box.svg', true],
+    [SideLockBurgerBoxTemplate::class, 'side-lock-burger-box.svg', true],
+    [CrashLockOverlapCartonTemplate::class, 'crash-lock-overlap-carton.svg', true],
+    [CrashLockGableCartonTemplate::class, 'crash-lock-gable-carton.svg', true],
+    [CrashLockDisplayCartonTemplate::class, 'crash-lock-display-carton.svg', true],
     [LockTabPizzaBoxTemplate::class, 'lock-tab-pizza-box.svg'],
     [ClamshellBurgerBoxTemplate::class, 'clamshell-burger-box.svg'],
     [RolloverPizzaBoxTemplate::class, 'rollover-pizza-box.svg'],

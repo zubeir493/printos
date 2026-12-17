@@ -155,5 +155,56 @@
         "h": 38.1,
         "glue_flap": 12.7,
         "board_thickness": 0.4572
+    },
+    "crash-lock-display-carton": {
+        "l": 175,
+        "w": 100,
+        "h": 80,
+        "glue_flap": 15,
+        "header_height": 87.25,
+        "thumb_notch": 25
+    },
+    "crash-lock-gable-carton": {
+        "l": 100,
+        "w": 50,
+        "h": 200,
+        "glue_flap": 13,
+        "roof_rise": 100,
+        "tuck_flap": 25
+    },
+    "crash-lock-overlap-carton": {
+        "l": 100,
+        "w": 50,
+        "h": 150,
+        "glue_flap": 13,
+        "dust_flap": 50
+    },
+    "side-lock-burger-box": {
+        "l": 200,
+        "w": 100,
+        "h": 40,
+        "corner_lock": 20,
+        "front_tuck": 17.5
+    },
+    "tapered-burger-box": {
+        "l": 150,
+        "w": 100,
+        "h": 50,
+        "wall_taper": 10,
+        "lock_tongue": 30
+    },
+    "hexagon-pizza-box": {
+        "l": 300,
+        "w": 300,
+        "h": 50,
+        "side_tuck": 48.5,
+        "corner_cut": 87.86796564403573,
+        "front_tuck": 48.5
+    },
+    "pizza-slice-box": {
+        "l": 80,
+        "w": 120,
+        "h": 20,
+        "side_tuck": 13
     }
 }

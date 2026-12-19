@@ -72,7 +72,8 @@ it('shows job order workflow actions for the current stage with consistent color
         ->assertActionVisible('assign_typist')
         ->assertActionHasColor('assign_typist', 'gray')
         ->assertActionVisible('send_to_production')
-        ->assertActionHasColor('send_to_production', 'gray');
+        ->assertActionHasColor('send_to_production', 'primary')
+        ->assertSeeText('Typist');
 
     $task->updateQuietly(['status' => 'production']);
     Livewire::test(ViewJobOrder::class, ['record' => $task->id])
@@ -83,9 +84,25 @@ it('shows job order workflow actions for the current stage with consistent color
         ->assertActionVisible('log_production');
 });
 
+it('keeps typist assignments off non-book orders', function (string $type): void {
+    $job = JobOrder::factory()->create([
+        'status' => 'design', 'job_type' => $type, 'uses_production_ticket' => true,
+        'services' => ['typing' => true],
+    ]);
+
+    expect(auth()->user()->can('runWorkflowAction', [$job, 'assign_typist']))->toBeFalse();
+    Livewire::test(ListJobOrders::class)
+        ->assertActionHidden(TestAction::make('assign_typist')->table($job));
+    Livewire::test(ViewJobOrder::class, ['record' => $job->id])
+        ->assertActionHidden('assign_typist')->assertDontSeeText('Typist')->assertDontSeeText('Typing');
+    Livewire::test(EditJobOrder::class, ['record' => $job->id])
+        ->assertActionHidden('assign_typist')->assertFormFieldIsHidden('services.typing');
+})->with(['packages', 'labels', 'vouchers']);
+
 function makeAssignableJobOrder(): JobOrder
 {
     $jobOrder = JobOrder::factory()->create([
+        'job_type' => 'books',
         'partner_id' => Partner::factory(),
         'status' => 'design',
         'production_mode' => 'make_to_order',

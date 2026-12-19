@@ -342,7 +342,7 @@ it('keeps order workflow copy and colors consistent', function (): void {
         ->not->toContain('Panton No')
         ->toContain('Payment method')
         ->toContain('Pieces per sheet')
-        ->toContain('Pantone No');
+        ->toContain('Pantone 1', 'Pantone 2', 'Pantone 3');
 
     expect(JobOrderActions::issueMaterials()->getLabel())->toBe('Issue Materials');
     expect(JobOrderActions::returnMaterials()->getLabel())->toBe('Return Materials');
@@ -351,11 +351,10 @@ it('keeps order workflow copy and colors consistent', function (): void {
 
 it('links a finalized estimate on the job order while keeping historical cost documents downloadable', function (): void {
     $formSource = file_get_contents(base_path('app/Filament/Resources/JobOrders/Schemas/JobOrderForm.php'));
-    $ticketSource = file_get_contents(base_path('app/Filament/Resources/JobOrders/Schemas/JobOrderTicket.php'));
 
     expect($formSource)
         ->toContain("Select::make('cost_estimate_id')", 'Select a finalized estimate')
         ->not->toContain("FileUpload::make('cost_calc_file')")
-        ->and($ticketSource)
+        ->and($formSource)
         ->toContain("TextEntry::make('cost_calc_file')", 'PrivateStorage::downloadUrl');
 });

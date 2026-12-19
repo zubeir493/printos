@@ -15,6 +15,7 @@ use Filament\Resources\Pages\ViewRecord;
 use Filament\Schemas\Components\Component;
 use Filament\Schemas\Components\Group;
 use Illuminate\Contracts\Support\Htmlable;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Gate;
 
 class ViewJobOrder extends ViewRecord
@@ -24,6 +25,44 @@ class ViewJobOrder extends ViewRecord
     public function getTitle(): string|Htmlable
     {
         return $this->getRecord()->job_order_number;
+    }
+
+    public function getSubheading(): string
+    {
+        $job = $this->getRecord();
+        $status = ucfirst((string) $job->status);
+
+        if (in_array((string) $job->status, ['production', 'completed'], true)) {
+            return $status.' · '.number_format($job->produced_quantity).' of '.number_format($job->quantity).' produced';
+        }
+
+        return $status;
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    protected function mutateFormDataBeforeFill(array $data): array
+    {
+        return Arr::only($data, [
+            'name', 'production_mode', 'partner_id', 'job_type', 'quantity', 'size',
+            'services', 'paper', 'deliverables', 'instructions', 'remarks',
+            'submission_date', 'proof_due_date', 'production_due_date',
+            ...(PanelAccess::canSeeMoneyValues() ? ['due_date', 'cost_estimate_id', 'subtotal', 'tax_amount', 'total'] : []),
+        ]);
+    }
+
+    protected function afterActionCalled(Action $action): void
+    {
+        parent::afterActionCalled($action);
+
+        if ($this->hasRecord() && in_array($action->getName(), [
+            'assign_designer', 'assign_typist', 'cancel_job_order', 'link_cost_estimate', 'record_estimated_costs',
+        ], true)) {
+            $this->getRecord()->refresh();
+            $this->refreshFormData(['instructions', 'remarks', 'cost_estimate_id']);
+        }
     }
 
     public function getRelationManagersContentComponent(): Component
@@ -50,11 +89,17 @@ class ViewJobOrder extends ViewRecord
                 ->url(DispatchResource::getUrl('create', ['job_order_id' => $record->id])),
             default => null,
         };
+        $shortcuts = match ((string) $record->status) {
+            'design' => [JobOrderWorkflowActions::assignDesigner(), JobOrderWorkflowActions::assignTypist()],
+            'production' => [JobOrderWorkflowActions::requestMaterials(), JobOrderActions::print()],
+            'completed', 'cancelled' => [JobOrderActions::reorder()],
+            default => [],
+        };
+        $actions = array_filter([$primary?->color('primary'), ...$shortcuts]);
+        $promoted = array_map(fn (Action $action): string => $action->getName(), $actions);
         $secondary = JobOrderActions::make();
-        if ($primary) {
-            $secondary->actions(array_filter($secondary->getActions(), fn ($action): bool => $action->getName() !== $primary->getName()));
-        }
+        $secondary->actions(array_filter($secondary->getActions(), fn (Action $action): bool => ! in_array($action->getName(), $promoted, true)));
 
-        return array_values(array_filter([$primary, $secondary]));
+        return [...$actions, $secondary];
     }
 }

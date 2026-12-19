@@ -146,6 +146,7 @@ class JobOrderPrintPdf
     private function servicesFor(JobOrder $jobOrder): array
     {
         return collect($jobOrder->services ?? [])
+            ->except($jobOrder->job_type === 'books' ? [] : ['typing'])
             ->map(function ($service, int|string $key): ?string {
                 if (is_string($service)) {
                     if (is_int($key)) {

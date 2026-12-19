@@ -24,8 +24,9 @@ beforeEach(function (): void {
     $this->actingAs(User::factory()->create(['role' => UserRole::Operations]));
 });
 
-it('uses two sections with the custom compact repeaters and cost estimator selector', function (): void {
+it('groups job details and print specifications alongside dates and costing', function (): void {
     $component = Livewire::test(CreateJobOrder::class)
+        ->assertSeeInOrder(['Job details', 'Specifications', 'Materials and files', 'Notes', 'Dates and costing'])
         ->assertFormFieldExists('paper', fn (Repeater $component): bool => $component->isTable() && $component->isCompact() && count($component->getTableColumns()) === 3)
         ->assertFormFieldExists('deliverables', fn (Repeater $component): bool => $component->isTable() && $component->isCompact() && count($component->getTableColumns()) === 2)
         ->assertFormFieldExists('unit_price', fn (TextInput $component): bool => $component->getContainer()->getParentComponent()->getHeading() === 'Dates and costing')
@@ -35,6 +36,27 @@ it('uses two sections with the custom compact repeaters and cost estimator selec
         ->assertFormComponentActionExists('paper', 'add_paper')
         ->assertFormComponentActionExists('deliverables', 'add_deliverable');
     expect($component->instance()->getSchema('form')->getComponents())->toHaveCount(2);
+});
+
+it('saves only the relevant specifications when switching products', function (): void {
+    Livewire::test(CreateJobOrder::class)->fillForm(jobOrderFormData())
+        ->assertFormFieldIsVisible('services.diecutting_ups')
+        ->assertFormFieldIsHidden('services.typing')
+        ->set('data.services.diecutting_ups', '6')
+        ->set('data.job_type', 'books')
+        ->assertFormFieldIsVisible('services.typing')
+        ->assertFormFieldIsHidden('services.diecutting_ups')
+        ->set('data.services.typing', true)
+        ->set('data.services.page_no', 40)
+        ->set('data.job_type', 'vouchers')
+        ->assertFormFieldIsHidden('services.typing')
+        ->assertFormFieldIsHidden('services.diecutting_ups')
+        ->assertFormFieldIsVisible('services.numbering_ups')
+        ->set('data.services.numbering_ups', '8')
+        ->call('create')->assertHasNoFormErrors();
+
+    expect(JobOrder::query()->sole()->services)->toHaveKey('numbering_ups', '8')
+        ->not->toHaveKeys(['typing', 'page_no', 'diecutting_ups']);
 });
 
 it('can add material and deliverable rows using the initial row actions', function (): void {

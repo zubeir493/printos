@@ -64,7 +64,7 @@ class JobOrderWorkflowActions
             ->label('Assign Typist')->authorize(fn ($record): bool => (string) $record->status === 'design' && Gate::allows('runWorkflowAction', [$record, 'assign_typist']))
             ->icon('heroicon-o-document-text')
             ->color('gray')
-            ->visible(fn ($record): bool => blank($record->typist_id)
+            ->visible(fn (JobOrder $record): bool => $record->job_type === 'books' && blank($record->typist_id)
                 && (string) $record->status === 'design')
             ->form([
                 Select::make('typist_id')

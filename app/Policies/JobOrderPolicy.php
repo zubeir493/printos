@@ -90,6 +90,7 @@ class JobOrderPolicy
     public function runWorkflowAction(User $user, JobOrder $jobOrder, string $action): bool
     {
         return $this->canSeeJob($user, $jobOrder)
+            && ($action !== 'assign_typist' || $jobOrder->job_type === 'books')
             && Permissions::allows('job-orders', $action, user: $user)
             && ! in_array((string) $jobOrder->status, ['completed', 'cancelled'], true);
     }

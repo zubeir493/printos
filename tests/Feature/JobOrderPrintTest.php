@@ -78,6 +78,12 @@ it('builds job order print data without money or status fields', function () {
         ->and($data['tasks'][0]['materials'][0])->not->toHaveKeys(['requested_quantity', 'issued_quantity', 'reason']);
 });
 
+it('prints the typing service only on books', function (string $type, array $services): void {
+    $job = JobOrder::factory()->create(['job_type' => $type, 'services' => ['typing' => true]]);
+
+    expect(app(JobOrderPrintPdf::class)->dataFor($job)['services'])->toBe($services);
+})->with([['books', ['Typing']], ['labels', []]]);
+
 it('downloads the print pdf for users who can view job orders', function () {
     $user = User::factory()->create([
         'role' => UserRole::Production,

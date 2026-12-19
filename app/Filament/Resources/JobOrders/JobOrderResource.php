@@ -7,7 +7,6 @@ use App\Filament\Resources\JobOrders\Pages\EditJobOrder;
 use App\Filament\Resources\JobOrders\Pages\ListJobOrders;
 use App\Filament\Resources\JobOrders\RelationManagers\PaymentsRelationManager;
 use App\Filament\Resources\JobOrders\Schemas\JobOrderForm;
-use App\Filament\Resources\JobOrders\Schemas\JobOrderTicket;
 use App\Filament\Resources\JobOrders\Tables\JobOrdersTable;
 use App\Filament\Support\PanelAccess;
 use App\Filament\Support\PermissionResource;
@@ -112,11 +111,6 @@ class JobOrderResource extends PermissionResource
     public static function form(Schema $schema): Schema
     {
         return JobOrderForm::configure($schema);
-    }
-
-    public static function infolist(Schema $schema): Schema
-    {
-        return JobOrderTicket::configure($schema);
     }
 
     public static function table(Table $table): Table

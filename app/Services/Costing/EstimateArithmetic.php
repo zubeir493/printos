@@ -53,4 +53,35 @@ class EstimateArithmetic
             ->toScale(2, RoundingMode::HALF_UP)
             ->toFloat();
     }
+
+    public static function marginPercent(float $cost, float $netSell): float
+    {
+        $netDecimal = BigDecimal::of((string) $netSell);
+        if (! $netDecimal->isPositive()) {
+            return 0.0;
+        }
+
+        return $netDecimal->minus((string) $cost)
+            ->dividedBy($netDecimal, 10, RoundingMode::HALF_UP)
+            ->multipliedBy(100)
+            ->toScale(2, RoundingMode::HALF_UP)
+            ->toFloat();
+    }
+
+    public static function ceilWithWaste(int|float $goodQuantity, float $wastePercent): int
+    {
+        if ($goodQuantity <= 0) {
+            return 0;
+        }
+
+        $yield = BigDecimal::one()->minus(BigDecimal::of((string) $wastePercent)->dividedBy(100, 10, RoundingMode::HALF_UP));
+        if (! $yield->isPositive()) {
+            return (int) ceil((float) $goodQuantity);
+        }
+
+        return (int) BigDecimal::of((string) $goodQuantity)
+            ->dividedBy($yield, 10, RoundingMode::HALF_UP)
+            ->toScale(0, RoundingMode::CEILING)
+            ->toInt();
+    }
 }

@@ -29,20 +29,32 @@ class JobProductionCosting
     /** @return array<string, float> */
     public function estimateCosts(CostEstimate $estimate): array
     {
+        return $this->estimateCostsFromLines($estimate->lines->toArray(), (float) $estimate->overhead_amount);
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $lines
+     * @return array<string, float>
+     */
+    public function estimateCostsFromLines(array $lines, float $overheadAmount = 0.0): array
+    {
         $costs = array_fill_keys(array_keys(self::CATEGORIES), 0.0);
-        foreach ($estimate->lines as $line) {
-            $category = match (strtolower($line->category)) {
+        foreach ($lines as $line) {
+            if (! is_array($line)) {
+                continue;
+            }
+            $category = match (strtolower((string) ($line['category'] ?? ''))) {
                 'material', 'tooling' => 'materials',
                 'machine', 'press' => 'press',
                 'labor', 'labour' => 'labor',
                 'overhead' => 'overhead',
                 default => 'finishing',
             };
-            $costs[$category] += (float) $line->total;
+            $costs[$category] += (float) ($line['total'] ?? 0);
         }
-        $costs['overhead'] += (float) $estimate->overhead_amount;
+        $costs['overhead'] += $overheadAmount;
 
-        return $costs;
+        return array_map(fn (float $amount): float => round($amount, 2), $costs);
     }
 
     public function issuedMaterialCost(JobOrder $job): float
@@ -85,6 +97,21 @@ class JobProductionCosting
             ->latest('id');
     }
 
+    /**
+     * Query finalized estimates across families, customers, and quantities so Apply Estimate
+     * can inspect compatibility beyond strict filters.
+     */
+    public function candidateEstimates(?string $jobType = null, ?int $quantity = null, int|string|null $partnerId = null): Builder
+    {
+        return CostEstimate::query()
+            ->whereIn('status', ['finalized', 'converted'])
+            ->with('partner')
+            ->when($jobType, fn (Builder $query) => $query->orderByRaw('CASE WHEN job_type = ? THEN 0 ELSE 1 END', [$jobType]))
+            ->when($partnerId, fn (Builder $query) => $query->orderByRaw('CASE WHEN partner_id = ? THEN 0 WHEN partner_id IS NULL THEN 1 ELSE 2 END', [(int) $partnerId]))
+            ->when($quantity, fn (Builder $query) => $query->orderByRaw('CASE WHEN quantity = ? THEN 0 ELSE 1 END', [$quantity]))
+            ->latest('id');
+    }
+
     public function useEstimate(JobOrder $job, ?int $estimateId): void
     {
         DB::transaction(function () use ($job, $estimateId): void {
@@ -101,10 +128,19 @@ class JobProductionCosting
             if ($estimateId !== null && ! $estimate) {
                 throw ValidationException::withMessages(['cost_estimate_id' => 'Select a finalized estimate for this job’s product, quantity and customer.']);
             }
-            $locked->forceFill([
-                'cost_estimate_id' => $estimate?->id, 'estimated_production_costs' => $estimate ? $this->estimateCosts($estimate) : null,
-                'cost_reviewed_at' => null, 'cost_reviewed_by' => null,
-            ])->save();
+            $attributes = [
+                'cost_estimate_id' => $estimate?->id,
+                'source_estimate_id' => $estimate?->id ?? $locked->source_estimate_id,
+                'estimated_production_costs' => $estimate ? $this->estimateCosts($estimate) : null,
+                'cost_reviewed_at' => null,
+                'cost_reviewed_by' => null,
+            ];
+            if ($estimate && $estimate->formula_version === 'sheetfed-v2') {
+                $projected = app(JobOrderCalculationService::class)->projectEstimate($estimate);
+                $attributes['machine_plan'] = $projected['machine_plan'];
+                $attributes['calculation_snapshot'] = $projected['calculation_snapshot'];
+            }
+            $locked->forceFill($attributes)->save();
         }, attempts: 3);
         $job->refresh();
     }

@@ -260,7 +260,7 @@ class SheetfedCostCalculator implements CostingCalculator
                     $parentSheets = $this->finishingStage(['name' => "{$label} · parent cutting", 'machine_id' => $precut->id, 'basis' => 'sheets', 'sequence' => -1], $parentSheets, $machines, [...$layout, 'sheet_width_mm' => $layout['parent_width_mm'], 'sheet_height_mm' => $layout['parent_height_mm']], $context);
                 }
             }
-            $parentSheets = (int) ceil($parentSheets / (1 - $materialWaste / 100));
+            $parentSheets = EstimateArithmetic::ceilWithWaste($parentSheets, $materialWaste);
             $sheetWeightKg = $layout['parent_width_mm'] * $layout['parent_height_mm'] / 1000000 * (float) $stock->gsm / 1000;
             $stockQuantity = in_array($stockUnit, ['kg', 'kilogram', 'kilograms'], true) ? $parentSheets * $sheetWeightKg : $parentSheets;
             if ($stockQuantity <= 0) {
@@ -360,7 +360,7 @@ class SheetfedCostCalculator implements CostingCalculator
         $waste = $this->wasteRate($machine, $overrides, $context, $label);
         $setupWaste = (float) ($overrides['setup_waste_override'] ?? $machine->setup_waste);
         foreach (array_reverse($passes) as $colorsInPass) {
-            $running = (int) ceil($gross / (1 - $waste / 100));
+            $running = EstimateArithmetic::ceilWithWaste($gross, $waste);
             $gross = $running + (int) ceil(max(0, $setupWaste));
             $impressions += $running;
             $inkColorSheets += $gross * $colorsInPass;
@@ -401,7 +401,7 @@ class SheetfedCostCalculator implements CostingCalculator
             $context['diagnostics'][] = "{$label}: the press sheet does not fit this finishing machine.";
         }
         $waste = $this->wasteRate($machine, $row, $context, $label);
-        $running = (int) ceil($output / (1 - $waste / 100));
+        $running = EstimateArithmetic::ceilWithWaste($output, $waste);
         $setupWaste = max(0, (float) ($row['setup_waste_override'] ?? $machine->setup_waste));
         $speed = (float) ($row['speed_override'] ?? $machine->production_speed);
         $rate = (float) ($row['hourly_rate_override'] ?? $machine->hourly_cost);
@@ -626,40 +626,96 @@ class SheetfedCostCalculator implements CostingCalculator
         $overheadFixed = (float) ($commercial['overhead_fixed'] ?? 0);
         $profitPercent = (float) ($commercial['profit_percent'] ?? 20);
         $discountPercent = (float) ($commercial['discount_percent'] ?? 0);
-        $mode = $commercial['pricing_mode'] ?? 'margin';
-        if ($overheadPercent < 0 || $overheadFixed < 0 || $profitPercent < 0 || ($mode === 'margin' && $profitPercent >= 100)
-            || ! in_array($mode, ['margin', 'markup'], true) || $discountPercent < 0 || $discountPercent >= 100) {
+        $mode = (string) ($commercial['pricing_mode'] ?? 'margin');
+        $isAgreed = $mode === 'agreed';
+        $agreedUnitPrice = isset($commercial['agreed_unit_price']) && $commercial['agreed_unit_price'] !== '' ? (float) $commercial['agreed_unit_price'] : null;
+        $agreedNetTotal = isset($commercial['agreed_net_total']) && $commercial['agreed_net_total'] !== '' ? (float) $commercial['agreed_net_total'] : null;
+
+        if ($overheadPercent < 0 || $overheadFixed < 0 || ! in_array($mode, ['margin', 'markup', 'agreed'], true)
+            || ($isAgreed && (($agreedUnitPrice !== null && $agreedUnitPrice < 0) || ($agreedNetTotal !== null && $agreedNetTotal < 0)))
+            || (! $isAgreed && ($profitPercent < 0 || ($mode === 'margin' && $profitPercent >= 100) || $discountPercent < 0 || $discountPercent >= 100))) {
             $context['diagnostics'][] = 'Review commercial inputs: margin and discount must be below 100%; costs and percentages cannot be negative.';
             $profitPercent = 0;
             $discountPercent = 0;
             $mode = 'margin';
+            $isAgreed = false;
         }
         $overhead = EstimateArithmetic::sum([max(0, $overheadFixed), EstimateArithmetic::amount($subtotal, max(0, $overheadPercent) / 100)]);
         $fullCost = EstimateArithmetic::sum([$subtotal, $overhead]);
-        $sell = EstimateArithmetic::sellingPrice($fullCost, $profitPercent, $mode);
-        $discount = EstimateArithmetic::amount($sell, $discountPercent / 100);
-        $netSell = EstimateArithmetic::sum([$sell, -$discount]);
         $vatRate = $settings->vat_enabled ? (float) $settings->vat_rate : 0;
-        $tax = EstimateArithmetic::amount($netSell, $vatRate / 100);
-        $total = EstimateArithmetic::sum([$netSell, $tax]);
         $complete = $context['diagnostics'] === [];
-        $materials = collect($context['lines'])->where('category', 'Material')->whereNotNull('inventory_item_id')->groupBy('inventory_item_id')->map(function (Collection $lines): array {
+
+        if ($isAgreed) {
+            $hasAgreedAmount = $agreedNetTotal !== null || $agreedUnitPrice !== null;
+            $netSell = $agreedNetTotal !== null
+                ? EstimateArithmetic::sum([$agreedNetTotal])
+                : ($agreedUnitPrice !== null ? EstimateArithmetic::amount($agreedUnitPrice, $quantity) : 0.0);
+            $sell = $netSell;
+            $discount = 0.0;
+            $tax = $hasAgreedAmount ? EstimateArithmetic::amount($netSell, $vatRate / 100) : 0.0;
+            $total = $hasAgreedAmount ? EstimateArithmetic::sum([$netSell, $tax]) : 0.0;
+            $unitPrice = $hasAgreedAmount && $quantity > 0 ? round($netSell / $quantity, 6) : 0.0;
+            $marginPending = ! $complete;
+            $marginPercent = $complete && $netSell > 0 ? EstimateArithmetic::marginPercent($fullCost, $netSell) : 0.0;
+            $negativeMargin = $complete && $hasAgreedAmount && $netSell < $fullCost;
+            $netProfit = $complete && $hasAgreedAmount ? EstimateArithmetic::sum([$netSell, -$fullCost]) : 0.0;
+            $effectiveNetSell = $hasAgreedAmount ? $netSell : 0.0;
+        } else {
+            $sell = EstimateArithmetic::sellingPrice($fullCost, $profitPercent, $mode);
+            $discount = EstimateArithmetic::amount($sell, $discountPercent / 100);
+            $netSell = EstimateArithmetic::sum([$sell, -$discount]);
+            $tax = EstimateArithmetic::amount($netSell, $vatRate / 100);
+            $total = EstimateArithmetic::sum([$netSell, $tax]);
+            $unitPrice = $complete ? round($netSell / $quantity, 6) : 0.0;
+            $marginPending = ! $complete;
+            $marginPercent = $complete && $netSell > 0 ? EstimateArithmetic::marginPercent($fullCost, $netSell) : 0.0;
+            $negativeMargin = $complete && $netSell < $fullCost;
+            $netProfit = $complete ? EstimateArithmetic::sum([$netSell, -$fullCost]) : 0.0;
+            $effectiveNetSell = $complete ? $netSell : 0.0;
+        }
+
+        if ($negativeMargin) {
+            $context['warnings'][] = 'Selling price is below full production cost (negative margin).';
+        }
+
+        $materials = collect($context['lines'])->where('category', 'Material')->whereNotNull('inventory_item_id')->groupBy(fn (array $line): string => $line['inventory_item_id'].'|'.$line['unit'])->map(function (Collection $lines): array {
             $first = $lines->first();
             $required = round((float) $lines->sum('quantity'), 6);
             $available = (float) ($first['snapshot']['inventory']['inventory_balances_sum_quantity_on_hand'] ?? 0);
 
-            return ['inventory_item_id' => $first['inventory_item_id'], 'name' => $first['snapshot']['inventory']['name'], 'quantity' => $required, 'unit' => $first['unit'], 'available' => $available, 'shortage' => max(0, $required - $available)];
+            return [
+                'inventory_item_id' => $first['inventory_item_id'],
+                'name' => $first['snapshot']['inventory']['name'],
+                'quantity' => $required,
+                'unit' => $first['unit'],
+                'available' => $available,
+                'shortage' => max(0, $required - $available),
+                'components' => $lines->pluck('label')->unique()->values()->all(),
+            ];
         })->values()->all();
         $machines = collect($context['operations'])->groupBy('machine_id')->map(fn (Collection $rows): array => ['machine_id' => $rows->first()['machine_id'], 'name' => $rows->first()['machine_name'], 'quantity' => round((float) $rows->sum('setup_hours') + (float) $rows->sum('run_hours'), 6), 'unit' => 'hour'])->values()->all();
 
         return new CostingResult(
-            subtotal: $subtotal, overheadAmount: $overhead, profitAmount: $complete ? EstimateArithmetic::sum([$sell, -$fullCost]) : 0,
-            discountAmount: $complete ? $discount : 0, vatRate: $vatRate, taxAmount: $complete ? $tax : 0,
-            total: $complete ? $total : 0, unitPrice: $complete ? round($netSell / $quantity, 6) : 0, marginPercent: $complete && $netSell > 0 ? round(($netSell - $fullCost) / $netSell * 100, 4) : 0,
+            subtotal: $subtotal, overheadAmount: $overhead, profitAmount: $netProfit,
+            discountAmount: $complete && ! $isAgreed ? $discount : 0, vatRate: $vatRate, taxAmount: ($complete || $isAgreed) ? $tax : 0,
+            total: ($complete || $isAgreed) ? $total : 0, unitPrice: $unitPrice, marginPercent: $marginPercent,
             lines: $context['lines'], materialConsumption: $materials, machineUsage: $machines,
             settingsSnapshot: ['vat_enabled' => $settings->vat_enabled, 'vat_rate' => $vatRate, 'currency_code' => $settings->currency_code, 'machine_rate_includes_shop_overhead' => true, 'material_cost_basis' => 'weighted_average', 'rounding' => 'half_up_per_line_2dp'],
             formulaVersion: 'sheetfed-v2', diagnostics: array_values(array_unique($context['diagnostics'])), layouts: $context['layouts'], operations: $context['operations'],
-            commercial: ['pricing_mode' => $mode, 'target_percent' => $profitPercent, 'production_cost' => $fullCost, 'sell_before_discount' => $sell, 'net_sell' => $complete ? $netSell : 0, 'net_profit' => $complete ? EstimateArithmetic::sum([$netSell, -$fullCost]) : 0, 'warnings' => $context['warnings']],
+            commercial: [
+                'pricing_mode' => $mode,
+                'target_percent' => $isAgreed ? null : $profitPercent,
+                'agreed_unit_price' => $isAgreed ? $agreedUnitPrice : null,
+                'agreed_net_total' => $isAgreed ? $agreedNetTotal : null,
+                'production_cost' => $fullCost,
+                'sell_before_discount' => $sell,
+                'net_sell' => $effectiveNetSell,
+                'net_profit' => $netProfit,
+                'margin_percent' => $marginPending ? null : $marginPercent,
+                'margin_pending' => $marginPending,
+                'negative_margin' => $negativeMargin,
+                'warnings' => $context['warnings'],
+            ],
         );
     }
 }

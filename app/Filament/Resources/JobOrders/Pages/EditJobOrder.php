@@ -4,6 +4,7 @@ namespace App\Filament\Resources\JobOrders\Pages;
 
 use App\Filament\Resources\JobOrders\Actions\JobOrderActions;
 use App\Filament\Resources\JobOrders\JobOrderResource;
+use App\Services\JobOrders\JobOrderCalculationService;
 use App\Services\JobOrders\JobProductionCosting;
 use App\Services\JobOrders\JobSpecificationNormalizer;
 use Filament\Resources\Pages\EditRecord;
@@ -57,6 +58,20 @@ class EditJobOrder extends EditRecord
 
         $existing = is_array($this->getRecord()->services) ? $this->getRecord()->services : null;
         $data['services'] = $normalizer->sanitizeForSave($jobType, $rawServices, $existing);
+
+        if (($data['services']['costing_version'] ?? null) === 'sheetfed-v2'
+            && blank($data['cost_estimate_id'] ?? null)
+            && ($data['production_mode'] ?? $this->getRecord()->production_mode) === 'make_to_order') {
+            $preview = app(JobOrderCalculationService::class)->preview([
+                ...$data,
+                'services' => $data['services'],
+            ]);
+            $data['machine_plan'] = $preview['machine_plan'];
+            $data['calculation_snapshot'] = $preview['calculation_snapshot'];
+            if ($preview['is_complete']) {
+                $data['estimated_production_costs'] = $preview['estimated_production_costs'];
+            }
+        }
 
         return $data;
     }

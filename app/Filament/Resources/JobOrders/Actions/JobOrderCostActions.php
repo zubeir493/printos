@@ -2,16 +2,20 @@
 
 namespace App\Filament\Resources\JobOrders\Actions;
 
+use App\Models\CostEstimate;
 use App\Models\InventoryItem;
 use App\Models\JobOrder;
+use App\Services\JobOrders\JobOrderCalculationService;
 use App\Services\JobOrders\JobProductionCosting;
 use App\Support\Money;
 use App\Support\WarehouseAccess;
 use Filament\Actions\Action;
+use Filament\Forms\Components\Checkbox;
 use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
+use Filament\Schemas\Components\Utilities\Get;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 
@@ -48,15 +52,65 @@ class JobOrderCostActions
         $permission = fn (JobOrder $record): bool => Gate::allows('editCostWorksheet', [$record, 'link_cost_estimate']) && ! $record->proforma_task_id
             && in_array((string) $record->status, ['draft', 'design'], true);
 
-        return Action::make('link_cost_estimate')->label('Use a finalized cost estimate')->icon('heroicon-o-link')
+        return Action::make('link_cost_estimate')->label('Apply estimate')->icon('heroicon-o-link')
             ->authorize($permission)->visible($permission)
+            ->modalHeading('Apply finalized cost estimate')
+            ->modalDescription('Review differences before applying. Accepted or started jobs cannot be overwritten.')
             ->schema([
-                Select::make('cost_estimate_id')->label('Finalized estimate')->searchable()->required()
-                    ->options(fn (JobOrder $record) => app(JobProductionCosting::class)->eligibleEstimates($record->job_type, $record->quantity, $record->partner_id)
-                        ->pluck('estimate_number', 'id')),
+                Select::make('cost_estimate_id')->label('Finalized estimate')->searchable()->required()->live()
+                    ->options(fn (JobOrder $record): array => app(JobProductionCosting::class)
+                        ->candidateEstimates($record->job_type, (int) $record->quantity, $record->partner_id)
+                        ->limit(100)
+                        ->get()
+                        ->mapWithKeys(function (CostEstimate $estimate): array {
+                            $size = app(JobOrderCalculationService::class)->sizeLabel((string) $estimate->job_type, is_array($estimate->services) ? $estimate->services : []);
+                            $parts = array_filter([
+                                $estimate->estimate_number,
+                                $estimate->description ?: str($estimate->job_type)->headline()->value(),
+                                $size,
+                                number_format((int) $estimate->quantity).' pcs',
+                                $estimate->partner?->name,
+                                $estimate->finalized_at?->format('Y-m-d') ?? $estimate->created_at?->format('Y-m-d'),
+                            ]);
+
+                            return [$estimate->id => implode(' · ', $parts)];
+                        })
+                        ->all()),
+                Placeholder::make('estimate_conflicts')
+                    ->label('Compatibility check')
+                    ->visible(fn (Get $get): bool => filled($get('cost_estimate_id')))
+                    ->content(function (JobOrder $record, Get $get): string {
+                        $estimate = CostEstimate::query()->find((int) $get('cost_estimate_id'));
+                        if (! $estimate) {
+                            return 'Select an estimate to check compatibility.';
+                        }
+                        $conflicts = app(JobOrderCalculationService::class)->estimateConflicts($record, $estimate);
+
+                        return $conflicts === []
+                            ? 'Matches product family, quantity, and customer.'
+                            : 'Conflicts: '.implode(' ', $conflicts);
+                    }),
+                Checkbox::make('allow_conflict')
+                    ->label('Apply despite product, quantity, or customer differences')
+                    ->default(false)
+                    ->visible(function (JobOrder $record, Get $get): bool {
+                        $estimate = CostEstimate::query()->find((int) $get('cost_estimate_id'));
+
+                        return $estimate !== null && app(JobOrderCalculationService::class)->estimateConflicts($record, $estimate) !== [];
+                    }),
+                Checkbox::make('replace_existing')
+                    ->label('Replace existing draft materials, size, and calculated pricing')
+                    ->default(false)
+                    ->helperText('Leave unchecked to preserve already entered draft fields and operator notes.'),
             ])
             ->action(fn (JobOrder $record, array $data) => self::perform(
-                fn () => app(JobProductionCosting::class)->useEstimate($record, (int) $data['cost_estimate_id']),
+                function () use ($record, $data): void {
+                    $estimate = CostEstimate::query()->with('lines')->findOrFail((int) $data['cost_estimate_id']);
+                    app(JobOrderCalculationService::class)->applyEstimateToDraft($record, $estimate, [
+                        'allow_conflict' => (bool) ($data['allow_conflict'] ?? false),
+                        'replace_existing' => (bool) ($data['replace_existing'] ?? false),
+                    ]);
+                },
                 'Cost estimate applied',
             ));
     }

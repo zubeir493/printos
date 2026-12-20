@@ -4,6 +4,7 @@ namespace App\Services\Proformas;
 
 use App\Models\JobOrder;
 use App\Models\Proforma;
+use App\Services\JobOrders\JobOrderCalculationService;
 use App\Services\JobOrders\JobProductionCosting;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
@@ -42,13 +43,24 @@ class ProformaWorkflowService
                 $lineTax = $cumulativeTax - $allocatedTax;
                 $allocatedTax = $cumulativeTax;
                 $estimate = $locked->tasks->count() === 1 && $locked->costEstimate?->quantity === $task->quantity ? $locked->costEstimate : null;
+                $projected = $estimate && $estimate->formula_version === 'sheetfed-v2'
+                    ? app(JobOrderCalculationService::class)->projectEstimate($estimate)
+                    : null;
                 $jobs->push(JobOrder::create([
                     'proforma_id' => $locked->id, 'proforma_task_id' => $task->id,
                     'uses_production_ticket' => true, 'production_due_date' => $locked->costEstimate?->deadline,
                     'cost_estimate_id' => $estimate?->id,
-                    'estimated_production_costs' => $estimate ? app(JobProductionCosting::class)->estimateCosts($estimate) : null,
-                    'name' => $task->name, 'quantity' => $task->quantity, 'size' => $task->size,
-                    'paper' => $task->paper, 'deliverables' => $task->deliverables, 'instructions' => $task->instructions,
+                    'source_estimate_id' => $estimate?->id,
+                    'estimated_production_costs' => $projected
+                        ? $projected['estimated_production_costs']
+                        : ($estimate ? app(JobProductionCosting::class)->estimateCosts($estimate) : null),
+                    'machine_plan' => $projected['machine_plan'] ?? null,
+                    'calculation_snapshot' => $projected['calculation_snapshot'] ?? null,
+                    'name' => $task->name, 'quantity' => $task->quantity,
+                    'size' => $task->size ?: ($projected['size'] ?? null),
+                    'paper' => ! empty($task->paper) ? $task->paper : ($projected['paper'] ?? []),
+                    'deliverables' => ! empty($task->deliverables) ? $task->deliverables : ($projected['deliverables'] ?? []),
+                    'instructions' => $task->instructions,
                     'cost_calc_file' => $locked->file_path,
                     'partner_id' => $locked->partner_id, 'job_type' => $locked->job_type,
                     'production_mode' => 'make_to_order',

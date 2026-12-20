@@ -3,16 +3,22 @@
 namespace App\Filament\Resources\JobOrders\Schemas;
 
 use App\Filament\Forms\Components\MinimalRepeater;
+use App\Filament\Resources\Dielines\DielineResource;
 use App\Filament\Support\PanelAccess;
+use App\Models\CostEstimate;
 use App\Models\Dieline;
 use App\Models\InventoryItem;
 use App\Models\JobOrder;
 use App\Models\Setting;
+use App\Services\Costing\EstimatorRecipe;
+use App\Services\Costing\EstimatorRequestContext;
+use App\Services\JobOrders\JobOrderCalculationService;
 use App\Services\JobOrders\JobProductionCosting;
 use App\Services\JobOrders\JobSpecificationNormalizer;
 use App\Support\Money;
 use App\Support\PrivateStorage;
 use Carbon\CarbonInterface;
+use Filament\Actions\Action;
 use Filament\Forms\Components\Checkbox;
 use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\DatePicker;
@@ -23,6 +29,7 @@ use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TagsInput;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
 use Filament\Forms\Components\ToggleButtons;
 use Filament\Infolists\Components\RepeatableEntry;
 use Filament\Infolists\Components\RepeatableEntry\TableColumn as EntryColumn;
@@ -111,12 +118,18 @@ class JobOrderForm
                         ->disabled(fn (?JobOrder $record): bool => self::pricingLocked($record))
                         ->live(onBlur: true)
                         ->afterStateUpdated(function (UtilitiesGet $get, UtilitiesSet $set): void {
+                            if (filled($get('cost_estimate_id')) && blank($get('source_estimate_id'))) {
+                                $set('source_estimate_id', $get('cost_estimate_id'));
+                            }
                             self::updatePricing($get, $set);
-                            $set('cost_estimate_id', null);
+                            if (! self::hasCartonCostingInputs($get)) {
+                                $set('cost_estimate_id', null);
+                            }
                         }),
                     TextInput::make('size')->label('Finished size')->placeholder('e.g. 210 x 297 mm')->maxLength(255),
                     self::bookSpecifications(),
                     self::printSpecifications(),
+                    self::cartonCalculationSection($viewing),
                 ]),
                 Section::make('Materials and files')->icon(Heroicon::OutlinedPaperClip)->compact()->schema([
                     MinimalRepeater::make('paper')->label('Materials')
@@ -179,6 +192,7 @@ class JobOrderForm
                         ->dehydratedWhenHidden()
                         ->dehydrateStateUsing(fn (mixed $state, UtilitiesGet $get): mixed => $get('production_mode') === 'make_to_stock' ? null : $state),
                 ]),
+                Hidden::make('source_estimate_id'),
                 Select::make('cost_estimate_id')
                     ->label('Cost estimate')
                     ->placeholder($viewing ? 'No estimate linked' : 'Select a finalized estimate')
@@ -194,8 +208,59 @@ class JobOrderForm
                             ->pluck('estimate_number', 'id')->all();
                     })
                     ->searchable()
+                    ->live()
+                    ->afterStateUpdated(function (mixed $state, UtilitiesGet $get, UtilitiesSet $set): void {
+                        if (blank($state)) {
+                            return;
+                        }
+                        $estimate = CostEstimate::query()->with('lines')->find((int) $state);
+                        if (! $estimate) {
+                            return;
+                        }
+                        $set('source_estimate_id', $estimate->id);
+                        if ($estimate->formula_version === 'sheetfed-v2' && empty(array_filter($get('paper') ?? [], fn ($r): bool => is_array($r) && filled($r['inventory_item_id'] ?? null)))) {
+                            $projected = app(JobOrderCalculationService::class)->projectEstimate($estimate);
+                            if (! empty($projected['paper'])) {
+                                $set('paper', $projected['paper']);
+                            }
+                            if (filled($projected['size']) && blank($get('size'))) {
+                                $set('size', $projected['size']);
+                            }
+                            if ($get('production_mode') === 'make_to_order' && $projected['subtotal'] > 0) {
+                                $qty = max(1, (int) $get('quantity'));
+                                $set('unit_price', round($projected['subtotal'] / $qty, 6));
+                                $set('subtotal', $projected['subtotal']);
+                                $set('tax_amount', $projected['tax_amount']);
+                                $set('total', $projected['total']);
+                            }
+                        }
+                    })
                     ->visible(fn (?JobOrder $record): bool => $showCosting && (! $record || $record->uses_production_ticket))
                     ->disabled(fn (?JobOrder $record): bool => filled($record?->proforma_task_id) || ($record && ! in_array((string) $record->status, ['draft', 'design'], true))),
+                Select::make('services.commercial.pricing_mode')
+                    ->label('Pricing mode')
+                    ->options([
+                        'margin' => 'Target margin',
+                        'markup' => 'Markup',
+                        'agreed' => 'Agreed unit price',
+                    ])
+                    ->default('agreed')
+                    ->live()
+                    ->visible(fn (UtilitiesGet $get): bool => PanelAccess::canSeeMoneyValues() && $get('production_mode') === 'make_to_order' && self::hasCartonCostingInputs($get))
+                    ->afterStateUpdated(fn (UtilitiesGet $get, UtilitiesSet $set) => self::updatePricing($get, $set)),
+                TextInput::make('services.commercial.profit_percent')
+                    ->label(fn (UtilitiesGet $get): string => $get('services.commercial.pricing_mode') === 'markup' ? 'Markup (%)' : 'Target margin (%)')
+                    ->numeric()
+                    ->minValue(0)
+                    ->maxValue(99.99)
+                    ->default(20)
+                    ->suffix('%')
+                    ->live(onBlur: true)
+                    ->visible(fn (UtilitiesGet $get): bool => PanelAccess::canSeeMoneyValues()
+                        && $get('production_mode') === 'make_to_order'
+                        && self::hasCartonCostingInputs($get)
+                        && in_array($get('services.commercial.pricing_mode') ?? 'margin', ['margin', 'markup'], true))
+                    ->afterStateUpdated(fn (UtilitiesGet $get, UtilitiesSet $set) => self::updatePricing($get, $set)),
                 TextInput::make('unit_price')->label('Customer unit price')->numeric()->minValue(0)
                     ->suffix(fn (): string => Money::suffix())
                     ->formatStateUsing(fn (mixed $state, ?JobOrder $record): ?float => $showCosting
@@ -219,6 +284,10 @@ class JobOrderForm
                     ->default(0)
                     ->dehydrated(fn (?JobOrder $record): bool => ! $record?->pricingIsLocked())
                     ->dehydrateStateUsing(fn (UtilitiesGet $get): float => self::pricing($get)['total']),
+                Placeholder::make('live_carton_diagnostics')
+                    ->hiddenLabel()
+                    ->visible(fn (UtilitiesGet $get): bool => PanelAccess::canSeeMoneyValues() && $get('production_mode') === 'make_to_order' && self::hasCartonCostingInputs($get))
+                    ->content(fn (UtilitiesGet $get): HtmlString => self::liveCartonSummaryHtml($get)),
                 Group::make([
                     Placeholder::make('summary_subtotal')
                         ->label('Subtotal')
@@ -451,6 +520,7 @@ class JobOrderForm
                                 } elseif (isset($dims['width'], $dims['height'])) {
                                     $set('size', "{$dims['width']} x {$dims['height']} mm");
                                 }
+                                self::revokeCartonLayoutConfirmation($set);
                             })
                             ->columnSpanFull(),
                         Grid::make(['default' => 2])
@@ -460,11 +530,15 @@ class JobOrderForm
                                 TextInput::make('services.product.measured_blank_width_mm')
                                     ->label('Blank width (mm)')
                                     ->numeric()
-                                    ->minValue(1),
+                                    ->minValue(1)
+                                    ->live(onBlur: true)
+                                    ->afterStateUpdated(fn (UtilitiesSet $set) => self::revokeCartonLayoutConfirmation($set)),
                                 TextInput::make('services.product.measured_blank_height_mm')
                                     ->label('Blank height (mm)')
                                     ->numeric()
-                                    ->minValue(1),
+                                    ->minValue(1)
+                                    ->live(onBlur: true)
+                                    ->afterStateUpdated(fn (UtilitiesSet $set) => self::revokeCartonLayoutConfirmation($set)),
                                 Checkbox::make('services.product.blank_dimensions_confirmed')
                                     ->label('Measured blank confirmed')
                                     ->columnSpanFull()
@@ -630,6 +704,251 @@ class JobOrderForm
             ->columns(1)->columnSpanFull();
     }
 
+    private static function cartonCalculationSection(bool $viewing): Section
+    {
+        return Section::make('Carton layout & costing')
+            ->compact()
+            ->collapsed()
+            ->columnSpanFull()
+            ->visible(fn (UtilitiesGet $get): bool => $get('job_type') === 'packages')
+            ->headerActions([
+                Action::make('create_dieline_link')
+                    ->label('Open dieline generator')
+                    ->icon(Heroicon::OutlinedArrowTopRightOnSquare)
+                    ->color('gray')
+                    ->size('xs')
+                    ->url(fn (?JobOrder $record): string => DielineResource::getUrl('index', $record ? ['job_order_id' => $record->id] : []))
+                    ->openUrlInNewTab(),
+                Action::make('use_calculated_values')
+                    ->label('Use calculated values')
+                    ->icon(Heroicon::OutlinedCalculator)
+                    ->color('primary')
+                    ->size('xs')
+                    ->visible(fn (UtilitiesGet $get): bool => ! $viewing && self::hasCartonCostingInputs($get))
+                    ->action(function (UtilitiesGet $get, UtilitiesSet $set): void {
+                        $preview = self::cartonPreview($get);
+                        if (! $preview) {
+                            return;
+                        }
+                        if (! empty($preview['paper'])) {
+                            $set('paper', $preview['paper']);
+                        }
+                        if (filled($preview['size']) && blank($get('size'))) {
+                            $set('size', $preview['size']);
+                        }
+                        if (PanelAccess::canSeeMoneyValues() && $get('production_mode') === 'make_to_order' && $preview['is_complete']) {
+                            $qty = max(1, (int) $get('quantity'));
+                            $set('unit_price', round((float) $preview['subtotal'] / $qty, 6));
+                            $set('subtotal', $preview['subtotal']);
+                            $set('tax_amount', $preview['tax_amount']);
+                            $set('total', $preview['total']);
+                        }
+                    }),
+            ])
+            ->columns(['default' => 1, 'sm' => 2])
+            ->schema([
+                Select::make('services.components.0.material_id')
+                    ->label('Board stock')
+                    ->placeholder('Select board from inventory')
+                    ->searchable()
+                    ->live()
+                    ->options(fn (): array => app(EstimatorRequestContext::class)->materialOptions(['board', 'paper']))
+                    ->afterStateUpdated(function (mixed $state, UtilitiesGet $get, UtilitiesSet $set): void {
+                        self::revokeCartonLayoutConfirmation($set);
+                        $set('services.costing_version', 'sheetfed-v2');
+                        if (blank($get('services.components.0.machine_id')) && filled($state)) {
+                            $service = app(JobOrderCalculationService::class);
+                            $normalized = $service->normalizeForCalculator(self::draftDataFromGet($get));
+                            $prepared = app(EstimatorRecipe::class)->prepareComponent(
+                                $normalized['services']['components'][0] ?? [],
+                                $normalized['services']['product'] ?? [],
+                                'packages',
+                            );
+                            if (filled($prepared['machine_id'] ?? null)) {
+                                $set('services.components.0.machine_id', $prepared['machine_id']);
+                            }
+                        }
+                    }),
+                Select::make('services.components.0.machine_id')
+                    ->label('Printing press / machine')
+                    ->placeholder('Auto-selected when unique')
+                    ->searchable()
+                    ->live()
+                    ->options(fn (): array => app(EstimatorRequestContext::class)->machineOptions(['printing', 'cutting']))
+                    ->afterStateUpdated(fn (UtilitiesSet $set) => self::revokeCartonLayoutConfirmation($set)),
+                Select::make('services.components.0.dieline_imposition_id')
+                    ->label('Completed dieline layout')
+                    ->placeholder('Optional completed imposition')
+                    ->searchable()
+                    ->live()
+                    ->options(fn (): array => app(EstimatorRequestContext::class)->impositionOptions())
+                    ->afterStateUpdated(function (mixed $state, UtilitiesSet $set): void {
+                        self::revokeCartonLayoutConfirmation($set);
+                        $set('services.costing_version', 'sheetfed-v2');
+                        if (filled($state)) {
+                            $set('services.product.dieline_imposition_id', (int) $state);
+                        }
+                    })
+                    ->columnSpanFull(),
+                TextInput::make('services.components.0.bleed_mm')->label('Bleed (mm)')->numeric()->minValue(0)->default(3)->live(onBlur: true)
+                    ->afterStateUpdated(fn (UtilitiesSet $set) => self::revokeCartonLayoutConfirmation($set)),
+                TextInput::make('services.components.0.gap_mm')->label('Gap between blanks (mm)')->numeric()->minValue(0)->default(2)->live(onBlur: true)
+                    ->afterStateUpdated(fn (UtilitiesSet $set) => self::revokeCartonLayoutConfirmation($set)),
+                Select::make('services.components.0.grain_axis')->label('Grain alignment')->options([
+                    'any' => 'Any orientation',
+                    'width' => 'Grain along width',
+                    'height' => 'Grain along height',
+                ])->default('any')->live()->afterStateUpdated(fn (UtilitiesSet $set) => self::revokeCartonLayoutConfirmation($set)),
+                Toggle::make('services.product.requires_gluing')->label('Requires folder-gluer')->default(true)->live()->inline(false),
+                Select::make('services.components.0.plate_item_id')->label('Printing plate')->searchable()->live()
+                    ->options(fn (): array => app(EstimatorRequestContext::class)->materialOptions(['plate'])),
+                Select::make('services.components.0.ink_item_id')->label('Ink item')->searchable()->live()
+                    ->options(fn (): array => app(EstimatorRequestContext::class)->materialOptions(['ink'])),
+                TextInput::make('services.components.0.ink_coverage_percent')->label('Ink coverage (%)')->numeric()->minValue(0)->maxValue(100)->live(onBlur: true),
+                Select::make('services.components.0.precut_machine_id')->label('Parent-sheet cutter')->searchable()->live()
+                    ->options(fn (): array => app(EstimatorRequestContext::class)->machineOptions(['cutting'])),
+                Toggle::make('services.components.0.layout_confirmed')->label('Confirm sheet layout')->default(false)->live(),
+                Toggle::make('services.product.consumables_confirmed')->label('Confirm consumables & tooling')->default(false)->live(),
+                Placeholder::make('carton_layout_preview')
+                    ->hiddenLabel()
+                    ->columnSpanFull()
+                    ->visible(fn (UtilitiesGet $get): bool => self::hasCartonCostingInputs($get))
+                    ->content(fn (UtilitiesGet $get): HtmlString => self::cartonLayoutPreviewHtml($get)),
+            ]);
+    }
+
+    private static function revokeCartonLayoutConfirmation(UtilitiesSet $set): void
+    {
+        $set('services.components.0.layout_confirmed', false);
+        $set('services.components.0.layout_key', null);
+    }
+
+    private static function hasCartonCostingInputs(UtilitiesGet $get): bool
+    {
+        if ($get('job_type') !== 'packages') {
+            return false;
+        }
+
+        return ($get('services.costing_version') ?? null) === 'sheetfed-v2'
+            || filled($get('services.components.0.material_id'))
+            || filled($get('services.components.0.machine_id'))
+            || filled($get('services.components.0.dieline_imposition_id'));
+    }
+
+    /** @return array<string, mixed> */
+    private static function draftDataFromGet(UtilitiesGet $get): array
+    {
+        return [
+            'job_type' => $get('job_type') ?? 'packages',
+            'quantity' => (int) ($get('quantity') ?? 1),
+            'production_mode' => $get('production_mode') ?? 'make_to_order',
+            'services' => is_array($get('services')) ? $get('services') : [],
+        ];
+    }
+
+    /** @return array<string, mixed>|null */
+    private static function cartonPreview(UtilitiesGet $get): ?array
+    {
+        if (! self::hasCartonCostingInputs($get)) {
+            return null;
+        }
+
+        $data = self::draftDataFromGet($get);
+        $mode = $data['services']['commercial']['pricing_mode'] ?? 'agreed';
+        if ($mode === 'agreed') {
+            $data['services']['commercial']['agreed_unit_price'] = (float) ($get('unit_price') ?? 0);
+        }
+
+        return app(JobOrderCalculationService::class)->preview($data);
+    }
+
+    private static function cartonLayoutPreviewHtml(UtilitiesGet $get): HtmlString
+    {
+        $preview = self::cartonPreview($get);
+        if (! $preview) {
+            return new HtmlString('');
+        }
+
+        $layout = $preview['layouts'][0] ?? null;
+        if (! $layout) {
+            $firstIssue = $preview['diagnostics'][0] ?? 'Select board, press, and blank dimensions or a completed dieline to preview layout.';
+
+            return new HtmlString('<div class="spec-alert"><strong>Layout pending</strong><ul><li>'.e($firstIssue).'</li></ul></div>');
+        }
+
+        $sheetW = max(1, (float) $layout['sheet_width_mm']);
+        $sheetH = max(1, (float) $layout['sheet_height_mm']);
+        $svgW = 240;
+        $svgH = (int) max(90, min(180, round($svgW * ($sheetH / $sheetW))));
+        $scaleX = $svgW / $sheetW;
+        $scaleY = $svgH / $sheetH;
+        $rects = '';
+        for ($row = 0; $row < (int) $layout['down']; $row++) {
+            for ($col = 0; $col < (int) $layout['across']; $col++) {
+                $x = ((float) $layout['left_mm'] + $col * ((float) $layout['cell_width_mm'] + (float) $layout['gap_mm'])) * $scaleX;
+                $y = ((float) $layout['top_mm'] + $row * ((float) $layout['cell_height_mm'] + (float) $layout['gap_mm'])) * $scaleY;
+                $w = (float) $layout['cell_width_mm'] * $scaleX;
+                $h = (float) $layout['cell_height_mm'] * $scaleY;
+                $rects .= sprintf('<rect x="%.1f" y="%.1f" width="%.1f" height="%.1f" rx="1.5" class="carton-cell" />', $x, $y, $w, $h);
+            }
+        }
+        $svg = '<svg viewBox="0 0 '.$svgW.' '.$svgH.'" class="carton-sheet-svg" role="img" aria-label="Press sheet layout">'
+            .'<rect x="0.5" y="0.5" width="'.($svgW - 1).'" height="'.($svgH - 1).'" rx="2" class="carton-sheet-bg" />'
+            .$rects.'</svg>';
+
+        $metrics = sprintf(
+            '<dl class="estimator-layout-metrics">'
+            .'<div><dt>Parent sheet</dt><dd>%s × %s mm</dd></div>'
+            .'<div><dt>Press sheet</dt><dd>%s × %s mm</dd></div>'
+            .'<div><dt>Yield</dt><dd>%d / sheet (%d / parent)</dd></div>'
+            .'<div><dt>Gross press sheets</dt><dd>%s</dd></div>'
+            .'<div><dt>Parent sheets required</dt><dd>%s</dd></div>'
+            .'</dl>',
+            e((string) $layout['parent_width_mm']),
+            e((string) $layout['parent_height_mm']),
+            e((string) $layout['sheet_width_mm']),
+            e((string) $layout['sheet_height_mm']),
+            (int) $layout['ups'],
+            (int) $layout['cuts_per_parent'],
+            e(number_format((int) $layout['gross_press_sheets'])),
+            e(number_format((int) $layout['parent_sheets'])),
+        );
+
+        return new HtmlString('<div class="carton-layout-card">'.$svg.$metrics.'</div>');
+    }
+
+    private static function liveCartonSummaryHtml(UtilitiesGet $get): HtmlString
+    {
+        $preview = self::cartonPreview($get);
+        if (! $preview) {
+            return new HtmlString('');
+        }
+
+        $commercial = $preview['commercial'] ?? [];
+        $fullCost = (float) ($commercial['production_cost'] ?? 0);
+        $marginPending = (bool) ($commercial['margin_pending'] ?? false);
+        $margin = $marginPending ? 'Pending' : number_format((float) ($commercial['margin_percent'] ?? 0), 2).'%';
+        $negative = (bool) ($commercial['negative_margin'] ?? false);
+        $shortages = collect($preview['availability'] ?? [])->where('shortage', '>', 0)->count();
+
+        $html = '<div class="carton-live-summary">';
+        $html .= '<div class="cost-summary-list-row"><span>Full cost</span><strong>'.e(Money::format($fullCost)).'</strong></div>';
+        $html .= '<div class="cost-summary-list-row"><span>Margin</span><strong class="'.($negative ? 'text-danger-600 dark:text-danger-400' : '').'">'.e($margin).'</strong></div>';
+        if ($shortages > 0) {
+            $html .= '<div class="cost-summary-list-row"><span>Stock alert</span><strong class="text-warning-700 dark:text-warning-400">'.e("{$shortages} short").'</strong></div>';
+        }
+        if ($negative) {
+            $html .= '<div class="carton-live-note carton-live-danger">Negative margin — cost review required.</div>';
+        }
+        if (! empty($preview['diagnostics'])) {
+            $items = implode('', array_map(fn (string $d): string => '<li>'.e($d).'</li>', array_slice($preview['diagnostics'], 0, 4)));
+            $html .= '<div class="carton-live-note"><strong>Pending inputs</strong><ul>'.$items.'</ul></div>';
+        }
+        $html .= '</div>';
+
+        return new HtmlString($html);
+    }
+
     private static function pricingLocked(?JobOrder $record): bool
     {
         return $record && (filled($record->proforma_task_id) || (string) $record->status !== 'draft');
@@ -637,7 +956,21 @@ class JobOrderForm
 
     private static function subtotalFromUnitPrice(UtilitiesGet $get): float
     {
-        return $get('production_mode') === 'make_to_stock' ? 0.0 : round((float) $get('quantity') * (float) $get('unit_price'), 2);
+        if ($get('production_mode') === 'make_to_stock') {
+            return 0.0;
+        }
+
+        if (self::hasCartonCostingInputs($get)) {
+            $mode = $get('services.commercial.pricing_mode') ?? 'agreed';
+            if (in_array($mode, ['margin', 'markup'], true)) {
+                $preview = self::cartonPreview($get);
+                if ($preview && $preview['is_complete']) {
+                    return (float) $preview['subtotal'];
+                }
+            }
+        }
+
+        return round((float) $get('quantity') * (float) $get('unit_price'), 2);
     }
 
     /** @return array{subtotal: float, tax_amount: float, total: float} */

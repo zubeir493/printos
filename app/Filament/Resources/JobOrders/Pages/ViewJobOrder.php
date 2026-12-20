@@ -50,8 +50,12 @@ class ViewJobOrder extends ViewRecord
             'name', 'production_mode', 'partner_id', 'job_type', 'quantity', 'size',
             'services', 'paper', 'deliverables', 'instructions', 'remarks',
             'submission_date', 'proof_due_date', 'production_due_date',
-            ...(PanelAccess::canSeeMoneyValues() ? ['due_date', 'cost_estimate_id', 'subtotal', 'tax_amount', 'total'] : []),
+            ...(PanelAccess::canSeeMoneyValues() ? ['due_date', 'cost_estimate_id', 'source_estimate_id', 'subtotal', 'tax_amount', 'total'] : []),
         ]);
+
+        if (! PanelAccess::canSeeMoneyValues() && is_array($filtered['services'] ?? null)) {
+            unset($filtered['services']['commercial']);
+        }
 
         $filtered['services'] = app(JobSpecificationNormalizer::class)->forForm(
             (string) ($filtered['job_type'] ?? 'packages'),
@@ -69,7 +73,10 @@ class ViewJobOrder extends ViewRecord
             'assign_designer', 'assign_typist', 'cancel_job_order', 'link_cost_estimate', 'record_estimated_costs',
         ], true)) {
             $this->getRecord()->refresh();
-            $this->refreshFormData(['instructions', 'remarks', 'cost_estimate_id']);
+            $this->refreshFormData([
+                'instructions', 'remarks', 'size', 'paper', 'deliverables',
+                ...(PanelAccess::canSeeMoneyValues() ? ['cost_estimate_id', 'source_estimate_id', 'subtotal', 'tax_amount', 'total'] : []),
+            ]);
         }
     }
 

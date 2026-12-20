@@ -50,7 +50,11 @@ class JobOrderObserver
             && $jobOrder->isDirty(['quantity', 'job_type', 'size', 'services', 'paper', 'production_mode', 'partner_id'])) {
             $jobOrder->forceFill(['cost_reviewed_at' => null, 'cost_reviewed_by' => null]);
             if ($jobOrder->isDirty(['quantity', 'job_type', 'production_mode', 'partner_id']) && $jobOrder->cost_estimate_id) {
-                $jobOrder->forceFill(['cost_estimate_id' => null, 'estimated_production_costs' => null]);
+                $jobOrder->forceFill([
+                    'source_estimate_id' => $jobOrder->source_estimate_id ?: $jobOrder->cost_estimate_id,
+                    'cost_estimate_id' => null,
+                    'estimated_production_costs' => null,
+                ]);
             }
         }
         if ($jobOrder->isDirty('subtotal') && ! $jobOrder->proforma_task_id && ! $jobOrder->isDirty('tax_amount')) {

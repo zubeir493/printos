@@ -4,6 +4,7 @@ namespace App\Services\Costing;
 
 use App\Models\CostEstimate;
 use App\Models\Proforma;
+use App\Services\JobOrders\JobOrderCalculationService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -96,6 +97,8 @@ class CostEstimateService
                 'status' => 'draft',
             ]);
 
+            $calculation = app(JobOrderCalculationService::class);
+            $services = is_array($estimate->services) ? $estimate->services : [];
             $proforma->tasks()->create([
                 'name' => $estimate->description ?: str($estimate->job_type)->headline()->value(),
                 'quantity' => max(1, (int) $estimate->quantity),
@@ -103,7 +106,9 @@ class CostEstimateService
                 'unit_price' => $estimate->unit_price,
                 'task_cost' => $estimate->formula_version === 'sheetfed-v2' ? $proforma->subtotal : $estimate->total,
                 'paper' => $this->paperSnapshot($estimate),
-                'deliverables' => [],
+                'deliverables' => $estimate->formula_version === 'sheetfed-v2'
+                    ? $calculation->suggestedDeliverables((string) $estimate->job_type, $services)
+                    : [],
                 'instructions' => $estimate->remarks,
                 'inputs' => $estimate->services,
                 'cost_breakdown' => $estimate->lines->toArray(),
@@ -129,30 +134,25 @@ class CostEstimateService
 
     private function sizeLabel(CostEstimate $estimate): ?string
     {
-        $services = $estimate->services ?? [];
-
-        if ($estimate->job_type === 'labels') {
-            return trim(($services['label']['width'] ?? '').' x '.($services['label']['height'] ?? '')) ?: null;
-        }
-
-        if ($estimate->job_type === 'packages') {
-            return trim(($services['box']['length'] ?? '').' x '.($services['box']['width'] ?? '').' x '.($services['box']['height'] ?? '')) ?: null;
-        }
-
-        return null;
+        return app(JobOrderCalculationService::class)->sizeLabel(
+            (string) $estimate->job_type,
+            is_array($estimate->services) ? $estimate->services : [],
+        );
     }
 
     private function paperSnapshot(CostEstimate $estimate): array
     {
-        return $estimate->lines
+        $materialLines = $estimate->lines
             ->filter(fn ($line): bool => $line->category === 'Material' && filled($line->inventory_item_id))
             ->map(fn ($line): array => [
                 'inventory_item_id' => $line->inventory_item_id,
-                'required_quantity' => (float) $line->quantity,
-                'reserve_quantity' => 0,
-                'base_unit' => $line->unit,
+                'quantity' => (float) $line->quantity,
+                'unit' => $line->unit,
+                'name' => $line->label,
             ])
             ->values()
             ->all();
+
+        return app(JobOrderCalculationService::class)->projectPaper($materialLines);
     }
 }

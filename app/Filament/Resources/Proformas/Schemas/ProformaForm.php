@@ -188,6 +188,7 @@ class ProformaForm
                                             ->options([
                                                 'artwork' => 'Artwork',
                                                 'text_file' => 'Text File',
+                                                'dieline' => 'Dieline',
                                             ])
                                             ->default('artwork')
                                             ->required(),

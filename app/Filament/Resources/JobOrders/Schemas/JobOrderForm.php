@@ -4,10 +4,12 @@ namespace App\Filament\Resources\JobOrders\Schemas;
 
 use App\Filament\Forms\Components\MinimalRepeater;
 use App\Filament\Support\PanelAccess;
+use App\Models\Dieline;
 use App\Models\InventoryItem;
 use App\Models\JobOrder;
 use App\Models\Setting;
 use App\Services\JobOrders\JobProductionCosting;
+use App\Services\JobOrders\JobSpecificationNormalizer;
 use App\Support\Money;
 use App\Support\PrivateStorage;
 use Carbon\CarbonInterface;
@@ -18,6 +20,7 @@ use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Repeater\TableColumn;
 use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TagsInput;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\ToggleButtons;
@@ -30,6 +33,7 @@ use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get as UtilitiesGet;
 use Filament\Schemas\Components\Utilities\Set as UtilitiesSet;
 use Filament\Schemas\Schema;
+use Filament\Support\Enums\GridDirection;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\HtmlString;
 use Illuminate\Support\Number;
@@ -144,7 +148,11 @@ class JobOrderForm
                         ->schema([
                             TextInput::make('label')->label('Deliverable')->maxLength(255)
                                 ->required(fn (UtilitiesGet $get): bool => $get('type') === 'text_file'),
-                            Select::make('type')->options(['artwork' => 'Artwork', 'text_file' => 'Text file'])->default('artwork')->required(),
+                            Select::make('type')->options([
+                                'artwork' => 'Artwork',
+                                'text_file' => 'Text file',
+                                'dieline' => 'Dieline',
+                            ])->default('artwork')->required(),
                         ])
                         ->defaultItems(1)->columnSpanFull()->reorderable(false)
                         ->mutateDehydratedStateUsing(fn (?array $state): array => array_values(array_filter($state ?? [], fn (array $row): bool => filled($row['label'] ?? null))))
@@ -358,33 +366,268 @@ class JobOrderForm
     private static function printSpecifications(): Group
     {
         return Group::make([
-            TextInput::make('services.amount_of_colors')->label('Number of colors'),
-            TextInput::make('services.printing_ups')->label('Printing ups'),
-            TextInput::make('services.diecutting_ups')->label('Die-cutting ups')
-                ->visible(fn (UtilitiesGet $get): bool => $get('job_type') !== 'vouchers'),
-            TextInput::make('services.numbering_ups')->label('Numbering ups')
-                ->visible(fn (UtilitiesGet $get): bool => $get('job_type') === 'vouchers'),
-            TextInput::make('services.pieces_per_sheet')->label('Pieces per sheet'),
-            CheckboxList::make('services.colors_used')
-                ->options(['C' => 'C', 'M' => 'M', 'Y' => 'Y', 'K' => 'K'])
-                ->label('Process colors')->columns(['default' => 4])->columnSpanFull(),
-            Grid::make(3)->columnSpanFull()->schema([
-                TextInput::make('services.panton_no1')->label('Pantone 1'),
-                TextInput::make('services.panton_no2')->label('Pantone 2'),
-                TextInput::make('services.panton_no3')->label('Pantone 3'),
-            ]),
+            Placeholder::make('legacy_spec_review')
+                ->hiddenLabel()
+                ->columnSpanFull()
+                ->visible(function (?JobOrder $record, UtilitiesGet $get): bool {
+                    $jobType = (string) ($get('job_type') ?? '');
+                    $flags = $record ? app(JobSpecificationNormalizer::class)->reviewFlagsFor($jobType, is_array($record->services) ? $record->services : []) : [];
+
+                    return $flags !== [];
+                })
+                ->content(function (?JobOrder $record, UtilitiesGet $get): HtmlString {
+                    $jobType = (string) ($get('job_type') ?? '');
+                    $flags = $record ? app(JobSpecificationNormalizer::class)->reviewFlagsFor($jobType, is_array($record->services) ? $record->services : []) : [];
+                    $items = implode('', array_map(fn (string $flag): string => '<li>'.e($flag).'</li>', $flags));
+
+                    return new HtmlString('<div class="spec-alert"><strong>Specification review needed</strong><ul>'.$items.'</ul></div>');
+                }),
+
+            Grid::make(['default' => 1, 'md' => 2])
+                ->columnSpanFull()
+                ->extraAttributes(['class' => 'spec-split-grid'])
+                ->schema([
+                    Group::make([
+                        ToggleButtons::make('services.product.artwork_source')
+                            ->label('Artwork')
+                            ->options([
+                                'print_ready' => 'Print-ready',
+                                'new_design' => 'New design',
+                            ])
+                            ->default('print_ready')
+                            ->columns(['default' => 2])
+                            ->gridDirection(GridDirection::Row)
+                            ->fullWidth()
+                            ->live()
+                            ->required(fn (UtilitiesGet $get): bool => in_array($get('job_type'), JobSpecificationNormalizer::PRINT_JOB_TYPES, true))
+                            ->columnSpanFull(),
+                        Textarea::make('services.product.design_brief')
+                            ->label('Design brief')
+                            ->placeholder('Style, copy, colors, and reference notes')
+                            ->rows(2)
+                            ->columnSpanFull()
+                            ->visible(fn (UtilitiesGet $get): bool => $get('services.product.artwork_source') === 'new_design'),
+                    ])->extraAttributes(['class' => 'spec-subcard'])
+                        ->columnSpan(fn (UtilitiesGet $get): array => in_array($get('job_type'), JobSpecificationNormalizer::DIELINE_JOB_TYPES, true)
+                            ? ['default' => 1]
+                            : ['default' => 1, 'md' => 2]),
+
+                    Group::make([
+                        ToggleButtons::make('services.product.dieline_source')
+                            ->label('Dieline')
+                            ->options([
+                                'existing' => 'Existing',
+                                'new' => 'New',
+                            ])
+                            ->columns(['default' => 2])
+                            ->gridDirection(GridDirection::Row)
+                            ->fullWidth()
+                            ->live()
+                            ->columnSpanFull(),
+                        Select::make('services.product.dieline_id')
+                            ->label('Existing dieline')
+                            ->placeholder('Search saved dielines')
+                            ->searchable()
+                            ->live()
+                            ->visible(fn (UtilitiesGet $get): bool => $get('services.product.dieline_source') === 'existing')
+                            ->getSearchResultsUsing(fn (string $search): array => Dieline::query()
+                                ->where('name', 'like', "%{$search}%")
+                                ->latest('id')
+                                ->limit(25)
+                                ->pluck('name', 'id')
+                                ->all())
+                            ->getOptionLabelUsing(fn ($value): ?string => Dieline::query()->find($value)?->name)
+                            ->afterStateUpdated(function (mixed $state, UtilitiesSet $set): void {
+                                if (blank($state)) {
+                                    return;
+                                }
+                                $dieline = Dieline::query()->find((int) $state);
+                                if (! $dieline || ! is_array($dieline->dimensions)) {
+                                    return;
+                                }
+                                $dims = $dieline->dimensions;
+                                if (isset($dims['l'], $dims['w'], $dims['h'])) {
+                                    $set('size', "{$dims['l']} x {$dims['w']} x {$dims['h']} mm");
+                                } elseif (isset($dims['width'], $dims['height'])) {
+                                    $set('size', "{$dims['width']} x {$dims['height']} mm");
+                                }
+                            })
+                            ->columnSpanFull(),
+                        Grid::make(['default' => 2])
+                            ->columnSpanFull()
+                            ->visible(fn (UtilitiesGet $get): bool => $get('services.product.dieline_source') === 'new')
+                            ->schema([
+                                TextInput::make('services.product.measured_blank_width_mm')
+                                    ->label('Blank width (mm)')
+                                    ->numeric()
+                                    ->minValue(1),
+                                TextInput::make('services.product.measured_blank_height_mm')
+                                    ->label('Blank height (mm)')
+                                    ->numeric()
+                                    ->minValue(1),
+                                Checkbox::make('services.product.blank_dimensions_confirmed')
+                                    ->label('Measured blank confirmed')
+                                    ->columnSpanFull()
+                                    ->inline(),
+                            ]),
+                    ])->extraAttributes(['class' => 'spec-subcard'])
+                        ->visible(fn (UtilitiesGet $get): bool => in_array($get('job_type'), JobSpecificationNormalizer::DIELINE_JOB_TYPES, true))
+                        ->columnSpan(['default' => 1]),
+                ]),
+
             Group::make([
-                Checkbox::make('services.new_design')->label('New design'),
-                Checkbox::make('services.redesign')->label('Redesign'),
-                Checkbox::make('services.new_dielines')->label('New dielines'),
-                Checkbox::make('services.old_dielines')->label('Old dielines'),
-                Checkbox::make('services.full_color')->label('Full color'),
-                Checkbox::make('services.one_side_print')->label('One side print'),
-                Checkbox::make('services.back_side_print')->label('Back side print'),
-                Checkbox::make('services.work_and_turn')->label('Work and turn'),
-            ])->columns(['sm' => 2, 'lg' => 3])->columnSpanFull(),
-        ])->visible(fn (UtilitiesGet $get): bool => in_array($get('job_type'), ['packages', 'labels', 'vouchers'], true))
-            ->columns(['sm' => 2, 'lg' => 4])->columnSpanFull();
+                ToggleButtons::make('services.components.0.print_sides')
+                    ->label('Print sides')
+                    ->options([
+                        'one' => 'One side',
+                        'both' => 'Both sides',
+                        'unprinted' => 'Unprinted',
+                    ])
+                    ->default('one')
+                    ->columns(['default' => 1, 'sm' => 3])
+                    ->gridDirection(GridDirection::Row)
+                    ->fullWidth()
+                    ->live()
+                    ->required(fn (UtilitiesGet $get): bool => in_array($get('job_type'), JobSpecificationNormalizer::PRINT_JOB_TYPES, true))
+                    ->columnSpanFull(),
+
+                Group::make([
+                    ToggleButtons::make('services.components.0.front.types')
+                        ->label('Front inks')
+                        ->options([
+                            'cmyk' => 'CMYK',
+                            'spot' => 'Pantone',
+                        ])
+                        ->multiple()
+                        ->default(['cmyk'])
+                        ->columns(['default' => 2])
+                        ->gridDirection(GridDirection::Row)
+                        ->fullWidth()
+                        ->live()
+                        ->afterStateUpdated(function (mixed $state, UtilitiesGet $get, UtilitiesSet $set): void {
+                            $types = is_array($state) ? $state : [];
+                            if (in_array('cmyk', $types, true) && empty($get('services.components.0.front.process'))) {
+                                $set('services.components.0.front.process', JobSpecificationNormalizer::PROCESS_INKS);
+                            }
+                        })
+                        ->columnSpanFull(),
+                    CheckboxList::make('services.components.0.front.process')
+                        ->label('Front CMYK channels')
+                        ->options(['C' => 'C (Cyan)', 'M' => 'M (Magenta)', 'Y' => 'Y (Yellow)', 'K' => 'K (Black)'])
+                        ->default(JobSpecificationNormalizer::PROCESS_INKS)
+                        ->columns(['default' => 2, 'sm' => 4])
+                        ->gridDirection(GridDirection::Row)
+                        ->live()
+                        ->visible(fn (UtilitiesGet $get): bool => in_array('cmyk', (array) ($get('services.components.0.front.types') ?? []), true))
+                        ->columnSpanFull(),
+                    TagsInput::make('services.components.0.front.spots')
+                        ->label('Front Pantone codes')
+                        ->placeholder('e.g. 186 C, 123 U (comma or Enter)')
+                        ->splitKeys([',', ';', 'Tab'])
+                        ->trim()
+                        ->extraFieldWrapperAttributes(['class' => 'spec-tags-input'])
+                        ->live(onBlur: true)
+                        ->visible(fn (UtilitiesGet $get): bool => in_array('spot', (array) ($get('services.components.0.front.types') ?? []), true))
+                        ->required(fn (UtilitiesGet $get): bool => ($get('services.components.0.print_sides') ?? 'one') !== 'unprinted'
+                            && in_array('spot', (array) ($get('services.components.0.front.types') ?? []), true))
+                        ->columnSpanFull(),
+                ])->visible(fn (UtilitiesGet $get): bool => ($get('services.components.0.print_sides') ?? 'one') !== 'unprinted')
+                    ->columnSpanFull(),
+
+                Group::make([
+                    Grid::make(['default' => 1, 'sm' => 2])
+                        ->columnSpanFull()
+                        ->schema([
+                            ToggleButtons::make('services.components.0.back_same_as_front')
+                                ->label('Back inks')
+                                ->options([
+                                    'same' => 'Same as front',
+                                    'different' => 'Different',
+                                ])
+                                ->default('same')
+                                ->columns(['default' => 2])
+                                ->gridDirection(GridDirection::Row)
+                                ->fullWidth()
+                                ->dehydrateStateUsing(fn (mixed $state): bool => ! in_array($state, [false, 0, '0', 'different'], true))
+                                ->live(),
+                            Select::make('services.components.0.printing_method')
+                                ->label('Printing method')
+                                ->options([
+                                    'sheetwise' => 'Sheetwise',
+                                    'work_and_turn' => 'Work-and-turn (review required)',
+                                ])
+                                ->default('sheetwise')
+                                ->live(),
+                        ]),
+                    Group::make([
+                        ToggleButtons::make('services.components.0.back.types')
+                            ->label('Back ink types')
+                            ->options([
+                                'cmyk' => 'CMYK',
+                                'spot' => 'Pantone',
+                            ])
+                            ->multiple()
+                            ->default(['cmyk'])
+                            ->columns(['default' => 2])
+                            ->gridDirection(GridDirection::Row)
+                            ->fullWidth()
+                            ->live()
+                            ->afterStateUpdated(function (mixed $state, UtilitiesGet $get, UtilitiesSet $set): void {
+                                $types = is_array($state) ? $state : [];
+                                if (in_array('cmyk', $types, true) && empty($get('services.components.0.back.process'))) {
+                                    $set('services.components.0.back.process', JobSpecificationNormalizer::PROCESS_INKS);
+                                }
+                            })
+                            ->columnSpanFull(),
+                        CheckboxList::make('services.components.0.back.process')
+                            ->label('Back CMYK channels')
+                            ->options(['C' => 'C (Cyan)', 'M' => 'M (Magenta)', 'Y' => 'Y (Yellow)', 'K' => 'K (Black)'])
+                            ->default(JobSpecificationNormalizer::PROCESS_INKS)
+                            ->columns(['default' => 2, 'sm' => 4])
+                            ->gridDirection(GridDirection::Row)
+                            ->live()
+                            ->visible(fn (UtilitiesGet $get): bool => in_array('cmyk', (array) ($get('services.components.0.back.types') ?? []), true))
+                            ->columnSpanFull(),
+                        TagsInput::make('services.components.0.back.spots')
+                            ->label('Back Pantone codes')
+                            ->placeholder('e.g. 186 C, 123 U (comma or Enter)')
+                            ->splitKeys([',', ';', 'Tab'])
+                            ->trim()
+                            ->extraFieldWrapperAttributes(['class' => 'spec-tags-input'])
+                            ->live(onBlur: true)
+                            ->visible(fn (UtilitiesGet $get): bool => in_array('spot', (array) ($get('services.components.0.back.types') ?? []), true))
+                            ->required(fn (UtilitiesGet $get): bool => $get('services.components.0.print_sides') === 'both'
+                                && in_array($get('services.components.0.back_same_as_front'), [false, 0, '0', 'different'], true)
+                                && in_array('spot', (array) ($get('services.components.0.back.types') ?? []), true))
+                            ->columnSpanFull(),
+                    ])->visible(fn (UtilitiesGet $get): bool => in_array($get('services.components.0.back_same_as_front'), [false, 0, '0', 'different'], true))
+                        ->columnSpanFull(),
+                ])->extraAttributes(['class' => 'spec-divider-top'])
+                    ->visible(fn (UtilitiesGet $get): bool => $get('services.components.0.print_sides') === 'both')
+                    ->columnSpanFull(),
+            ])->extraAttributes(['class' => 'spec-panel'])
+                ->columnSpanFull(),
+
+            Grid::make(['default' => 1, 'sm' => 3])
+                ->columnSpanFull()
+                ->schema([
+                    TextInput::make('services.printing_ups')
+                        ->label('Printing ups')
+                        ->live(onBlur: true),
+                    TextInput::make('services.diecutting_ups')
+                        ->label('Die-cutting ups')
+                        ->live(onBlur: true)
+                        ->visible(fn (UtilitiesGet $get): bool => $get('job_type') !== 'vouchers'),
+                    TextInput::make('services.numbering_ups')
+                        ->label('Numbering ups')
+                        ->live(onBlur: true)
+                        ->visible(fn (UtilitiesGet $get): bool => $get('job_type') === 'vouchers'),
+                    TextInput::make('services.pieces_per_sheet')
+                        ->label('Pieces per sheet')
+                        ->live(onBlur: true),
+                ]),
+        ])->visible(fn (UtilitiesGet $get): bool => in_array($get('job_type'), JobSpecificationNormalizer::PRINT_JOB_TYPES, true))
+            ->columns(1)->columnSpanFull();
     }
 
     private static function pricingLocked(?JobOrder $record): bool

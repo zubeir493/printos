@@ -452,8 +452,15 @@ class JobOrder extends Model
         foreach ($this->deliverables as $deliverable) {
             $type = $deliverable['type'] ?? null;
             $label = trim((string) ($deliverable['label'] ?? ''));
-            if (! in_array($type, ['artwork', 'text_file'], true) || $label === '') {
+            if (! in_array($type, ['artwork', 'text_file', 'dieline'], true) || $label === '') {
                 return false;
+            }
+            if ($type === 'dieline') {
+                if (! $this->hasLinkedDieline()) {
+                    return false;
+                }
+
+                continue;
             }
             $files = $type === 'artwork' ? $this->artworks() : $this->textFiles();
             if (! $files->where('is_approved', true)->where('deliverable', $label)->exists()) {
@@ -462,6 +469,11 @@ class JobOrder extends Model
         }
 
         return true;
+    }
+
+    public function hasLinkedDieline(): bool
+    {
+        return $this->dielines()->exists() || filled(data_get($this->services, 'product.dieline_id'));
     }
 
     public function canStartProduction(): bool
@@ -474,7 +486,32 @@ class JobOrder extends Model
     {
         $issues = [];
         if (filled($this->deliverables) && ! $this->isReadyForProduction()) {
-            $issues[] = 'Approve all required artwork and text files.';
+            $hasMissingFile = collect($this->deliverables)->contains(function (mixed $deliverable): bool {
+                if (! is_array($deliverable)) {
+                    return true;
+                }
+                $type = $deliverable['type'] ?? null;
+                $label = trim((string) ($deliverable['label'] ?? ''));
+                if ($type === 'dieline') {
+                    return $label === '';
+                }
+                if (! in_array($type, ['artwork', 'text_file'], true) || $label === '') {
+                    return true;
+                }
+                $files = $type === 'artwork' ? $this->artworks() : $this->textFiles();
+
+                return ! $files->where('is_approved', true)->where('deliverable', $label)->exists();
+            });
+            $hasMissingDieline = collect($this->deliverables)->contains(
+                fn (mixed $deliverable): bool => is_array($deliverable) && ($deliverable['type'] ?? null) === 'dieline'
+            ) && ! $this->hasLinkedDieline();
+
+            if ($hasMissingFile) {
+                $issues[] = 'Approve all required artwork and text files.';
+            }
+            if ($hasMissingDieline) {
+                $issues[] = 'Link a dieline for each required dieline deliverable.';
+            }
         }
         if (! $this->uses_production_ticket) {
             return $issues;
@@ -510,8 +547,22 @@ class JobOrder extends Model
 
     public function getMaterialsSummaryAttribute(): array
     {
+        return $this->materialsSummaryFor();
+    }
+
+    /**
+     * Compute material requirements, issues, authorized availability, and shortages.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function materialsSummaryFor(?int $warehouseId = null): array
+    {
+        if ($warehouseId !== null) {
+            WarehouseAccess::authorize($warehouseId);
+        }
+
         $allPaper = collect($this->paper ?? []);
-        $uniqueMaterialIds = $allPaper->pluck('inventory_item_id')->unique()->filter()->toArray();
+        $uniqueMaterialIds = $allPaper->pluck('inventory_item_id')->unique()->filter()->values()->toArray();
 
         if (empty($uniqueMaterialIds)) {
             return [];
@@ -519,8 +570,15 @@ class JobOrder extends Model
 
         // 1. Bulk fetch all relevant Inventory Items
         $items = InventoryItem::whereIn('id', $uniqueMaterialIds)->get()->keyBy('id');
-        $stock = InventoryBalance::query()->whereIn('inventory_item_id', $uniqueMaterialIds)
-            ->whereIn('warehouse_id', WarehouseAccess::warehouses()->select('warehouses.id'))
+        $balancesQuery = InventoryBalance::query()->whereIn('inventory_item_id', $uniqueMaterialIds);
+
+        if ($warehouseId !== null) {
+            $balancesQuery->where('warehouse_id', $warehouseId);
+        } else {
+            $balancesQuery->whereIn('warehouse_id', WarehouseAccess::warehouses()->select('warehouses.id'));
+        }
+
+        $stock = $balancesQuery
             ->selectRaw('inventory_item_id, SUM(quantity_on_hand) as available')
             ->groupBy('inventory_item_id')->pluck('available', 'inventory_item_id');
 
@@ -543,27 +601,30 @@ class JobOrder extends Model
                 continue;
             }
 
-            $required = (float) $allPaper->where('inventory_item_id', $itemId)
-                ->sum(fn ($p) => ($p['required_quantity'] ?? 0) + ($p['reserve_quantity'] ?? 0));
+            $planned = (float) $allPaper->where('inventory_item_id', $itemId)->sum('required_quantity');
+            $reserved = (float) $allPaper->where('inventory_item_id', $itemId)->sum('reserve_quantity');
+            $required = (float) ($planned + $reserved);
 
             // Calculate issued quantity from bulk movements
             $itemMovements = $movements->get($itemId, collect());
             $issued = round(abs((float) $itemMovements->sum('quantity')), 4);
 
-            $overconsumed = max(0, $issued - $required);
-            $remaining = max(0, $required - $issued);
-            $completion = $required > 0 ? min(100, ($issued / $required) * 100) : 0;
+            $overconsumed = (float) max(0, $issued - $required);
+            $remaining = (float) max(0, $required - $issued);
+            $available = (float) ($stock[$itemId] ?? 0);
+            $shortage = (float) max(0, $required - $issued - $available);
+            $completion = $required > 0 ? min(100, ($issued / $required) * 100) : 0.0;
 
             $summary[] = [
                 'material_name' => $item->name,
                 'unit' => $item->unit,
-                'planned' => (float) $allPaper->where('inventory_item_id', $itemId)->sum('required_quantity'),
-                'reserved' => (float) $allPaper->where('inventory_item_id', $itemId)->sum('reserve_quantity'),
+                'planned' => $planned,
+                'reserved' => $reserved,
                 'required' => $required,
                 'issued' => $issued,
                 'remaining' => $remaining,
-                'available' => (float) ($stock[$itemId] ?? 0),
-                'shortage' => max(0, $required - $issued - (float) ($stock[$itemId] ?? 0)),
+                'available' => $available,
+                'shortage' => $shortage,
                 'overconsumed' => $overconsumed,
                 'completion' => round($completion, 2),
                 // Purchase-unit display fields
@@ -571,6 +632,9 @@ class JobOrder extends Model
                 'remaining_purchase_qty' => $item->hasPurchaseUnit()
                     ? round($item->toPurchaseUnits($remaining), 4)
                     : $remaining,
+                'shortage_purchase_qty' => $item->hasPurchaseUnit()
+                    ? round($item->toPurchaseUnits($shortage), 4)
+                    : $shortage,
                 'price_per_purchase_unit' => $item->pricePerPurchaseUnit(),
                 'inventory_item_id' => $itemId,
             ];

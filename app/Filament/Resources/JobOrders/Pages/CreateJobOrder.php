@@ -5,10 +5,12 @@ namespace App\Filament\Resources\JobOrders\Pages;
 use App\Filament\Resources\JobOrders\JobOrderResource;
 use App\Filament\Resources\Pages\CreateRecord;
 use App\Services\JobOrders\JobProductionCosting;
+use App\Services\JobOrders\JobSpecificationNormalizer;
 use Filament\Actions\Action;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class CreateJobOrder extends CreateRecord
 {
@@ -18,7 +20,26 @@ class CreateJobOrder extends CreateRecord
 
     protected function mutateFormDataBeforeCreate(array $data): array
     {
-        return [...$data, 'status' => 'draft', 'uses_production_ticket' => true, 'cost_calc_file' => null];
+        $normalizer = app(JobSpecificationNormalizer::class);
+        $jobType = (string) ($data['job_type'] ?? 'packages');
+        $rawServices = is_array($data['services'] ?? null) ? $data['services'] : [];
+
+        $errors = $normalizer->validate($jobType, $rawServices);
+        if ($errors !== []) {
+            $prefixed = [];
+            foreach ($errors as $field => $message) {
+                $prefixed["data.{$field}"] = $message;
+            }
+            throw ValidationException::withMessages($prefixed);
+        }
+
+        return [
+            ...$data,
+            'services' => $normalizer->sanitizeForSave($jobType, $rawServices),
+            'status' => 'draft',
+            'uses_production_ticket' => true,
+            'cost_calc_file' => null,
+        ];
     }
 
     protected function handleRecordCreation(array $data): Model

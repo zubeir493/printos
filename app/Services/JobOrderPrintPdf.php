@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\InventoryItem;
 use App\Models\JobOrder;
 use App\Models\Setting;
+use App\Services\JobOrders\JobSpecificationNormalizer;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Response;
 use Illuminate\Support\Collection;
@@ -12,45 +13,6 @@ use Illuminate\Support\Str;
 
 class JobOrderPrintPdf
 {
-    /**
-     * @var array<string, string>
-     */
-    private const SERVICE_LABELS = [
-        'typing' => 'Typing',
-        'layout_design' => 'Layout Design',
-        'cover_design' => 'Cover Design',
-        'selling_price' => 'Selling Price on Cover',
-        'spine_has_text' => 'Spine has text',
-        'cover_inner_printing' => 'Cover inner printing',
-        'dont_insert_printer_name' => "Don't insert printer name",
-        'cover_proof' => 'Cover Proof',
-        'lamination' => 'Lamination',
-        'page_no' => 'Number of Pages',
-        'edition' => 'Edition',
-        'text_color_no' => 'Number of Colors (Text)',
-        'cover_color_no' => 'Number of Colors (Cover)',
-        'cover_ups' => 'Cover Ups',
-        'books_per_package' => 'Books per Package',
-        'binding_type' => 'Binding Type',
-        'new_design' => 'New Design',
-        'redesign' => 'Redesign',
-        'new_dielines' => 'New dielines',
-        'old_dielines' => 'Old dielines',
-        'full_color' => 'Full color',
-        'one_side_print' => 'One side print',
-        'back_side_print' => 'Back side print',
-        'work_and_turn' => 'Work and Turn',
-        'amount_of_colors' => 'Amount of Colors',
-        'printing_ups' => 'Printing Ups',
-        'diecutting_ups' => 'Diecutting Ups',
-        'numbering_ups' => 'Numbering Ups',
-        'pieces_per_sheet' => 'Pieces per sheet',
-        'colors_used' => 'Colors Used',
-        'panton_no1' => 'Panton No 1',
-        'panton_no2' => 'Panton No 2',
-        'panton_no3' => 'Panton No 3',
-    ];
-
     public function download(JobOrder $jobOrder): Response
     {
         $pdf = Pdf::loadView('job-orders.print', [
@@ -145,57 +107,10 @@ class JobOrderPrintPdf
      */
     private function servicesFor(JobOrder $jobOrder): array
     {
-        return collect($jobOrder->services ?? [])
-            ->except($jobOrder->job_type === 'books' ? [] : ['typing'])
-            ->map(function ($service, int|string $key): ?string {
-                if (is_string($service)) {
-                    if (is_int($key)) {
-                        return $service;
-                    }
-
-                    return filled($service)
-                        ? $this->formatServiceValue($key, $service)
-                        : null;
-                }
-
-                if (is_array($service)) {
-                    if (! is_int($key)) {
-                        return $this->formatServiceValue($key, implode(', ', array_filter($service)));
-                    }
-
-                    return $service['name']
-                        ?? $service['service']
-                        ?? $service['label']
-                        ?? collect($service)->filter()->implode(' - ');
-                }
-
-                if (is_bool($service)) {
-                    return $service ? $this->serviceLabel($key) : null;
-                }
-
-                if (is_numeric($service)) {
-                    return $this->formatServiceValue($key, (string) $service);
-                }
-
-                return null;
-            })
-            ->filter()
-            ->values()
-            ->all();
-    }
-
-    private function formatServiceValue(int|string $key, string $value): string
-    {
-        return $this->serviceLabel($key).': '.$value;
-    }
-
-    private function serviceLabel(int|string $key): string
-    {
-        if (is_int($key)) {
-            return 'Service';
-        }
-
-        return self::SERVICE_LABELS[$key] ?? Str::of($key)->replace('_', ' ')->headline()->value();
+        return app(JobSpecificationNormalizer::class)->formatForPrint(
+            (string) ($jobOrder->job_type ?? ''),
+            is_array($jobOrder->services) ? $jobOrder->services : [],
+        );
     }
 
     private function inventoryItemsForPaper(JobOrder $jobOrder): Collection

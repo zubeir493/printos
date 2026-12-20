@@ -8,11 +8,13 @@ use App\Filament\Resources\PurchaseOrders\Pages\EditPurchaseOrder;
 use App\Filament\Support\MaterialRequestActionForms;
 use App\Filament\Support\PanelAccess;
 use App\Models\Bank;
+use App\Models\InventoryBalance;
 use App\Models\InventoryItem;
 use App\Models\JobOrder;
 use App\Models\Partner;
 use App\Models\Payment;
 use App\Models\PurchaseOrder;
+use App\Models\Warehouse;
 use App\Services\InvoiceGeneratorService;
 use App\Services\JobOrders\DuplicateJobOrder;
 use App\Services\JobOrders\JobOrderWorkflow;
@@ -432,16 +434,19 @@ class JobOrderActions
 
     public static function generatePurchaseOrder(): Action
     {
-        return Action::make('generate_po')->authorize(fn ($record): bool => Gate::allows('create', PurchaseOrder::class))
+        $canGenerate = fn (): bool => Permissions::allows('purchase-orders', 'create', PanelAccess::legacyRoleIs('admin', 'operations'))
+            && Permissions::allows('job-orders', 'generate_po', PanelAccess::legacyRoleIs('admin', 'operations'));
+
+        return Action::make('generate_po')->authorize(fn ($record): bool => $canGenerate())
             ->label('Generate PO')
             ->icon('heroicon-o-shopping-cart')
             ->color('gray')
             ->visible(
                 fn ($record = null): bool => is_object($record) &&
-                    Permissions::allows('job-orders', 'generate_po', PanelAccess::legacyRoleIs('admin', 'operations')) &&
+                    $canGenerate() &&
                     in_array((string) $record->status, ['design', 'production'], true) &&
                     ! $record->production_completed_at &&
-                    collect($record->materials_summary)->where('remaining', '>', 0)->isNotEmpty()
+                    collect($record->materials_summary)->where('shortage', '>', 0)->isNotEmpty()
             )
             ->form([
                 Select::make('partner_id')
@@ -457,15 +462,84 @@ class JobOrderActions
                     ->exists('partners', 'id', modifyRuleUsing: fn ($rule) => $rule->where('is_supplier', true))
                     ->required()
                     ->searchable(),
+                Select::make('warehouse_id')
+                    ->label('Supply warehouse')
+                    ->placeholder('All authorized warehouses')
+                    ->options(fn (): array => WarehouseAccess::warehouses()->orderBy('name')->pluck('name', 'id')->all())
+                    ->searchable(),
             ])
             ->requiresConfirmation()
-            ->action(function ($record, array $data) {
+            ->action(function ($record, array $data) use ($canGenerate) {
                 try {
-                    $purchaseOrder = DB::transaction(function () use ($record, $data): PurchaseOrder {
-                        $missingMaterials = collect($record->materials_summary)->where('remaining', '>', 0);
+                    $purchaseOrder = DB::transaction(function () use ($record, $data, $canGenerate): PurchaseOrder {
+                        abort_unless($canGenerate(), 403);
+
+                        $lockedJob = JobOrder::query()->lockForUpdate()->findOrFail($record->getKey());
+
+                        if (! in_array((string) $lockedJob->status, ['design', 'production'], true) || $lockedJob->production_completed_at) {
+                            throw new \Exception('Purchase orders can only be generated for active jobs.');
+                        }
+
+                        $warehouseId = filled($data['warehouse_id'] ?? null) ? (int) $data['warehouse_id'] : null;
+
+                        if ($warehouseId !== null) {
+                            WarehouseAccess::authorize($warehouseId);
+                            Warehouse::query()->findOrFail($warehouseId);
+                        }
+
+                        $materialIds = collect($lockedJob->paper ?? [])
+                            ->pluck('inventory_item_id')
+                            ->filter()
+                            ->unique()
+                            ->values()
+                            ->all();
+
+                        if ($materialIds !== []) {
+                            $balanceQuery = InventoryBalance::query()->whereIn('inventory_item_id', $materialIds);
+                            if ($warehouseId !== null) {
+                                $balanceQuery->where('warehouse_id', $warehouseId);
+                            } else {
+                                $balanceQuery->whereIn('warehouse_id', WarehouseAccess::warehouses()->select('warehouses.id'));
+                            }
+                            $balanceQuery->lockForUpdate()->get();
+                        }
+
+                        $missingMaterials = collect($lockedJob->materialsSummaryFor($warehouseId))
+                            ->where('shortage', '>', 0)
+                            ->values();
 
                         if ($missingMaterials->isEmpty()) {
-                            throw new \Exception('No missing materials found.');
+                            throw new \Exception('No material shortages remain for the selected supply warehouse.');
+                        }
+
+                        $lines = [];
+                        foreach ($missingMaterials as $material) {
+                            $inventoryItem = InventoryItem::find($material['inventory_item_id']);
+
+                            if (! $inventoryItem) {
+                                continue;
+                            }
+
+                            $shortage = (float) $material['shortage'];
+                            $purchaseQty = round((float) ($material['shortage_purchase_qty'] ?? $inventoryItem->toPurchaseUnits($shortage)), 4);
+
+                            if ($purchaseQty <= 0) {
+                                continue;
+                            }
+
+                            $unitPrice = (float) ($material['price_per_purchase_unit'] ?? $inventoryItem->pricePerPurchaseUnit());
+
+                            $lines[] = [
+                                'inventory_item_id' => $inventoryItem->id,
+                                'quantity' => $purchaseQty,
+                                'unit_price' => $unitPrice,
+                                'total' => round($purchaseQty * $unitPrice, 2),
+                                'status' => 'pending',
+                            ];
+                        }
+
+                        if ($lines === []) {
+                            throw new \Exception('No material shortages remain for the selected supply warehouse.');
                         }
 
                         $purchaseOrder = PurchaseOrder::create([
@@ -474,25 +548,7 @@ class JobOrderActions
                             'status' => 'draft',
                         ]);
 
-                        foreach ($missingMaterials as $material) {
-                            $inventoryItem = InventoryItem::find($material['inventory_item_id']);
-
-                            if (! $inventoryItem) {
-                                continue;
-                            }
-
-                            $purchaseQty = $material['remaining_purchase_qty'] ?? $inventoryItem->toPurchaseUnits($material['remaining']);
-                            $unitPrice = $material['price_per_purchase_unit'] ?? $inventoryItem->pricePerPurchaseUnit();
-
-                            $purchaseOrder->purchaseOrderItems()->create([
-                                'inventory_item_id' => $inventoryItem->id,
-                                'quantity' => round($purchaseQty, 4),
-                                'unit_price' => $unitPrice,
-                                'total' => round($purchaseQty * $unitPrice, 2),
-                                'status' => 'pending',
-                            ]);
-                        }
-
+                        $purchaseOrder->purchaseOrderItems()->createMany($lines);
                         $purchaseOrder->recalculateTotals();
 
                         Notification::make()

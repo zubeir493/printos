@@ -8,6 +8,7 @@ use App\Filament\Resources\JobOrders\Actions\JobOrderCostActions;
 use App\Filament\Resources\JobOrders\Actions\JobOrderWorkflowActions;
 use App\Filament\Resources\JobOrders\JobOrderResource;
 use App\Filament\Support\PanelAccess;
+use App\Services\JobOrders\JobSpecificationNormalizer;
 use App\Support\Permissions;
 use App\UserRole;
 use Filament\Actions\Action;
@@ -45,12 +46,19 @@ class ViewJobOrder extends ViewRecord
      */
     protected function mutateFormDataBeforeFill(array $data): array
     {
-        return Arr::only($data, [
+        $filtered = Arr::only($data, [
             'name', 'production_mode', 'partner_id', 'job_type', 'quantity', 'size',
             'services', 'paper', 'deliverables', 'instructions', 'remarks',
             'submission_date', 'proof_due_date', 'production_due_date',
             ...(PanelAccess::canSeeMoneyValues() ? ['due_date', 'cost_estimate_id', 'subtotal', 'tax_amount', 'total'] : []),
         ]);
+
+        $filtered['services'] = app(JobSpecificationNormalizer::class)->forForm(
+            (string) ($filtered['job_type'] ?? 'packages'),
+            is_array($filtered['services'] ?? null) ? $filtered['services'] : [],
+        );
+
+        return $filtered;
     }
 
     protected function afterActionCalled(Action $action): void

@@ -83,15 +83,11 @@ class EstimatorWorkspace
             self::number('bleed_mm', 'Bleed / edge')->suffix('mm')->default(3),
             self::number('gap_mm', 'Gap between blanks')->suffix('mm')->default(2),
             self::number('page_gap_mm', 'Gap between text pages')->suffix('mm')->default(0),
-            Select::make('precut_machine_id')->label('Parent-sheet cutter')->options(fn (): array => self::sources()->machineOptions(['cutting']))->searchable(),
             self::number('material_waste_percent', 'Stock handling rejects')->maxValue(99)->suffix('%'),
             self::number('unit_cost_override', 'Stock cost / base unit')->suffix(fn (): string => self::sources()->currencySuffix()),
             TextInput::make('override_reason')->label('Stock override reason')->maxLength(255),
             self::number('plate_cost_override', 'Plate cost / base unit')->suffix(fn (): string => self::sources()->currencySuffix()),
             TextInput::make('plate_override_reason')->label('Plate override reason')->maxLength(255),
-            self::number('ink_grams_per_m2', 'Ink at full coverage')->suffix('g/m²'),
-            Select::make('dieline_imposition_id')->label('Completed dieline layout')->options(fn (): array => self::sources()->impositionOptions())->searchable(),
-            Toggle::make('blank_dimensions_confirmed')->label('Carton blank includes flaps and glue tabs'),
             ...self::machineOverrides(),
         ];
     }
@@ -146,7 +142,7 @@ class EstimatorWorkspace
                     Step::make('Product details')->key('specifications')->schema([
                         Group::make()->schema([
                             TextInput::make('description')->label('Product name')->required()->maxLength(255)->columnSpan(2),
-                            Select::make('job_type')->label('Product family')->options(['books' => 'Books', 'labels' => 'Labels', 'packages' => 'Folding cartons', 'stickers' => 'Stickers'])->default('labels')->required()->live()
+                            Select::make('job_type')->disabled(fn (Component $livewire): bool => isset($livewire->jobBrief))->dehydrated()->label('Product family')->options(['books' => 'Books', 'labels' => 'Labels', 'packages' => 'Folding cartons', 'stickers' => 'Stickers'])->default('labels')->required()->live()
                                 ->afterStateUpdated(fn (Component $livewire, ?string $state) => $livewire->applyEstimatorTemplate($state ?? 'labels')),
                             TextInput::make('quantity')->integer()->minValue(1)->maxValue(100000000)->default(1000)->required()->live(onBlur: true),
                             Select::make('partner_id')->label('Customer (optional)')->options(fn (): array => self::sources()->customerOptions())->searchable()->columnSpan(2),
@@ -154,12 +150,17 @@ class EstimatorWorkspace
                         ...self::specifications(),
                     ]),
                     Step::make('Material & layout')->key('materials')->schema(Schema::make()->components([
+                        self::cartonOptions(),
                         MinimalRepeater::make('services.components')->hiddenLabel()->schema(self::componentFields())->default(self::template('labels')['components'])
                             ->itemLabel(fn (array $state): string => $state['name'] ?? self::ROLES[$state['role'] ?? 'stock'])->columns(3)->collapsible()->inlineAdd('Add component', actions: [
                                 self::itemOptions('componentOptions', 'Component options', self::componentOptions()),
                             ])->columnSpanFull(),
                     ])->deferLoading()),
                     Step::make('Production route')->key('production')->schema(Schema::make()->components([
+                        Placeholder::make('requested_finish')->label('Finishing instructions from job')
+                            ->visible(fn (Component $livewire): bool => filled($livewire->jobBrief['services']['product']['finish'] ?? null))
+                            ->content(fn (Component $livewire): string => $livewire->jobBrief['services']['product']['finish'] ?? '')
+                            ->helperText('Include the requested finishing operations and materials in the calculation.')->columnSpanFull(),
                         self::addFinishAction(),
                         self::finishingRepeater(),
                         self::view('route'),
@@ -168,15 +169,18 @@ class EstimatorWorkspace
                     ])->deferLoading()),
                     Step::make('Pricing')->key('pricing')->schema(Schema::make()->components([
                         Group::make()->schema([
-                            Select::make('services.commercial.pricing_mode')->label('Profit method')->options(['margin' => 'Gross margin on selling price', 'markup' => 'Markup on production cost'])->default('margin')->live(),
+                            Select::make('services.commercial.pricing_mode')->disabled(fn (Component $livewire): bool => isset($livewire->jobBrief['unit_price']))->dehydrated()->label('Profit method')->options(['margin' => 'Gross margin on selling price', 'markup' => 'Markup on production cost', 'agreed' => 'Agreed unit price'])->default('margin')->live(),
+                            self::number('services.commercial.agreed_unit_price', 'Agreed unit price')->readOnly(fn (Component $livewire): bool => isset($livewire->jobBrief['unit_price']))
+                                ->required()->visible(fn (Get $get): bool => $get('services.commercial.pricing_mode') === 'agreed'),
                             self::number('services.commercial.profit_percent', 'Target profit')
+                                ->visible(fn (Get $get): bool => $get('services.commercial.pricing_mode') !== 'agreed')
                                 ->default(20)
                                 ->suffix('%')
                                 ->maxValue(fn (Get $get): ?int => $get('services.commercial.pricing_mode') === 'markup' ? 1000 : null)
                                 ->rules(fn (Get $get): array => $get('services.commercial.pricing_mode') === 'markup'
                                     ? ['numeric', 'gte:0', 'lte:1000']
                                     : ['numeric', 'gte:0', 'lt:100']),
-                            self::number('services.commercial.discount_percent', 'Discount')->default(0)->maxValue(99)->suffix('%'),
+                            self::number('services.commercial.discount_percent', 'Discount')->visible(fn (Get $get): bool => $get('services.commercial.pricing_mode') !== 'agreed')->default(0)->maxValue(99)->suffix('%'),
                             self::number('services.commercial.overhead_fixed', 'Additional overhead · fixed')->default(0)->suffix(fn (): string => self::sources()->currencySuffix()),
                             self::number('services.commercial.overhead_percent', 'Additional overhead · percent')->default(0)->suffix('%'),
                         ])->columns(3)->columnSpanFull(),
@@ -213,8 +217,9 @@ class EstimatorWorkspace
     {
         return [
             Group::make()->schema([
-                self::number('services.product.width_mm', 'Trim width')->suffix('mm')->default(148),
-                self::number('services.product.height_mm', 'Trim height')->suffix('mm')->default(210),
+                self::number('services.product.length_mm', 'Finished length')->suffix('mm')->visible(fn (Get $get): bool => $get('job_type') === 'packages'),
+                self::number('services.product.width_mm', 'Trim width')->label(fn (Get $get): string => $get('job_type') === 'packages' ? 'Finished width' : 'Trim width')->suffix('mm')->default(148),
+                self::number('services.product.height_mm', 'Trim height')->label(fn (Get $get): string => $get('job_type') === 'packages' ? 'Finished height' : 'Trim height')->suffix('mm')->default(210),
                 self::number('services.product.page_count', 'Text pages (excludes cover)')->integer()->default(64)->visible(fn (Get $get): bool => $get('job_type') === 'books'),
                 Select::make('services.product.binding')->options(['saddle' => 'Saddle stitch', 'perfect' => 'Perfect binding', 'hardcover' => 'Hardcover'])->default('perfect')->live()
                     ->helperText('Changing binding adds the required components and preserves existing selections for review.')
@@ -228,15 +233,58 @@ class EstimatorWorkspace
         ];
     }
 
+    private static function cartonOptions(): Select
+    {
+        return Select::make('line_option')->label('Press and sheet layout · full cost with current finishing')
+            ->visible(fn (Get $get, Component $livewire): bool => $livewire->estimatorCanEdit() && $get('job_type') === 'packages')
+            ->placeholder('Complete stock, tooling and rates to compare')
+            ->options(function (Component $livewire): array {
+                $options = app(SheetfedCostCalculator::class)->cartonOptions($livewire->data);
+
+                return collect($options)->mapWithKeys(function (array $option): array {
+                    $layout = $option['layout'];
+
+                    return [$option['machine_id'].'|'.$layout['key'] => $option['name'].' · '.$layout['sheet_width_mm'].' × '.$layout['sheet_height_mm'].' mm · '.$layout['ups'].' up · '.Money::format($option['cost'])];
+                })->all();
+            })->live()->dehydrated(false)->columnSpanFull()
+            ->afterStateUpdated(function (mixed $state, Get $get, Set $set): void {
+                if (! $state || ! str_contains($state, '|')) {
+                    return;
+                }
+                $key = collect($get('services.components'))->search(fn (array $row): bool => ($row['role'] ?? 'stock') === 'stock');
+                if ($key === false) {
+                    return;
+                }
+                $path = 'services.components.'.$key;
+                [$machine, $layout] = explode('|', $state, 2);
+                if ((int) $get($path.'.machine_id') !== (int) $machine) {
+                    foreach (self::MACHINE_OVERRIDE_FIELDS as $field) {
+                        $set($path.'.'.$field, null);
+                    }
+                }
+                $set($path.'.machine_id', (int) $machine);
+                $set($path.'.layout_key', $layout);
+                $set($path.'.layout_confirmed', false);
+                $set('line_option', null);
+            });
+    }
+
     private static function componentFields(): array
     {
         $resetLayout = fn (Set $set) => $set('layout_confirmed', false);
 
         return [
-            ...self::hiddenFields(['name', 'product_review_confirmed', 'units_per_product', 'bleed_mm', 'gap_mm', 'page_gap_mm', 'precut_machine_id', 'material_waste_percent', 'unit_cost_override', 'override_reason', 'plate_cost_override', 'plate_override_reason', 'ink_grams_per_m2', 'dieline_imposition_id', 'blank_dimensions_confirmed', ...self::MACHINE_OVERRIDE_FIELDS]),
+            ...self::hiddenFields(['name', 'product_review_confirmed', 'units_per_product', 'bleed_mm', 'gap_mm', 'page_gap_mm', 'material_waste_percent', 'unit_cost_override', 'override_reason', 'plate_cost_override', 'plate_override_reason', ...self::MACHINE_OVERRIDE_FIELDS]),
             Select::make('role')->options(self::ROLES)->default('stock')->live()->afterStateUpdated($resetLayout),
             Select::make('material_id')->label('Paper / board')->options(fn (): array => self::sources()->materialOptions(['paper', 'board']))->searchable()->live()->afterStateUpdated($resetLayout),
-            Select::make('machine_id')->label('Press / layout machine')->options(fn (): array => self::sources()->machineOptions(['printing', 'cutting']))->searchable()->live()->afterStateUpdated($resetLayout),
+            Select::make('machine_id')->label('Press / layout machine')->options(fn (): array => self::sources()->machineOptions(['printing', 'cutting']))->searchable()->live()
+                ->afterStateUpdated(function (Set $set): void {
+                    $set('layout_confirmed', false);
+                    $set('layout_key', null);
+                    foreach (self::MACHINE_OVERRIDE_FIELDS as $field) {
+                        $set($field, null);
+                    }
+                }),
             Select::make('signature_pages')->label('Pages per signature')->options([4 => '4', 8 => '8', 16 => '16', 32 => '32'])->default(16)->live()->visible(fn (Get $get): bool => $get('role') === 'text')->afterStateUpdated($resetLayout),
             Placeholder::make('source_stock')->label('Inventory source')->content(function (Get $get): string {
                 $stock = self::sources()->item($get('material_id'));
@@ -250,13 +298,25 @@ class EstimatorWorkspace
             })->columnSpanFull(),
             self::number('width_mm', 'Measured flat width')->suffix('mm')->visible(fn (Get $get): bool => $get('role') !== 'text')->afterStateUpdated($resetLayout),
             self::number('height_mm', 'Measured flat height')->suffix('mm')->visible(fn (Get $get): bool => $get('role') !== 'text')->afterStateUpdated($resetLayout),
+            Select::make('dieline_imposition_id')->label('Completed dieline layout')->options(fn (): array => self::sources()->impositionOptions())
+                ->searchable()->live()->afterStateUpdated($resetLayout)->columnSpanFull()
+                ->visible(fn (Get $get): bool => in_array($get('data.job_type', isAbsolute: true), ['packages', 'stickers'], true) || filled($get('dieline_imposition_id')))
+                ->dehydratedWhenHidden(),
+            Toggle::make('blank_dimensions_confirmed')->label('I measured the flat blank including flaps and glue tabs')->live()
+                ->visible(fn (Get $get): bool => $get('data.job_type', isAbsolute: true) === 'packages' && blank($get('dieline_imposition_id')))
+                ->dehydratedWhenHidden()->columnSpanFull(),
+            Select::make('precut_machine_id')->label('Parent-sheet cutter (if needed)')->options(fn (): array => self::sources()->machineOptions(['cutting']))
+                ->searchable()->live()->afterStateUpdated($resetLayout),
             Select::make('grain_axis')->label('Grain along flat blank')->options(['any' => 'Unrestricted', 'height' => 'Height / spine', 'width' => 'Width'])->default('any')->live()->afterStateUpdated($resetLayout),
-            self::number('front_colors', 'Front colors')->integer()->maxValue(12)->default(4)->afterStateUpdated($resetLayout),
-            self::number('back_colors', 'Back colors')->integer()->maxValue(12)->default(0)->afterStateUpdated($resetLayout),
+            self::number('front_colors', 'Front colors')->readOnly(fn (Component $livewire): bool => isset($livewire->jobBrief))->integer()->maxValue(12)->default(4)->afterStateUpdated($resetLayout),
+            self::number('back_colors', 'Back colors')->readOnly(fn (Component $livewire): bool => isset($livewire->jobBrief))->integer()->maxValue(12)->default(0)->afterStateUpdated($resetLayout),
             Select::make('layout_key')->label('Sheet layout')->options(fn (Get $get): array => self::layoutOptions($get))->placeholder('Suggested valid grid')->live()->afterStateUpdated($resetLayout),
             Select::make('plate_item_id')->label('Printing plate')->options(fn (): array => self::sources()->materialOptions(['plate']))->searchable()->live(),
             Select::make('ink_item_id')->label('Ink')->options(fn (): array => self::sources()->materialOptions(['ink']))->searchable()->live(),
             self::number('ink_coverage_percent', 'Average coverage per ink / side')->maxValue(100)->suffix('%'),
+            self::number('ink_grams_per_m2', 'Ink at full coverage (override)')->suffix('g/m²')
+                ->visible(fn (Get $get): bool => filled($get('ink_item_id')) && (filled($get('ink_grams_per_m2')) || ! (float) self::sources()->item($get('ink_item_id'))?->consumption_grams_per_m2))
+                ->dehydratedWhenHidden(),
             View::make('filament.resources.cost-estimates.workspace-layouts')->viewData(function (Get $get, Component $livewire): array {
                 $result = clone $livewire->estimatorResult;
                 $result->layouts = array_values(array_filter($result->layouts, fn (array $layout): bool => $layout['role'] === $get('role')));

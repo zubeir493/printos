@@ -11,6 +11,7 @@ use App\Services\JobOrderPrintPdf;
 use App\Services\JobOrders\JobSpecificationNormalizer;
 use App\UserRole;
 use Filament\Facades\Filament;
+use Filament\Forms\Components\TagsInput;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
 
@@ -62,6 +63,8 @@ it('removes spot entries when switching CMYK to Pantone and back to CMYK', funct
         ->set('data.services.components.0.print_sides', 'one')
         ->set('data.services.components.0.front.types', ['spot'])
         ->set('data.services.components.0.front.spots', ['186 C', '123 C'])
+        ->assertFormFieldExists('services.components.0.front.spots', fn (TagsInput $field): bool => $field->getExtraFieldWrapperAttributes()['class'] === 'spec-tags-input'
+            && str_contains($field->getExtraInputAttributes()['x-bind:placeholder'], 'state?.length'))
         ->set('data.services.components.0.front.types', ['cmyk'])
         ->set('data.services.components.0.front.process', ['C', 'M', 'Y', 'K'])
         ->call('create')
@@ -141,8 +144,6 @@ it('clears active back ink data when switching from both sides to one side and p
         ->set('data.services.components.0.back_same_as_front', 'different')
         ->set('data.services.components.0.back.types', ['spot'])
         ->set('data.services.components.0.back.spots', ['186 C', '123 C'])
-        ->set('data.services.printing_ups', '4')
-        ->set('data.services.diecutting_ups', '4')
         ->call('create')
         ->assertHasNoFormErrors();
 
@@ -152,7 +153,10 @@ it('clears active back ink data when switching from both sides to one side and p
         ->and($job->services['components'][0]['back_same_as_front'])->toBeFalse()
         ->and($job->services['components'][0]['back']['spots'])->toBe(['186 C', '123 C']);
 
-    $pdfData = app(JobOrderPrintPdf::class)->dataFor($job);
+    Livewire::test(EditJobOrder::class, ['record' => $job->id])
+        ->set('data.services.printing_ups', '4')->set('data.services.diecutting_ups', '4')
+        ->call('save')->assertHasNoFormErrors();
+    $pdfData = app(JobOrderPrintPdf::class)->dataFor($job->refresh());
     expect(implode(' | ', $pdfData['services']))
         ->toContain('4/2')
         ->toContain('186 C')
@@ -328,13 +332,16 @@ it('supports dieline as a deliverable type and checks linked dielines for produc
             'production_due_date' => today()->addWeek()->toDateString(),
             'name' => 'Carton With Dieline Deliverable',
             'quantity' => 500,
-            'deliverables' => [['label' => 'Main box dieline', 'type' => 'dieline']],
+            'services.components.0.print_sides' => 'unprinted',
         ])
         ->call('create')
         ->assertHasNoFormErrors();
 
     $job = JobOrder::query()->sole();
-    expect($job->deliverableOptionsForType('dieline'))->toBe(['Main box dieline' => 'Main box dieline'])
+    Livewire::test(EditJobOrder::class, ['record' => $job->id])
+        ->fillForm(['deliverables' => [['label' => 'Main box dieline', 'type' => 'dieline']]])
+        ->call('save')->assertHasNoFormErrors();
+    expect($job->refresh()->deliverableOptionsForType('dieline'))->toBe(['Main box dieline' => 'Main box dieline'])
         ->and($job->isReadyForProduction())->toBeFalse()
         ->and($job->productionReleaseIssues())->toContain('Link a dieline for each required dieline deliverable.');
 

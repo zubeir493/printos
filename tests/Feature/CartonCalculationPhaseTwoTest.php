@@ -2,6 +2,7 @@
 
 use App\Filament\Resources\JobOrders\Pages\CreateJobOrder;
 use App\Filament\Resources\JobOrders\Pages\EditJobOrder;
+use App\Filament\Resources\JobOrders\Pages\ViewJobOrder;
 use App\Models\CostEstimate;
 use App\Models\Dieline;
 use App\Models\DielineImposition;
@@ -15,6 +16,9 @@ use App\Models\User;
 use App\Models\Warehouse;
 use App\Services\Costing\CostEstimateService;
 use App\Services\Costing\EstimateArithmetic;
+use App\Services\Costing\EstimatorRequestContext;
+use App\Services\Costing\SheetfedCostCalculator;
+use App\Services\JobOrderPrintPdf;
 use App\Services\JobOrders\JobOrderCalculationService;
 use App\Services\Proformas\ProformaWorkflowService;
 use App\UserRole;
@@ -228,7 +232,7 @@ it('agrees across estimator, direct job calculation, Apply estimate, and single-
         ->and($appliedJob->paper[0]['inventory_item_id'])->toBe($proformaJob->paper[0]['inventory_item_id'])
         ->and((float) $appliedJob->paper[0]['required_quantity'])->toBe((float) $proformaJob->paper[0]['required_quantity'])
         ->and($appliedJob->machine_plan)->toHaveCount(count($proformaJob->machine_plan))
-        ->and($proformaJob->size)->toBe('350 x 250 mm')
+        ->and($proformaJob->size)->toBeNull()
         ->and($proformaJob->deliverables)->not->toBeEmpty();
 });
 
@@ -289,7 +293,9 @@ it('excludes unauthorized warehouses and strips financial details for unauthoriz
 
     $preview = app(JobOrderCalculationService::class)->preview($fixture['data']);
     $board = collect($preview['availability'])->firstWhere('inventory_item_id', $fixture['board']->id);
-    expect((float) $board['available'])->toBe(600.0)
+    $item = app(EstimatorRequestContext::class)->item($fixture['board']->id);
+    expect((float) $item->inventory_balances_sum_quantity_on_hand)->toBe(600.0)
+        ->and((float) $board['available'])->toBe(600.0)
         ->and((float) $board['shortage'])->toBe(53.0);
 
     $projected = app(JobOrderCalculationService::class)->projectForRole($preview, canSeeMoney: false);
@@ -340,8 +346,9 @@ it('blocks overwriting accepted jobs and requires explicit conflict override for
     expect(fn () => $calc->applyEstimateToDraft($mismatchJob, $estimate))
         ->toThrow(ValidationException::class, 'Quantity differs');
 
-    $calc->applyEstimateToDraft($mismatchJob, $estimate, ['allow_conflict' => true]);
-    expect($mismatchJob->fresh()->cost_estimate_id)->toBe($estimate->id);
+    expect(fn () => $calc->applyEstimateToDraft($mismatchJob, $estimate, ['allow_conflict' => true]))
+        ->toThrow(ValidationException::class, 'Quantity differs');
+    expect($mismatchJob->fresh()->cost_estimate_id)->toBeNull();
 
     $lockedJob = JobOrder::factory()->create([
         'job_type' => 'packages',
@@ -384,4 +391,208 @@ it('prefills a carton draft when starting from a completed dieline imposition', 
             'services.components.0.dieline_imposition_id' => $imposition->id,
             'services.components.0.blank_dimensions_confirmed' => true,
         ]);
+});
+
+it('saves and refreshes direct carton demand without an apply action', function (): void {
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
+    $this->actingAs(User::factory()->create(['role' => UserRole::Admin]));
+    $fixture = cartonFixtureA();
+    $boardId = $fixture['board']->id;
+    Livewire::test(CreateJobOrder::class)
+        ->fillForm(['name' => 'Coffee carton', 'production_due_date' => today()->addWeek()->toDateString(),
+            'partner_id' => $fixture['customer']->id, 'quantity' => 5000])
+        ->assertSee('Missing costing inputs')->assertSee('Price pending')
+        ->assertSeeHtml('wire:click="reviewEstimate"')->call('reviewEstimate')
+        ->fillForm(['services' => $fixture['data']['services']])
+        ->call('useEstimateInputs')->assertHasNoFormErrors()
+        ->assertDontSee('Price pending')->assertSee('653 parent sheets')
+        ->call('create')->assertHasNoFormErrors();
+    $job = JobOrder::query()->sole();
+    $check = function (int $sheets, int $short) use ($job, $boardId): void {
+        $job->refresh();
+        $row = collect($job->paper)->firstWhere('inventory_item_id', $boardId);
+        expect((int) ($row['required_quantity'] ?? 0))->toBe($sheets)
+            ->and((int) $row['reserve_quantity'])->toBe(0)
+            ->and((int) $job->calculation_snapshot['layouts'][0]['parent_sheets'])->toBe($sheets)
+            ->and((int) collect($job->materialsSummaryFor())->firstWhere('inventory_item_id', $boardId)['shortage'])->toBe($short);
+        $ticket = app(JobOrderPrintPdf::class)->dataFor($job);
+        expect(implode(' ', $ticket['services']))->toContain('4 pieces per press sheet')
+            ->and((int) collect($ticket['tasks'][0]['materials'])->firstWhere('material_name', 'FBB 350gsm 70x100')['required_quantity'])->toBe($sheets);
+    };
+    $check(653, 53);
+    Livewire::test(EditJobOrder::class, ['record' => $job->id])
+        ->set('data.quantity', 10000)->call('save')->assertHasNoFormErrors();
+    $check(1291, 691);
+    $fixture['board']->update(['height' => 99]);
+    Livewire::test(EditJobOrder::class, ['record' => $job->id])->call('save')->assertHasNoFormErrors();
+    expect($job->refresh()->paper)->toBe([])->and($job->machine_plan)->toBe([])
+        ->and(implode(' ', $job->calculation_snapshot['diagnostics']))->toContain('dimensions changed');
+});
+
+it('retains an agreed unit price through a cancelled review and a completed layout', function (): void {
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
+    $this->actingAs(User::factory()->create(['role' => UserRole::Admin]));
+    $fixture = cartonFixtureA();
+    Livewire::test(CreateJobOrder::class)->fillForm([
+        'partner_id' => $fixture['customer']->id, 'name' => 'Custom carton', 'quantity' => 5000, 'unit_price' => 8,
+    ])->assertSee('Layout pending')->call('create')->assertHasNoFormErrors();
+    $job = JobOrder::sole();
+    expect($job->paper)->toBe([])->and($job->machine_plan)->toBe([])
+        ->and($job->calculation_snapshot['commercial']['margin_pending'])->toBeTrue()
+        ->and((float) $job->subtotal)->toBe(40000.0)->and((float) $job->tax_amount)->toBe(6000.0)
+        ->and((float) $job->total)->toBe(46000.0)->and($job->productionReleaseIssues())->not->toBeEmpty();
+    $page = Livewire::test(EditJobOrder::class, ['record' => $job->id])->set('data.instructions', 'Keep this note')
+        ->call('reviewEstimate')->assertSet('data.quantity', 5000)->assertSet('data.description', 'Custom carton')
+        ->assertSet('data.services.commercial.agreed_unit_price', 8)
+        ->set('data.services.product.requires_gluing', false);
+    expect(collect($page->get('data.services.finishing'))->pluck('name')->all())->toBe(['Die cutting'])
+        ->and(collect($page->get('data.services.consumables'))->pluck('name')->all())->toBe(['Cutting die']);
+    $page->set('data.quantity', 6)->call('cancelEstimate')->assertSet('data.instructions', 'Keep this note')
+        ->assertSet('data.quantity', 5000)->call('reviewEstimate');
+    $technical = $fixture['data']['services'];
+    unset($technical['commercial']);
+    $page->fillForm(['services' => [...$technical, 'commercial' => $page->get('data.services.commercial')]])
+        ->call('useEstimateInputs')->assertHasNoFormErrors()->call('save')->assertHasNoFormErrors();
+    $job->refresh();
+    expect((float) $job->total)->toBe(46000.0)->and($job->instructions)->toBe('Keep this note')
+        ->and($job->calculation_snapshot['diagnostics'])->toBe([])
+        ->and((float) $job->calculation_snapshot['commercial']['net_sell'])->toBe(40000.0)
+        ->and($job->calculation_snapshot['commercial']['margin_pending'])->toBeFalse()
+        ->and($job->calculation_snapshot['commercial']['margin_percent'])->toEqual(EstimateArithmetic::marginPercent($job->calculation_snapshot['commercial']['production_cost'], 40000));
+});
+
+it('previews a repeat without writing and reprices at current rates in one save', function (): void {
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
+    $this->actingAs(User::factory()->create(['role' => UserRole::Admin]));
+    $fixture = cartonFixtureA();
+    $source = JobOrder::factory()->create([...collect($fixture['data'])->except('description')->all(),
+        'name' => 'Coffee carton', 'status' => 'completed', 'subtotal' => 40000, 'uses_production_ticket' => true,
+        'paper' => [['inventory_item_id' => $fixture['board']->id, 'required_quantity' => 653]],
+        'machine_plan' => [['machine_id' => 999]], 'calculation_snapshot' => ['old' => true],
+    ]);
+    $source->updateQuietly(['cost_reviewed_at' => now(), 'cost_reviewed_by' => auth()->id()]);
+    $open = fn () => Livewire::withQueryParams(['reorder' => $source->id])->test(CreateJobOrder::class);
+    $open()->assertSee($source->job_order_number)->assertSee('653 parent sheets')->assertSet('data.unit_price', null);
+    $open()->set('data.services.components.0.front.mode', 'black')
+        ->assertSee('Price pending')->assertSee('Missing costing inputs')
+        ->assertSet('data.services.product.consumables_confirmed', false);
+    expect(JobOrder::count())->toBe(1);
+    $fixture['press']->update(['hourly_cost' => 200]);
+    $expected = app(JobOrderCalculationService::class)->preview([...$fixture['data'], 'quantity' => 10000]);
+    $open()->set('data.quantity', 10000)->set('data.production_due_date', today()->addWeek()->toDateString())
+        ->assertSee('1,291 parent sheets')->assertSee('691 short')->call('create')->assertHasNoFormErrors();
+    $repeat = JobOrder::where('status', 'draft')->sole();
+    expect(JobOrder::count())->toBe(2)->and($repeat->services['product']['repeat_of'])->toBe($source->id)
+        ->and($repeat->cost_reviewed_at)->toBeNull()->and($repeat->cost_reviewed_by)->toBeNull()
+        ->and($repeat->machine_plan)->not->toBe($source->machine_plan)->and($repeat->calculation_snapshot)->not->toHaveKey('old')
+        ->and((float) $repeat->estimated_production_costs['press'])->toBe((float) $expected['estimated_production_costs']['press'])
+        ->and((int) collect($repeat->paper)->firstWhere('inventory_item_id', $fixture['board']->id)['required_quantity'])->toBe(1291);
+});
+
+it('applies the same frozen estimate from both controls and forks only the changed run', function (): void {
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
+    $this->actingAs(User::factory()->create(['role' => UserRole::Admin]));
+    $fixture = cartonFixtureA();
+    $fixture['data']['services']['commercial']['discount_percent'] = 10;
+    $estimate = app(CostEstimateService::class)->finalize(CostEstimate::factory()->create($fixture['data']));
+    $brief = ['name' => 'Coffee carton', 'partner_id' => $fixture['customer']->id, 'quantity' => 5000];
+    Livewire::test(CreateJobOrder::class)->fillForm($brief)->set('data.cost_estimate_id', $estimate->id)
+        ->call('create')->assertHasNoFormErrors();
+    $linked = JobOrder::sole();
+    Livewire::test(CreateJobOrder::class)->fillForm($brief)->call('create')->assertHasNoFormErrors();
+    $second = JobOrder::latest('id')->first();
+    Livewire::test(ViewJobOrder::class, ['record' => $second->id])
+        ->callAction('link_cost_estimate', ['cost_estimate_id' => $estimate->id])->assertHasNoFormErrors();
+    $second->refresh();
+    expect($linked->cost_estimate_id)->toBe($estimate->id)->and($second->cost_estimate_id)->toBe($estimate->id)
+        ->and($linked->paper)->toBe($second->paper)->and($linked->size)->toBe($second->size)
+        ->and($linked->machine_plan)->toBe($second->machine_plan)->and($linked->total)->toBe($second->total)
+        ->and($linked->calculation_snapshot['commercial'])->toBe($second->calculation_snapshot['commercial']);
+    Livewire::test(EditJobOrder::class, ['record' => $linked->id])->set('data.quantity', 10000)
+        ->call('save')->assertHasNoFormErrors();
+    expect($linked->refresh()->cost_estimate_id)->toBeNull()->and($linked->source_estimate_id)->toBe($estimate->id)
+        ->and($linked->calculation_snapshot['quantity'])->toBe(10000)
+        ->and($linked->calculation_snapshot['layouts'][0]['parent_sheets'])->toBe(1291);
+    Livewire::test(CreateJobOrder::class)->fillForm($brief)->set('data.cost_estimate_id', $estimate->id)
+        ->set('data.quantity', 10000)->assertSet('data.cost_estimate_id', null)
+        ->assertSee('1,291 parent sheets')->call('create')->assertHasNoFormErrors();
+    $fork = JobOrder::latest('id')->firstOrFail();
+    expect($fork->cost_estimate_id)->toBeNull()->and($fork->source_estimate_id)->toBe($estimate->id)
+        ->and($fork->calculation_snapshot['layouts'][0]['parent_sheets'])->toBe(1291);
+    $offer = app(CostEstimateService::class)->createProforma($estimate, ['partner_id' => $fixture['customer']->id]);
+    $offer->update(['status' => 'approved']);
+    $quoted = app(ProformaWorkflowService::class)->createJobOrders($offer, today()->addDay()->toDateString())->sole();
+    expect((float) $quoted->subtotal)->toBe((float) $second->subtotal)->and((float) $quoted->total)->toBe((float) $second->total);
+    $frozen = $quoted->only(['subtotal', 'tax_amount', 'total', 'paper', 'calculation_snapshot']);
+    Livewire::test(EditJobOrder::class, ['record' => $quoted->id])->set('data.unit_price', 0)->set('data.remarks', 'Deliver Friday')
+        ->call('save')->assertHasNoFormErrors();
+    expect($quoted->refresh()->only(array_keys($frozen)))->toBe($frozen)->and($quoted->remarks)->toBe('Deliver Friday');
+});
+
+it('keeps reserves, manual extras and valid sheets with missing rates, then withdraws an invalid layout', function (): void {
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
+    $this->actingAs(User::factory()->create(['role' => UserRole::Admin]));
+    $fixture = cartonFixtureA();
+    $board = $fixture['board'];
+    $extra = InventoryItem::factory()->create(['type' => 'raw_material']);
+    $calc = app(JobOrderCalculationService::class);
+    $snapshot = $calc->preview($fixture['data']);
+    $job = JobOrder::factory()->create([...collect($fixture['data'])->except('description')->all(),
+        'status' => 'draft', 'uses_production_ticket' => true, 'production_due_date' => today()->addWeek(),
+        'paper' => [['inventory_item_id' => $board->id, 'required_quantity' => 653, 'reserve_quantity' => 5, 'source' => 'calculation'],
+            ['inventory_item_id' => $extra->id, 'required_quantity' => 10, 'reserve_quantity' => 1]],
+        'calculation_snapshot' => $snapshot['calculation_snapshot'], 'estimated_production_costs' => $snapshot['estimated_production_costs'],
+    ]);
+    $fixture['ink']->update(['average_cost' => 0]);
+    Livewire::test(EditJobOrder::class, ['record' => $job->id])->set('data.quantity', 10000)
+        ->call('save')->assertHasNoFormErrors();
+    $paper = collect($job->refresh()->paper)->keyBy('inventory_item_id');
+    expect((int) $paper[$board->id]['required_quantity'])->toBe(1291)
+        ->and((int) $paper[$board->id]['reserve_quantity'])->toBe(5)
+        ->and((int) $paper[$extra->id]['required_quantity'])->toBe(10)
+        ->and($job->estimated_production_costs)->toBeNull()
+        ->and($job->calculation_snapshot['commercial']['price_pending'])->toBeTrue();
+    $newBoard = $board->replicate();
+    $newBoard->sku = 'REPLACEMENT';
+    $newBoard->save();
+    Livewire::test(EditJobOrder::class, ['record' => $job->id])->set('data.services.components.0.material_id', $newBoard->id)
+        ->call('save')->assertHasNoFormErrors();
+    $paper = collect($job->refresh()->paper);
+    expect($paper->where('source', 'calculation'))->toBeEmpty()->and($job->machine_plan)->toBe([])
+        ->and($paper->sum('required_quantity'))->toEqual(10)->and($paper->sum('reserve_quantity'))->toEqual(6)
+        ->and($job->calculation_snapshot['layout_verified'])->toBeFalse();
+    expect(fn () => $calc->reconcilePaper([['inventory_item_id' => $board->id, 'required_quantity' => 123]], $snapshot['paper']))
+        ->toThrow(ValidationException::class, 'older manual requirement');
+});
+
+it('does not expose or accept commercial fields without money visibility', function (): void {
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
+    $fixture = cartonFixtureA();
+    $this->actingAs(User::factory()->create(['role' => UserRole::Operations, 'permission_overrides' => ['data-visibility' => ['money' => 'deny']]]));
+    Livewire::test(CreateJobOrder::class)->assertFormFieldDoesNotExist('unit_price')->assertDontSee('Review estimate')
+        ->fillForm(['name' => 'No pricing', 'quantity' => 100, 'partner_id' => $fixture['customer']->id])
+        ->set('data.unit_price', 999)->set('data.subtotal', 999)->call('create')->assertHasNoFormErrors();
+    $job = JobOrder::sole();
+    expect((float) $job->total)->toBe(0.0);
+    $job->updateQuietly(['services' => $fixture['data']['services'], 'subtotal' => 999, 'total' => 1148.85]);
+    $page = Livewire::test(EditJobOrder::class, ['record' => $job->id]);
+    expect($page->get('data'))->not->toHaveKeys(['subtotal', 'total', 'estimated_production_costs', 'calculation_snapshot', 'machine_plan'])
+        ->and($page->get('data.services'))->not->toHaveKey('commercial');
+    $page->set('data.unit_price', 888)->call('save')->assertHasNoFormErrors();
+    expect((float) $job->refresh()->subtotal)->toBe(999.0);
+});
+
+it('compares full costs across presses and preserves an intentional zero price', function (): void {
+    $fixture = cartonFixtureA();
+    $higher = $fixture['press']->replicate();
+    $higher->name = 'Higher rate press';
+    $higher->hourly_cost = 500;
+    $higher->save();
+    $options = app(SheetfedCostCalculator::class)->cartonOptions($fixture['data']);
+    expect($options[0]['machine_id'])->toBe($fixture['press']->id)
+        ->and(collect($options)->pluck('machine_id')->unique())->toHaveCount(2)
+        ->and($options[0]['cost'])->toBeLessThan(collect($options)->firstWhere('machine_id', $higher->id)['cost']);
+    $fixture['data']['services']['commercial'] = ['pricing_mode' => 'agreed', 'agreed_unit_price' => 0];
+    $preview = app(JobOrderCalculationService::class)->preview($fixture['data']);
+    expect($preview['commercial']['price_pending'])->toBeFalse()->and($preview['commercial']['negative_margin'])->toBeTrue();
 });

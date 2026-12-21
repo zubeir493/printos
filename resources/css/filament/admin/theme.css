@@ -2091,9 +2091,9 @@ body:has(.dieline-canvas-shell) .fi-page-content {
 }
 
 .spec-tags-input .fi-fo-tags-input .fi-async-component-content > input.fi-input {
-    flex: 1 1 9rem;
+    flex: 1 1 4rem;
     min-height: 1.5rem;
-    min-width: 8rem;
+    min-width: 4rem;
     order: 0;
     padding: .15rem .25rem;
     width: auto;
@@ -2104,8 +2104,13 @@ body:has(.dieline-canvas-shell) .fi-page-content {
     display: contents;
 }
 
+.spec-tags-input .fi-fo-tags-input:has(.fi-fo-tags-input-tags-ctn > .fi-badge) input.fi-input::placeholder {
+    color: transparent;
+}
+
 .spec-tags-input .fi-fo-tags-input .fi-fo-tags-input-tags-ctn > .fi-badge {
     border-radius: 4px;
+    flex-shrink: 0;
     order: -1;
 }
 
@@ -2224,4 +2229,107 @@ body:has(.dieline-canvas-shell) .fi-page-content {
     .carton-layout-card {
         grid-template-columns: minmax(0, 1fr);
     }
+}
+
+@media (width >= 48rem) {
+    .job-entry-revised.fi-fo-field {
+        @apply pt-8;
+    }
+}
+
+.job-entry-products.fi-fo-toggle-buttons:not(.fi-btn-group) {
+    @apply gap-2;
+}
+
+.job-entry-products .fi-btn {
+    @apply gap-1.5 px-2 py-2;
+}
+
+.job-entry-products .fi-fo-toggle-buttons-input:focus-visible + .fi-btn {
+    @apply outline-2 outline-offset-2 outline-primary-600;
+}
+
+.job-entry-summary {
+    @apply flex flex-col gap-4 text-sm text-gray-600 dark:text-gray-300;
+}
+
+.job-entry-amounts {
+    @apply grid gap-2 tabular-nums;
+}
+
+.job-entry-amounts > div {
+    @apply flex flex-wrap items-baseline justify-between gap-x-2;
+}
+
+.job-entry-amounts dd,
+.job-entry-requirement strong {
+    @apply font-semibold text-gray-950 dark:text-white;
+}
+
+.job-entry-total {
+    @apply mt-1 border-t border-dashed border-gray-300 pt-3 font-semibold text-gray-950 dark:border-white/20 dark:text-white;
+}
+
+.job-entry-total dd {
+    @apply text-lg font-bold tracking-tight text-primary-700 dark:text-primary-400;
+}
+
+.job-entry-requirement {
+    @apply flex items-start gap-2.5 border-t border-gray-200 pt-4 dark:border-white/10;
+}
+
+.job-entry-requirement:first-child {
+    @apply border-0 pt-0;
+}
+
+.job-entry-requirement > svg {
+    @apply shrink-0 text-gray-500 dark:text-gray-400;
+}
+
+.job-entry-requirement p:first-of-type {
+    @apply mt-1;
+}
+
+.job-entry-pricing-note {
+    @apply text-xs leading-relaxed;
+}
+
+.job-entry-diagnostics {
+    @apply rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs leading-relaxed text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200;
+}
+
+.job-entry-diagnostics summary {
+    @apply cursor-pointer font-semibold;
+}
+
+.job-entry-diagnostics ul {
+    @apply mt-2 list-disc space-y-1 ps-4;
+}
+
+@media (width >= 64rem) {
+    .job-entry-sidebar {
+        @apply sticky top-4;
+    }
+}
+
+@media (64rem <= width < 80rem) {
+    .job-entry-products .fi-btn {
+        @apply gap-1 px-1 text-xs;
+    }
+}
+
+.fi-sc-form:has(.job-entry-fields) > .fi-sc:last-child:has(.fi-sc-actions) {
+    @apply sticky bottom-0 z-10 border-t border-gray-200 bg-gray-50 py-3 dark:border-white/10 dark:bg-gray-950;
+}
+
+@media (width < 64rem) {
+
+    .job-entry-products.fi-fo-toggle-buttons:not(.fi-btn-group) {
+        @apply flex flex-wrap;
+    }
+
+    .job-entry-products .fi-fo-toggle-buttons-btn-ctn {
+        @apply grow basis-20;
+    }
+
 }

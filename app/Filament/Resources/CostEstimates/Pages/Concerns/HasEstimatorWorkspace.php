@@ -70,6 +70,10 @@ trait HasEstimatorWorkspace
         if (! $this->estimatorCanEdit()) {
             return;
         }
+        if ($key === 'services.product.requires_gluing' && ($this->data['job_type'] ?? null) === 'packages') {
+            $this->data = app(EstimatorRecipe::class)->apply($this->data, 'carton');
+            $this->data['services']['product']['consumables_confirmed'] = false;
+        }
         $geometryChange = in_array($key, ['services.product.width_mm', 'services.product.height_mm', 'services.product.page_count', 'services.product.shape'], true);
         if ($geometryChange) {
             foreach ($this->data['services']['components'] ?? [] as $rowKey => $component) {

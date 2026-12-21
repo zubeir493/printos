@@ -117,6 +117,7 @@ it('takes an internal book from a short draft to reviewed stock without client b
     $wip = Account::query()->where('code', '1510')->sole()->journalItems();
     expect((float) (clone $wip)->sum('debit'))->toBe((float) $wip->sum('credit'));
 
+    $this->actingAs(User::factory()->create(['role' => UserRole::Operations]));
     $reorder = app(DuplicateJobOrder::class)->handle($job);
     expect($reorder->isInternal())->toBeTrue()->and($reorder->output_inventory_item_id)->toBe($job->output_inventory_item_id)
         ->and($reorder->produced_quantity)->toBe(0.0)->and($reorder->actual_production_costs)->toBeNull();

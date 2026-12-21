@@ -13,9 +13,9 @@ use Illuminate\Validation\ValidationException;
 class ProformaWorkflowService
 {
     /** @return Collection<int, JobOrder> */
-    public function createJobOrders(Proforma $proforma): Collection
+    public function createJobOrders(Proforma $proforma, ?string $productionDue = null): Collection
     {
-        return DB::transaction(function () use ($proforma): Collection {
+        return DB::transaction(function () use ($proforma, $productionDue): Collection {
             $locked = Proforma::query()->with(['tasks', 'costEstimate.lines'])->lockForUpdate()->findOrFail($proforma->id);
             $existing = $locked->jobOrders()->orderBy('id')->get();
             if ($existing->isNotEmpty()) {
@@ -48,7 +48,7 @@ class ProformaWorkflowService
                     : null;
                 $jobs->push(JobOrder::create([
                     'proforma_id' => $locked->id, 'proforma_task_id' => $task->id,
-                    'uses_production_ticket' => true, 'production_due_date' => $locked->costEstimate?->deadline,
+                    'uses_production_ticket' => true, 'production_due_date' => $locked->costEstimate?->deadline ?? $productionDue,
                     'cost_estimate_id' => $estimate?->id,
                     'source_estimate_id' => $estimate?->id,
                     'estimated_production_costs' => $projected

@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\JobOrders\Actions;
 
+use App\Filament\Support\PanelAccess;
 use App\Models\CostEstimate;
 use App\Models\InventoryItem;
 use App\Models\JobOrder;
@@ -23,7 +24,7 @@ class JobOrderCostActions
 {
     public static function worksheet(bool $actual = false): Action
     {
-        $permission = fn (JobOrder $record): bool => Gate::allows('editCostWorksheet', [$record, $actual ? 'record_actual_costs' : 'record_estimated_costs'])
+        $permission = fn (JobOrder $record): bool => PanelAccess::canSeeMoneyValues() && Gate::allows('editCostWorksheet', [$record, $actual ? 'record_actual_costs' : 'record_estimated_costs'])
             && ($actual ? in_array((string) $record->status, ['production', 'completed'], true)
                 : ! $record->proforma_task_id && in_array((string) $record->status, ['draft', 'design'], true));
 
@@ -49,7 +50,7 @@ class JobOrderCostActions
 
     public static function linkEstimate(): Action
     {
-        $permission = fn (JobOrder $record): bool => Gate::allows('editCostWorksheet', [$record, 'link_cost_estimate']) && ! $record->proforma_task_id
+        $permission = fn (JobOrder $record): bool => PanelAccess::canSeeMoneyValues() && Gate::allows('editCostWorksheet', [$record, 'link_cost_estimate']) && ! $record->pricingIsLocked()
             && in_array((string) $record->status, ['draft', 'design'], true);
 
         return Action::make('link_cost_estimate')->label('Apply estimate')->icon('heroicon-o-link')
@@ -59,7 +60,7 @@ class JobOrderCostActions
             ->schema([
                 Select::make('cost_estimate_id')->label('Finalized estimate')->searchable()->required()->live()
                     ->options(fn (JobOrder $record): array => app(JobProductionCosting::class)
-                        ->candidateEstimates($record->job_type, (int) $record->quantity, $record->partner_id)
+                        ->eligibleEstimates($record->job_type, (int) $record->quantity, $record->partner_id)->with('partner')
                         ->limit(100)
                         ->get()
                         ->mapWithKeys(function (CostEstimate $estimate): array {
@@ -91,7 +92,7 @@ class JobOrderCostActions
                             : 'Conflicts: '.implode(' ', $conflicts);
                     }),
                 Checkbox::make('allow_conflict')
-                    ->label('Apply despite product, quantity, or customer differences')
+                    ->label('Use the estimate specification despite these differences')
                     ->default(false)
                     ->visible(function (JobOrder $record, Get $get): bool {
                         $estimate = CostEstimate::query()->find((int) $get('cost_estimate_id'));
@@ -99,9 +100,9 @@ class JobOrderCostActions
                         return $estimate !== null && app(JobOrderCalculationService::class)->estimateConflicts($record, $estimate) !== [];
                     }),
                 Checkbox::make('replace_existing')
-                    ->label('Replace existing draft materials, size, and calculated pricing')
+                    ->label('Use estimated size, price and matching historical stock quantities')
                     ->default(false)
-                    ->helperText('Leave unchecked to preserve already entered draft fields and operator notes.'),
+                    ->helperText('Manual extras, reserves and notes are kept. Leave unchecked to keep the agreed price.'),
             ])
             ->action(fn (JobOrder $record, array $data) => self::perform(
                 function () use ($record, $data): void {

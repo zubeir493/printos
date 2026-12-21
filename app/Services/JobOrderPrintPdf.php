@@ -107,10 +107,16 @@ class JobOrderPrintPdf
      */
     private function servicesFor(JobOrder $jobOrder): array
     {
-        return app(JobSpecificationNormalizer::class)->formatForPrint(
+        $lines = app(JobSpecificationNormalizer::class)->formatForPrint(
             (string) ($jobOrder->job_type ?? ''),
             is_array($jobOrder->services) ? $jobOrder->services : [],
         );
+        $layout = $jobOrder->calculation_snapshot['layouts'][0] ?? [];
+        if ($jobOrder->job_type === 'packages' && ($jobOrder->calculation_snapshot['layout_verified'] ?? true) && isset($layout['ups'], $layout['cuts_per_parent'])) {
+            $lines[] = "Verified layout: {$layout['ups']} pieces per press sheet, {$layout['cuts_per_parent']} press sheets per parent.";
+        }
+
+        return $lines;
     }
 
     private function inventoryItemsForPaper(JobOrder $jobOrder): Collection

@@ -1,14 +1,20 @@
 <?php
 
+use App\Filament\Resources\JobOrders\JobOrderResource;
+use App\Filament\Resources\JobOrders\Pages\CreateJobOrder;
 use App\Models\JobOrder;
 use App\Models\Partner;
 use App\Models\User;
 use App\Services\JobOrders\DuplicateJobOrder;
+use App\UserRole;
+use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Livewire\Livewire;
 
 uses(RefreshDatabase::class);
 
 it('duplicates a job order with tasks as a fresh draft reorder', function (): void {
+    $this->actingAs(User::factory()->create(['role' => UserRole::Admin]));
     $partner = Partner::factory()->create(['is_customer' => true]);
     $jobOrder = JobOrder::factory()->create([
         'job_order_number' => 'JO-OLD-001',
@@ -59,7 +65,7 @@ it('duplicates a job order with tasks as a fresh draft reorder', function (): vo
         ->and($duplicate->production_started_at)->toBeNull()
         ->and($duplicate->materials_fully_issued_at)->toBeNull()
         ->and($duplicate->notified_late_at)->toBeNull()
-        ->and($duplicate->cost_calc_file)->toBe($jobOrder->cost_calc_file)
+        ->and($duplicate->cost_calc_file)->toBeNull()->and($duplicate->exists)->toBeFalse()->and(JobOrder::count())->toBe(1)
         ->and(collect([$duplicate]))->toHaveCount(1);
 
     $duplicateTask = collect([$duplicate])->first();
@@ -67,9 +73,9 @@ it('duplicates a job order with tasks as a fresh draft reorder', function (): vo
     expect($duplicateTask->id)->toBe($duplicate->id)
         ->and($duplicateTask->name)->toBe('Carton')
         ->and((float) $duplicateTask->quantity)->toBe(100.0)
-        ->and((float) $duplicateTask->subtotal)->toBe(1000.0)
-        ->and($duplicateTask->paper)->toBe([['inventory_item_id' => 5, 'required_quantity' => 20]])
-        ->and($duplicateTask->deliverables)->toBe([['label' => 'Dieline', 'type' => 'artwork']])
+        ->and($duplicateTask->subtotal)->toBeNull()
+        ->and($duplicateTask->paper)->toBeNull()
+        ->and($duplicateTask->deliverables)->toBeNull()
         ->and($duplicateTask->designer_id)->toBeNull()
         ->and($duplicateTask->typist_id)->toBeNull()
         ->and((string) $duplicateTask->status)->toBe('draft')
@@ -81,9 +87,8 @@ it('registers reorder actions where job orders are managed', function (): void {
         ->toContain('public static function make(bool $includeDelete = true): ActionGroup')
         ->toContain('ActionGroup::make(array_filter([')
         ->toContain("Action::make('reorder')")
-        ->toContain('DuplicateJobOrder::class')
         ->toContain("in_array((string) \$record->status, ['completed', 'cancelled'], true)")
-        ->toContain("JobOrderResource::getUrl('edit', ['record' => \$duplicate])")
+        ->toContain("JobOrderResource::getUrl('create', ['reorder' => \$record->id])")
         ->and(file_get_contents(app_path('Filament/Resources/JobOrders/Tables/JobOrdersTable.php')))
         ->toContain('JobOrderActions::make()')
         ->and(file_get_contents(app_path('Filament/Resources/JobOrders/Pages/EditJobOrder.php')))
@@ -92,4 +97,21 @@ it('registers reorder actions where job orders are managed', function (): void {
         ->and(file_get_contents(app_path('Filament/Resources/JobOrders/Pages/ViewJobOrder.php')))
         ->toContain('JobOrderActions::make()')
         ->not->toContain("Action::make('reorder')");
+});
+
+it('opens customer history and allows the operator to leave the repeat without saving', function (): void {
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
+    $this->actingAs(User::factory()->create(['role' => UserRole::Admin]));
+    $source = JobOrder::factory()->create(['status' => 'completed', 'name' => 'Repeat labels', 'job_type' => 'labels',
+        'production_mode' => 'make_to_order', 'partner_id' => Partner::factory()->create(['is_customer' => true])->id,
+        'quantity' => 200, 'subtotal' => 1600]);
+    Livewire::test(CreateJobOrder::class)->assertActionHidden('history')
+        ->set('data.partner_id', $source->partner_id)->assertActionVisible('history')
+        ->set('data.partner_id', null)->assertActionHidden('history')
+        ->set('data.partner_id', $source->partner_id)->callAction('history', ['job' => $source->id])
+        ->assertRedirect(JobOrderResource::getUrl('create', ['reorder' => $source->id]));
+    Livewire::withQueryParams(['reorder' => $source->id])->test(CreateJobOrder::class)
+        ->assertSet('data.quantity', 200)->assertSet('data.unit_price', null)
+        ->assertSee('Reuse 8')->set('data.quantity', 400)->assertSee('Cancel')->assertSeeHtml('window.history.back()');
+    expect(JobOrder::count())->toBe(1)->and($source->refresh()->quantity)->toBe(200);
 });

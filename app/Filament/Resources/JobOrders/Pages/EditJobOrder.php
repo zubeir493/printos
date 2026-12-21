@@ -4,7 +4,8 @@ namespace App\Filament\Resources\JobOrders\Pages;
 
 use App\Filament\Resources\JobOrders\Actions\JobOrderActions;
 use App\Filament\Resources\JobOrders\JobOrderResource;
-use App\Services\JobOrders\JobOrderCalculationService;
+use App\Filament\Support\PanelAccess;
+use App\Services\JobOrders\JobDraft;
 use App\Services\JobOrders\JobProductionCosting;
 use App\Services\JobOrders\JobSpecificationNormalizer;
 use Filament\Resources\Pages\EditRecord;
@@ -13,11 +14,20 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
-use Illuminate\Validation\ValidationException;
 
 class EditJobOrder extends EditRecord
 {
+    use ReviewsJobEstimate;
+
     protected static string $resource = JobOrderResource::class;
+
+    public function mount(int|string $record): void
+    {
+        parent::mount($record);
+        if (request()->boolean('review')) {
+            $this->reviewEstimate();
+        }
+    }
 
     public function getTitle(): string|Htmlable
     {
@@ -34,46 +44,20 @@ class EditJobOrder extends EditRecord
         $rawServices = is_array($data['services'] ?? null) ? $data['services'] : [];
         $data['services'] = app(JobSpecificationNormalizer::class)->forForm($jobType, $rawServices);
 
-        return $data;
+        $data['services'] = app(JobDraft::class)->publicServices($data['services']);
+
+        return Arr::only($data, [
+            'name', 'production_mode', 'partner_id', 'job_type', 'quantity', 'size', 'services', 'paper',
+            'deliverables', 'instructions', 'remarks', 'submission_date', 'proof_due_date', 'production_due_date',
+            ...(PanelAccess::canSeeMoneyValues() ? ['due_date', 'cost_estimate_id', 'source_estimate_id', 'subtotal', 'tax_amount', 'total'] : []),
+        ]);
     }
 
-    /**
-     * @param  array<string, mixed>  $data
-     * @return array<string, mixed>
-     */
-    protected function mutateFormDataBeforeSave(array $data): array
+    protected function afterSave(): void
     {
-        $normalizer = app(JobSpecificationNormalizer::class);
-        $jobType = (string) ($data['job_type'] ?? $this->getRecord()->job_type ?? 'packages');
-        $rawServices = is_array($data['services'] ?? null) ? $data['services'] : [];
-
-        $errors = $normalizer->validate($jobType, $rawServices);
-        if ($errors !== []) {
-            $prefixed = [];
-            foreach ($errors as $field => $message) {
-                $prefixed["data.{$field}"] = $message;
-            }
-            throw ValidationException::withMessages($prefixed);
-        }
-
-        $existing = is_array($this->getRecord()->services) ? $this->getRecord()->services : null;
-        $data['services'] = $normalizer->sanitizeForSave($jobType, $rawServices, $existing);
-
-        if (($data['services']['costing_version'] ?? null) === 'sheetfed-v2'
-            && blank($data['cost_estimate_id'] ?? null)
-            && ($data['production_mode'] ?? $this->getRecord()->production_mode) === 'make_to_order') {
-            $preview = app(JobOrderCalculationService::class)->preview([
-                ...$data,
-                'services' => $data['services'],
-            ]);
-            $data['machine_plan'] = $preview['machine_plan'];
-            $data['calculation_snapshot'] = $preview['calculation_snapshot'];
-            if ($preview['is_complete']) {
-                $data['estimated_production_costs'] = $preview['estimated_production_costs'];
-            }
-        }
-
-        return $data;
+        $this->reviewedServices = [];
+        $this->record->refresh();
+        $this->fillForm();
     }
 
     protected function handleRecordUpdate(Model $record, array $data): Model
@@ -81,8 +65,20 @@ class EditJobOrder extends EditRecord
         return DB::transaction(function () use ($record, $data): Model {
             $locked = $record->newQuery()->lockForUpdate()->findOrFail($record->getKey());
             Gate::authorize('update', $locked);
-            $changeEstimate = array_key_exists('cost_estimate_id', $data);
+            $data = app(JobDraft::class)->attributes($data, $locked, $this->reviewedServices);
+            $changeEstimate = array_key_exists('cost_estimate_id', $data) && (int) $data['cost_estimate_id'] !== (int) $locked->cost_estimate_id;
+            if ($changeEstimate && blank($data['cost_estimate_id']) && $locked->cost_estimate_id) {
+                $data['source_estimate_id'] = $locked->cost_estimate_id;
+                $locked->cost_estimate_id = null;
+                $locked->estimated_production_costs = null;
+                $locked->cost_reviewed_at = $locked->cost_reviewed_by = null;
+                $changeEstimate = false;
+            }
             $estimateId = Arr::pull($data, 'cost_estimate_id');
+            if ($locked->cost_reviewed_at && array_key_exists('estimated_production_costs', $data)
+                && ($data['estimated_production_costs'] != $locked->estimated_production_costs || $locked->subtotal != ($data['subtotal'] ?? $locked->subtotal))) {
+                $locked->cost_reviewed_at = $locked->cost_reviewed_by = null;
+            }
             $locked->update($data);
             if ($changeEstimate) {
                 app(JobProductionCosting::class)->useEstimate($locked, filled($estimateId) ? (int) $estimateId : null);
@@ -94,7 +90,7 @@ class EditJobOrder extends EditRecord
 
     protected function getHeaderActions(): array
     {
-        return [
+        return $this->jobBrief !== null ? [] : [
             JobOrderActions::make(includeDelete: true),
         ];
     }

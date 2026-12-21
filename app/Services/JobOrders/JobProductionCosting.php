@@ -128,18 +128,15 @@ class JobProductionCosting
             if ($estimateId !== null && ! $estimate) {
                 throw ValidationException::withMessages(['cost_estimate_id' => 'Select a finalized estimate for this job’s product, quantity and customer.']);
             }
-            $attributes = [
-                'cost_estimate_id' => $estimate?->id,
-                'source_estimate_id' => $estimate?->id ?? $locked->source_estimate_id,
-                'estimated_production_costs' => $estimate ? $this->estimateCosts($estimate) : null,
-                'cost_reviewed_at' => null,
-                'cost_reviewed_by' => null,
-            ];
-            if ($estimate && $estimate->formula_version === 'sheetfed-v2') {
-                $projected = app(JobOrderCalculationService::class)->projectEstimate($estimate);
-                $attributes['machine_plan'] = $projected['machine_plan'];
-                $attributes['calculation_snapshot'] = $projected['calculation_snapshot'];
+            if ($estimate) {
+                app(JobOrderCalculationService::class)->applyEstimateToDraft($locked, $estimate);
+
+                return;
             }
+            $attributes = [
+                'cost_estimate_id' => null, 'estimated_production_costs' => null,
+                'cost_reviewed_at' => null, 'cost_reviewed_by' => null,
+            ];
             $locked->forceFill($attributes)->save();
         }, attempts: 3);
         $job->refresh();

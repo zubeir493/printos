@@ -91,7 +91,8 @@ class CostEstimateService
                 'issue_date' => $data['issue_date'] ?? now(),
                 'expiry_date' => $data['expiry_date'] ?? $estimate->deadline ?? now()->addDays(15),
                 'remarks' => $estimate->remarks,
-                'subtotal' => $estimate->subtotal + $estimate->overhead_amount + $estimate->profit_amount - $estimate->discount_amount,
+                'subtotal' => $estimate->calculation_snapshot['commercial']['net_sell']
+                    ?? ($estimate->subtotal + $estimate->overhead_amount + $estimate->profit_amount - $estimate->discount_amount),
                 'tax_amount' => $estimate->tax_amount,
                 'total' => $estimate->total,
                 'status' => 'draft',

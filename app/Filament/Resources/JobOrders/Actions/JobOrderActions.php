@@ -16,7 +16,6 @@ use App\Models\Payment;
 use App\Models\PurchaseOrder;
 use App\Models\Warehouse;
 use App\Services\InvoiceGeneratorService;
-use App\Services\JobOrders\DuplicateJobOrder;
 use App\Services\JobOrders\JobOrderWorkflow;
 use App\Services\MaterialIssueService;
 use App\Services\ReturnJobMaterials;
@@ -91,20 +90,7 @@ class JobOrderActions
             ->visible(fn ($record = null): bool => is_object($record)
                 && Permissions::allows('job-orders', 'reorder', PanelAccess::legacyRoleIs('admin', 'operations'))
                 && in_array((string) $record->status, ['completed', 'cancelled'], true))
-            ->requiresConfirmation()
-            ->modalHeading('Reorder this job order?')
-            ->modalDescription('This creates a new draft job order with the same specifications and current dates.')
-            ->action(function ($record) {
-                $duplicate = app(DuplicateJobOrder::class)->handle($record);
-
-                Notification::make()
-                    ->title('Job order duplicated')
-                    ->body("Created {$duplicate->job_order_number}.")
-                    ->success()
-                    ->send();
-
-                return redirect(JobOrderResource::getUrl('edit', ['record' => $duplicate]));
-            });
+            ->url(fn (JobOrder $record): string => JobOrderResource::getUrl('create', ['reorder' => $record->id]));
     }
 
     public static function print(): Action

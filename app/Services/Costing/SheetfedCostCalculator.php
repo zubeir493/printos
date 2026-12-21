@@ -5,11 +5,21 @@ namespace App\Services\Costing;
 use App\Models\InventoryItem;
 use App\Models\Machine;
 use App\Models\Setting;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 
 class SheetfedCostCalculator implements CostingCalculator
 {
     public function __construct(private SheetLayoutCalculator $layouts, private EstimatorRequestContext $sources) {}
+
+    /** The physical layout stays fixed when rates and order quantities change. */
+    public static function layoutGeometry(array $layout): array
+    {
+        return Arr::only($layout, [
+            'key', 'ups', 'cuts_per_parent', 'sheet_width_mm', 'sheet_height_mm', 'parent_width_mm', 'parent_height_mm',
+            'cell_width_mm', 'cell_height_mm', 'left_mm', 'top_mm', 'gap_mm', 'imposition_id', 'placements', 'source_geometry',
+        ]);
+    }
 
     public function calculate(array $data, bool $fresh = true): CostingResult
     {
@@ -47,6 +57,7 @@ class SheetfedCostCalculator implements CostingCalculator
             $context['diagnostics'][] = 'Add the paper or board components for this product.';
         }
         $this->validateRoute($type, $product, $components, $finishing, $machines, $context);
+        $context['valid_geometry'] = $context['diagnostics'] === [];
         if (! ($product['consumables_confirmed'] ?? false)) {
             $context['diagnostics'][] = 'Review and confirm all required consumables and tooling, including glue, wire, dies, film and packing.';
         }
@@ -152,6 +163,48 @@ class SheetfedCostCalculator implements CostingCalculator
         return $imposition ? array_values(array_filter($layouts, fn (array $layout): bool => $layout['sheet_width_mm'] === (float) $imposition->paper_width && $layout['sheet_height_mm'] === (float) $imposition->paper_height)) : $layouts;
     }
 
+    /**
+     * Price each feasible press and grid against the selected finishing route.
+     * A hypothetical layout confirmation is local to the comparison only.
+     *
+     * @return list<array{machine_id:int, name:string, layout:array, cost:float}>
+     */
+    public function cartonOptions(array $data): array
+    {
+        $services = $data['services'] ?? [];
+        $product = [...($services['product'] ?? []), 'family' => 'packages'];
+        $components = $services['components'] ?? [];
+        $key = collect($components)->search(fn (array $row): bool => ($row['role'] ?? 'stock') === 'stock');
+        if (($data['job_type'] ?? null) !== 'packages' || $key === false || empty($components[$key]['material_id'])) {
+            return [];
+        }
+
+        $component = $components[$key];
+        unset($component['confirmed_geometry']);
+        $operation = (int) ($component['front_colors'] ?? 0) + (int) ($component['back_colors'] ?? 0) > 0 ? 'printing' : 'cutting';
+        $options = [];
+        foreach ($this->suggestLayoutMachines($component, $product, $operation) as $press) {
+            $candidate = $component;
+            if (($component['machine_id'] ?? null) != $press['machine_id']) {
+                foreach (['hourly_rate_override', 'speed_override', 'setup_minutes_override', 'setup_waste_override', 'waste_percent_override', 'machine_override_reason'] as $field) {
+                    unset($candidate[$field]);
+                }
+            }
+            $candidate['machine_id'] = $press['machine_id'];
+            $candidate['layout_confirmed'] = true;
+            foreach (array_slice($this->layoutCandidates($candidate, $product), 0, 12) as $layout) {
+                $candidate['layout_key'] = $layout['key'];
+                $data['services']['components'][$key] = $candidate;
+                $result = $this->calculate($data, fresh: false);
+                if ($result->isComplete()) {
+                    $options[] = [...$press, 'layout' => collect($result->layouts)->firstWhere('role', 'stock'), 'cost' => $result->commercial['production_cost']];
+                }
+            }
+        }
+
+        return collect($options)->sortBy('cost')->values()->all();
+    }
+
     private function component(array $component, array $product, int $products, string $type, Collection $items, Collection $machines, array $finishing, array &$context): void
     {
         $role = (string) ($component['role'] ?? 'stock');
@@ -178,6 +231,7 @@ class SheetfedCostCalculator implements CostingCalculator
             return;
         }
         if ($printed && ($stock->printable_sides === null || (int) $stock->printable_sides < ($back > 0 ? 2 : 1))) {
+            $context['valid_geometry'] = false;
             $context['diagnostics'][] = "{$label}: confirm the stock's printable sides.";
         }
         if ($type === 'stickers' && $role === 'stock' && ! $stock->is_self_adhesive) {
@@ -187,13 +241,16 @@ class SheetfedCostCalculator implements CostingCalculator
             return;
         }
         if (! $this->materialFitsMachine($stock, $machine)) {
+            $context['valid_geometry'] = false;
             $context['diagnostics'][] = "{$label}: stock GSM or thickness is outside the machine's configured limits.";
         }
         $grainAxis = $component['grain_axis'] ?? ($type === 'books' ? 'height' : 'any');
         if ($grainAxis !== 'any' && ! in_array($stock->grain_direction, ['long', 'short', 'none'], true)) {
+            $context['valid_geometry'] = false;
             $context['diagnostics'][] = "{$label}: set the stock grain direction before confirming a grain-sensitive layout.";
         }
         if (! ($component['layout_confirmed'] ?? false)) {
+            $context['valid_geometry'] = false;
             $context['diagnostics'][] = "{$label}: review and confirm the sheet layout and finishing allowances.";
         }
         $groups = [['pages' => 0, 'forms' => 1]];
@@ -226,7 +283,12 @@ class SheetfedCostCalculator implements CostingCalculator
             if (filled($component['dieline_imposition_id'] ?? null)) {
                 $layout = $this->importImposition($component, $layout, $machine, $context, $label);
             }
+            if (isset($component['confirmed_geometry']) && $component['confirmed_geometry'] != self::layoutGeometry($layout)) {
+                $context['valid_geometry'] = false;
+                $context['diagnostics'][] = "{$label}: stock, tooling or sheet dimensions changed. Review and confirm the new layout.";
+            }
             if ($type === 'packages' && empty($component['dieline_imposition_id']) && ! ($component['blank_dimensions_confirmed'] ?? false)) {
+                $context['valid_geometry'] = false;
                 $context['diagnostics'][] = "{$label}: enter and confirm the measured flat blank including flaps and glue tabs, or choose a completed dieline layout.";
             }
             $forms = $group['forms'];
@@ -248,6 +310,7 @@ class SheetfedCostCalculator implements CostingCalculator
                 : ['sheets' => $neededSheets, 'impressions' => 0, 'ink_color_sheets' => 0, 'plates' => 0, 'passes' => 0];
             $materialWaste = (float) ($component['material_waste_percent'] ?? $stock->default_waste_percent ?? 0);
             if ($materialWaste < 0 || $materialWaste >= 100) {
+                $context['valid_geometry'] = false;
                 $context['diagnostics'][] = "{$label}: material handling waste must be between 0 and less than 100%.";
                 $materialWaste = 0;
             }
@@ -255,6 +318,7 @@ class SheetfedCostCalculator implements CostingCalculator
             if ($layout['cuts_per_parent'] > 1) {
                 $precut = $machines->get($component['precut_machine_id'] ?? null);
                 if ($precut?->operation_type !== 'cutting') {
+                    $context['valid_geometry'] = false;
                     $context['diagnostics'][] = "{$label}: select a parent-sheet cutting machine for this layout.";
                 } else {
                     $parentSheets = $this->finishingStage(['name' => "{$label} · parent cutting", 'machine_id' => $precut->id, 'basis' => 'sheets', 'sequence' => -1], $parentSheets, $machines, [...$layout, 'sheet_width_mm' => $layout['parent_width_mm'], 'sheet_height_mm' => $layout['parent_height_mm']], $context);
@@ -264,12 +328,13 @@ class SheetfedCostCalculator implements CostingCalculator
             $sheetWeightKg = $layout['parent_width_mm'] * $layout['parent_height_mm'] / 1000000 * (float) $stock->gsm / 1000;
             $stockQuantity = in_array($stockUnit, ['kg', 'kilogram', 'kilograms'], true) ? $parentSheets * $sheetWeightKg : $parentSheets;
             if ($stockQuantity <= 0) {
+                $context['valid_geometry'] = false;
                 $context['diagnostics'][] = "{$label}: stock priced by weight requires GSM and parent-sheet dimensions.";
             }
             $this->materialLine($label, $stock, $stockQuantity, $component, $context, ['parent_sheets' => $parentSheets, 'cost_basis' => 'base_unit']);
             $areaPerSheet = $layout['sheet_width_mm'] * $layout['sheet_height_mm'] / 1000000;
             $context['layouts'][] = [
-                ...$layout, 'role' => $role, 'label' => $label, 'signature_pages' => $group['pages'], 'forms' => $forms,
+                ...$layout, 'verified' => $context['valid_geometry'], 'role' => $role, 'label' => $label, 'signature_pages' => $group['pages'], 'forms' => $forms,
                 'net_press_sheets' => $netSheets, 'gross_press_sheets' => $press['sheets'], 'parent_sheets' => $parentSheets,
                 'waste_sheets' => $press['sheets'] - $netSheets, 'gross_sheet_area_m2' => $press['sheets'] * $areaPerSheet,
                 'plates' => $press['plates'], 'passes' => $press['passes'], 'machine_name' => $machine->name,
@@ -386,18 +451,22 @@ class SheetfedCostCalculator implements CostingCalculator
             return $output;
         }
         if ($machine->operation_type === 'printing') {
+            $context['valid_geometry'] = false;
             $context['diagnostics'][] = "{$label}: choose a finishing machine rather than a printing press.";
         }
         $basis = $row['basis'] ?? 'products';
         $validUnits = $basis === 'products' ? ['products_per_hour'] : ['sheets_per_hour', 'm2_per_hour'];
         if (! in_array($machine->speed_unit, $validUnits, true)) {
+            $context['valid_geometry'] = false;
             $context['diagnostics'][] = "{$label}: machine speed unit does not match the operation basis.";
         }
         if ($layout && ((float) $machine->max_sheet_width_mm <= 0 || (float) $machine->max_sheet_height_mm <= 0)) {
+            $context['valid_geometry'] = false;
             $context['diagnostics'][] = "{$label}: configure the finishing machine's maximum sheet dimensions.";
         }
         if ($layout && filled($machine->max_sheet_width_mm) && ! $this->layouts->fitsMachine($layout['sheet_width_mm'], $layout['sheet_height_mm'], $machine->toArray())
             && ! $this->layouts->fitsMachine($layout['sheet_height_mm'], $layout['sheet_width_mm'], $machine->toArray())) {
+            $context['valid_geometry'] = false;
             $context['diagnostics'][] = "{$label}: the press sheet does not fit this finishing machine.";
         }
         $waste = $this->wasteRate($machine, $row, $context, $label);
@@ -419,6 +488,7 @@ class SheetfedCostCalculator implements CostingCalculator
     private function machineReady(?Machine $machine, ?string $operation, array $overrides, array &$context, string $label): bool
     {
         if (! $machine || ! $machine->is_active) {
+            $context['valid_geometry'] = false;
             $context['diagnostics'][] = "{$label}: select an active machine.";
 
             return false;
@@ -433,9 +503,11 @@ class SheetfedCostCalculator implements CostingCalculator
             $context['diagnostics'][] = "{$label}: give a reason for estimate-only machine overrides.";
         }
         if ((float) ($overrides['setup_minutes_override'] ?? $machine->setup_time_minutes) < 0 || (float) ($overrides['setup_waste_override'] ?? $machine->setup_waste) < 0) {
+            $context['valid_geometry'] = false;
             $context['diagnostics'][] = "{$label}: setup time and waste cannot be negative.";
         }
         if ((int) $machine->perfecting_colors_per_side * 2 > (int) $machine->color_units) {
+            $context['valid_geometry'] = false;
             $context['diagnostics'][] = "{$label}: perfecting capacity exceeds the press's available printing units.";
         }
         if (! $machine->costing_configured) {
@@ -443,8 +515,11 @@ class SheetfedCostCalculator implements CostingCalculator
         }
         if ((float) ($overrides['hourly_rate_override'] ?? $machine->hourly_cost) <= 0 || (float) ($overrides['speed_override'] ?? $machine->production_speed) <= 0) {
             $context['diagnostics'][] = "{$label}: enter a positive hourly rate and effective production speed.";
+            if ((float) ($overrides['speed_override'] ?? $machine->production_speed) <= 0) {
+                $context['valid_geometry'] = false;
 
-            return false;
+                return false;
+            }
         }
         if ($operation === 'printing' && ($machine->speed_unit !== 'sheets_per_hour' || (int) $machine->color_units < 1)) {
             $context['diagnostics'][] = "{$label}: set press color units and speed in sheets per hour.";
@@ -474,6 +549,7 @@ class SheetfedCostCalculator implements CostingCalculator
     {
         $waste = (float) ($overrides['waste_percent_override'] ?? $machine->run_waste_percent);
         if ($waste < 0 || $waste >= 100) {
+            $context['valid_geometry'] = false;
             $context['diagnostics'][] = "{$label}: running waste must be at least 0% and less than 100%.";
 
             return 0;
@@ -611,6 +687,7 @@ class SheetfedCostCalculator implements CostingCalculator
             || (float) $imposition->paper_width !== $layout['sheet_width_mm'] || (float) $imposition->paper_height !== $layout['sheet_height_mm']
             || (float) $imposition->margin < max((float) $machine->gripper_margin_mm, (float) $machine->side_margin_mm, (float) $machine->trailing_margin_mm)
             || count($imposition->placements ?? []) !== (int) $imposition->copies) {
+            $context['valid_geometry'] = false;
             $context['diagnostics'][] = "{$label}: the completed dieline layout must match the selected press sheet and clear all machine margins.";
 
             return $layout;
@@ -643,6 +720,9 @@ class SheetfedCostCalculator implements CostingCalculator
         $overhead = EstimateArithmetic::sum([max(0, $overheadFixed), EstimateArithmetic::amount($subtotal, max(0, $overheadPercent) / 100)]);
         $fullCost = EstimateArithmetic::sum([$subtotal, $overhead]);
         $vatRate = $settings->vat_enabled ? (float) $settings->vat_rate : 0;
+        if ($isAgreed && $agreedUnitPrice === null && $agreedNetTotal === null) {
+            $context['diagnostics'][] = 'Enter the agreed price or select a pricing method.';
+        }
         $complete = $context['diagnostics'] === [];
 
         if ($isAgreed) {
@@ -703,6 +783,7 @@ class SheetfedCostCalculator implements CostingCalculator
             settingsSnapshot: ['vat_enabled' => $settings->vat_enabled, 'vat_rate' => $vatRate, 'currency_code' => $settings->currency_code, 'machine_rate_includes_shop_overhead' => true, 'material_cost_basis' => 'weighted_average', 'rounding' => 'half_up_per_line_2dp'],
             formulaVersion: 'sheetfed-v2', diagnostics: array_values(array_unique($context['diagnostics'])), layouts: $context['layouts'], operations: $context['operations'],
             commercial: [
+                'price_pending' => $isAgreed ? ! $hasAgreedAmount : ! $complete,
                 'pricing_mode' => $mode,
                 'target_percent' => $isAgreed ? null : $profitPercent,
                 'agreed_unit_price' => $isAgreed ? $agreedUnitPrice : null,

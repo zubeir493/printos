@@ -342,7 +342,7 @@ it('keeps order workflow copy and colors consistent', function (): void {
         ->not->toContain('Panton No')
         ->toContain('Payment method')
         ->toContain('Pieces per sheet')
-        ->toContain('Pantone 1', 'Pantone 2', 'Pantone 3');
+        ->toContain('Pantone codes', 'Process channels', 'Custom');
 
     expect(JobOrderActions::issueMaterials()->getLabel())->toBe('Issue Materials');
     expect(JobOrderActions::returnMaterials()->getLabel())->toBe('Return Materials');

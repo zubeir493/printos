@@ -57,7 +57,7 @@ class JobOrderObserver
                 ]);
             }
         }
-        if ($jobOrder->isDirty('subtotal') && ! $jobOrder->proforma_task_id && ! $jobOrder->isDirty('tax_amount')) {
+        if ($jobOrder->isDirty('subtotal') && ! $jobOrder->cost_estimate_id && ! $jobOrder->proforma_task_id && ! $jobOrder->isDirty('tax_amount')) {
             $settings = Setting::getSettings();
             $jobOrder->tax_amount = round((float) $jobOrder->subtotal * ($settings->vat_enabled ? (float) $settings->vat_rate / 100 : 0), 2);
         }

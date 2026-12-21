@@ -518,6 +518,11 @@ class JobOrder extends Model
         if (! $this->uses_production_ticket) {
             return $issues;
         }
+        if ($this->job_type === 'packages' && ($this->services['costing_version'] ?? null) === 'sheetfed-v2'
+            && (! $this->calculation_snapshot || ! empty($this->calculation_snapshot['diagnostics'])
+                || ($this->calculation_snapshot['layout_verified'] ?? true) === false)) {
+            $issues[] = 'Review estimate and confirm the carton layout, tooling and rates.';
+        }
         if (blank($this->production_due_date)) {
             $issues[] = 'Set the production due date.';
         }

@@ -2,15 +2,18 @@
 
 namespace App\Services\JobOrders;
 
+use App\Filament\Support\PanelAccess;
 use App\Models\CostEstimate;
 use App\Models\Dieline;
 use App\Models\DielineImposition;
 use App\Models\InventoryBalance;
 use App\Models\JobOrder;
 use App\Services\Costing\CostingResult;
+use App\Services\Costing\EstimateArithmetic;
 use App\Services\Costing\EstimatorRecipe;
 use App\Services\Costing\SheetfedCostCalculator;
 use App\Support\WarehouseAccess;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
@@ -45,16 +48,16 @@ class JobOrderCalculationService
             $primary['front_colors'] = $inkInfo['front_colors'];
             $primary['back_colors'] = $inkInfo['back_colors'];
 
-            if (blank($primary['width_mm'] ?? null) && filled($product['measured_blank_width_mm'] ?? null)) {
+            if (filled($product['measured_blank_width_mm'] ?? null) && empty($primary['dieline_imposition_id'])) {
                 $primary['width_mm'] = (float) $product['measured_blank_width_mm'];
             }
-            if (blank($primary['height_mm'] ?? null) && filled($product['measured_blank_height_mm'] ?? null)) {
+            if (filled($product['measured_blank_height_mm'] ?? null) && empty($primary['dieline_imposition_id'])) {
                 $primary['height_mm'] = (float) $product['measured_blank_height_mm'];
             }
-            if (! array_key_exists('blank_dimensions_confirmed', $primary) && array_key_exists('blank_dimensions_confirmed', $product)) {
+            if (array_key_exists('blank_dimensions_confirmed', $product) && empty($primary['dieline_imposition_id'])) {
                 $primary['blank_dimensions_confirmed'] = (bool) $product['blank_dimensions_confirmed'];
             }
-            if (blank($primary['dieline_imposition_id'] ?? null) && filled($product['dieline_imposition_id'] ?? null)) {
+            if (! array_key_exists('dieline_imposition_id', $primary) && filled($product['dieline_imposition_id'] ?? null)) {
                 $primary['dieline_imposition_id'] = (int) $product['dieline_imposition_id'];
             }
 
@@ -90,11 +93,22 @@ class JobOrderCalculationService
         $result = $this->calculator->calculate($normalized, fresh: true);
         $availability = $this->overlayAvailability($result->materialConsumption, $warehouseId);
         $projection = $this->projectResult($result, [
+            'quantity' => $normalized['quantity'],
             'job_type' => $normalized['job_type'],
             'services' => $normalized['services'],
             'availability' => $availability,
             'source_estimate_id' => $jobData['source_estimate_id'] ?? $jobData['cost_estimate_id'] ?? null,
         ]);
+
+        if ($normalized['job_type'] === 'packages') {
+            $verified = count($result->layouts) === count($normalized['services']['components'])
+                && $result->layouts !== [] && collect($result->layouts)->every('verified', true);
+            $projection['calculation_snapshot']['layout_verified'] = $verified;
+            if (! $verified) {
+                $projection['paper'] = $projection['machine_plan'] = $availability = [];
+                $projection['calculation_snapshot']['material_consumption'] = [];
+            }
+        }
 
         return [
             'result' => $result,
@@ -125,7 +139,8 @@ class JobOrderCalculationService
         );
 
         return [
-            ...collect($preview)->except(['estimated_production_costs', 'subtotal', 'tax_amount', 'total', 'commercial', 'result'])->all(),
+            ...collect($preview)->except(['estimated_production_costs', 'subtotal', 'tax_amount', 'total', 'commercial', 'result', 'calculation_snapshot', 'warnings', 'fingerprint'])->all(),
+            'layouts' => array_map(fn (array $layout): array => Arr::except($layout, ['score', 'alternatives']), $preview['layouts'] ?? []),
             'machine_plan' => $sanitizedPlan,
         ];
     }
@@ -155,6 +170,7 @@ class JobOrderCalculationService
             : (float) ($result->subtotal + $result->overheadAmount + $result->profitAmount - $result->discountAmount);
 
         $fingerprint = hash('sha256', json_encode([
+            'quantity' => $context['quantity'] ?? null,
             'formula_version' => $result->formulaVersion,
             'job_type' => $jobType,
             'services' => $services,
@@ -178,13 +194,14 @@ class JobOrderCalculationService
             'commercial' => $result->commercial,
             'calculation_snapshot' => [
                 'formula_version' => $result->formulaVersion,
+                'quantity' => $context['quantity'] ?? null,
                 'fingerprint' => $fingerprint,
                 'source_estimate_id' => $context['source_estimate_id'] ?? null,
                 'diagnostics' => $result->diagnostics,
                 'layouts' => $result->layouts,
                 'operations' => $result->operations,
                 'commercial' => $result->commercial,
-                'material_consumption' => $result->materialConsumption,
+                'material_consumption' => $materialsSource,
                 'machine_usage' => $result->machineUsage,
                 'settings_snapshot' => $result->settingsSnapshot,
                 'calculated_at' => now()->toIso8601String(),
@@ -233,10 +250,13 @@ class JobOrderCalculationService
             ],
         );
 
+        $availability = $this->overlayAvailability($result->materialConsumption);
         $projected = $this->projectResult($result, [
+            'quantity' => $estimate->quantity,
             'job_type' => $estimate->job_type,
             'services' => $services,
             'source_estimate_id' => $estimate->id,
+            'availability' => $availability,
         ]);
 
         // Ensure sheetfed-v2 uses commercial net_sell rather than raw cost subtotal.
@@ -247,7 +267,47 @@ class JobOrderCalculationService
             );
         }
 
+        $projected['availability'] = $availability;
+
         return $projected;
+    }
+
+    /**
+     * Only replace rows generated by a previous calculation. A manual line for
+     * the same stock might already include the estimate, so never sum by guess.
+     *
+     * @return list<array<string,mixed>>
+     */
+    public function reconcilePaper(array $existing, array $calculated, bool $replaceAmbiguous = false): array
+    {
+        $remaining = collect($calculated)->keyBy('inventory_item_id');
+        $manual = [];
+        foreach ($existing as $row) {
+            $id = $row['inventory_item_id'] ?? null;
+            if (! $id) {
+                continue;
+            }
+            $reserve = (float) ($row['reserve_quantity'] ?? 0);
+            if (($row['source'] ?? null) !== 'calculation') {
+                if (! $remaining->has($id) || ($row['source'] ?? null) === 'manual') {
+                    $manual[] = $row;
+
+                    continue;
+                }
+                if (! $replaceAmbiguous) {
+                    throw ValidationException::withMessages(['data.paper' => 'This stock has an older manual requirement. Review the materials and choose whether to use the calculated quantity.']);
+                }
+            }
+            if ($remaining->has($id)) {
+                $next = $remaining->get($id);
+                $next['reserve_quantity'] += $reserve;
+                $remaining->put($id, $next);
+            } elseif ($reserve > 0) {
+                $manual[] = [...$row, 'required_quantity' => 0, 'source' => 'manual'];
+            }
+        }
+
+        return [...$remaining->values()->all(), ...$manual];
     }
 
     /**
@@ -260,6 +320,7 @@ class JobOrderCalculationService
         return DB::transaction(function () use ($job, $estimate, $options): JobOrder {
             $locked = JobOrder::query()->lockForUpdate()->findOrFail($job->id);
             Gate::authorize('editCostWorksheet', [$locked, 'link_cost_estimate']);
+            abort_unless(PanelAccess::canSeeMoneyValues(), 403);
 
             if (! in_array((string) $locked->status, ['draft', 'design'], true) || filled($locked->proforma_task_id)) {
                 throw ValidationException::withMessages([
@@ -267,16 +328,19 @@ class JobOrderCalculationService
                 ]);
             }
 
-            if ($estimate->status === 'draft') {
+            $estimate = CostEstimate::query()->with('lines')->lockForUpdate()->findOrFail($estimate->id);
+            if ($locked->pricingIsLocked() || ! in_array($estimate->status, ['finalized', 'converted'], true)) {
                 throw ValidationException::withMessages([
                     'cost_estimate_id' => 'Finalize the estimate before applying it to a job order.',
                 ]);
             }
 
             $conflicts = $this->estimateConflicts($locked, $estimate);
-            if ($conflicts !== [] && ! ($options['allow_conflict'] ?? false)) {
+            if ($conflicts !== [] && (! ($options['allow_conflict'] ?? false)
+                || $estimate->job_type !== $locked->job_type || $estimate->quantity !== $locked->quantity
+                || ($estimate->partner_id && $estimate->partner_id !== $locked->partner_id))) {
                 throw ValidationException::withMessages([
-                    'cost_estimate_id' => implode(' ', $conflicts).' Confirm conflict override to apply.',
+                    'cost_estimate_id' => implode(' ', $conflicts).' Choose a matching estimate or review the draft specification.',
                 ]);
             }
 
@@ -298,28 +362,32 @@ class JobOrderCalculationService
                 'cost_reviewed_by' => null,
             ];
 
-            if ($replaceExisting || blank($locked->size)) {
-                $attributes['size'] = $projected['size'] ?? $locked->size;
-            }
-            if ($replaceExisting || empty($locked->paper)) {
-                $attributes['paper'] = $projected['paper'];
-            }
-            if ($replaceExisting || empty($locked->deliverables)) {
+            if ($estimate->formula_version === 'sheetfed-v2') {
+                $attributes['size'] = $replaceExisting || blank($locked->size) ? ($projected['size'] ?: $locked->size) : $locked->size;
+                $attributes['paper'] = $this->reconcilePaper($locked->paper ?? [], $projected['paper'], $replaceExisting);
                 $attributes['deliverables'] = $mergedDeliverables;
-            }
-
-            if (! $locked->isInternal() && ! $locked->pricingIsLocked() && ($replaceExisting || (float) $locked->subtotal <= 0)) {
-                $attributes['subtotal'] = $projected['subtotal'];
-                $attributes['tax_amount'] = $projected['tax_amount'];
-                $attributes['total'] = $projected['total'];
-            }
-
-            if (($replaceExisting || empty($locked->services)) && is_array($estimate->services)) {
-                $attributes['services'] = $this->normalizer->sanitizeForSave(
-                    (string) $locked->job_type,
-                    $estimate->services,
-                    is_array($locked->services) ? $locked->services : null,
-                );
+                $services = $this->normalizer->sanitizeForSave($locked->job_type, $estimate->services);
+                $services['product'] = [...($locked->services['product'] ?? []), ...$services['product']];
+                $services['costing_version'] = 'sheetfed-v2';
+                $attributes['services'] = $services;
+                $agreed = $locked->services['commercial'] ?? [];
+                if (! $locked->isInternal()) {
+                    if (! $replaceExisting && (($agreed['pricing_mode'] ?? null) === 'agreed' || (float) $locked->subtotal > 0 && ! $locked->calculation_snapshot)) {
+                        $attributes['services']['commercial'] = [...($services['commercial'] ?? []), 'pricing_mode' => 'agreed',
+                            'agreed_unit_price' => $agreed['agreed_unit_price'] ?? null,
+                            'agreed_net_total' => $agreed['agreed_net_total'] ?? (isset($agreed['agreed_unit_price']) ? null : (float) $locked->subtotal)];
+                        $net = (float) $locked->subtotal;
+                        $cost = (float) ($projected['commercial']['production_cost'] ?? 0);
+                        $attributes['calculation_snapshot']['commercial'] = [...$projected['commercial'], ...$attributes['services']['commercial'],
+                            'net_sell' => $net, 'sell_before_discount' => $net, 'net_profit' => round($net - $cost, 2),
+                            'margin_percent' => $net > 0 ? EstimateArithmetic::marginPercent($cost, $net) : null,
+                            'margin_pending' => false, 'negative_margin' => $net < $cost];
+                    } else {
+                        $attributes += Arr::only($projected, ['subtotal', 'tax_amount', 'total']);
+                    }
+                }
+            } else {
+                $attributes['estimated_production_costs'] = $this->productionCosting->estimateCosts($estimate);
             }
 
             $locked->forceFill($attributes)->save();
@@ -347,6 +415,15 @@ class JobOrderCalculationService
             $conflicts[] = 'Customer differs from the selected job.';
         }
 
+        if ($estimate->formula_version === 'sheetfed-v2') {
+            foreach (['product.dieline_id' => 'Die', 'components.0.material_id' => 'Stock', 'components.0.width_mm' => 'Blank width', 'components.0.height_mm' => 'Blank height'] as $key => $label) {
+                $current = data_get($job->services, $key);
+                if (filled($current) && $current != data_get($estimate->services, $key)) {
+                    $conflicts[] = "$label differs from this job.";
+                }
+            }
+        }
+
         return $conflicts;
     }
 
@@ -369,7 +446,6 @@ class JobOrderCalculationService
                 $size = "{$dims['l']} x {$dims['w']} x {$dims['h']} mm";
             }
         }
-        $size ??= ($widthMm && $heightMm) ? "{$widthMm} x {$heightMm} mm" : null;
 
         $base = $this->recipe->apply([
             'job_type' => 'packages',
@@ -437,6 +513,10 @@ class JobOrderCalculationService
             return "{$product['width_mm']} x {$product['height_mm']} mm";
         }
 
+        if ($jobType === 'packages' && ($services['costing_version'] ?? null) === 'sheetfed-v2') {
+            return $product['finished_size'] ?? null;
+        }
+
         if (filled($product['measured_blank_width_mm'] ?? null) && filled($product['measured_blank_height_mm'] ?? null)) {
             return "{$product['measured_blank_width_mm']} x {$product['measured_blank_height_mm']} mm";
         }
@@ -479,6 +559,7 @@ class JobOrderCalculationService
                 return array_filter([
                     'inventory_item_id' => (int) $first['inventory_item_id'],
                     'required_quantity' => $required,
+                    'source' => 'calculation',
                     'reserve_quantity' => 0,
                     'unit' => $unit,
                     'base_unit' => $unit,
@@ -623,7 +704,7 @@ class JobOrderCalculationService
      * @param  array<int, array<string, mixed>>  $suggested
      * @return list<array<string, mixed>>
      */
-    private function mergeDeliverables(array $existing, array $suggested): array
+    public function mergeDeliverables(array $existing, array $suggested): array
     {
         $seen = collect($existing)
             ->map(fn (mixed $row): string => is_array($row) ? strtolower(($row['type'] ?? '').'|'.trim((string) ($row['label'] ?? ''))) : '')
@@ -633,7 +714,7 @@ class JobOrderCalculationService
         $merged = array_values(array_filter($existing, 'is_array'));
         foreach ($suggested as $row) {
             $key = strtolower(($row['type'] ?? '').'|'.trim((string) ($row['label'] ?? '')));
-            if (! $seen->has($key)) {
+            if (! $seen->has($key) && ! collect($existing)->contains('type', $row['type'])) {
                 $merged[] = $row;
                 $seen[$key] = true;
             }

@@ -13,6 +13,7 @@ use App\UserRole;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\ToggleButtons;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
@@ -24,9 +25,22 @@ beforeEach(function (): void {
     $this->actingAs(User::factory()->create(['role' => UserRole::Operations]));
 });
 
-it('groups job details and print specifications alongside dates and costing', function (): void {
-    $component = Livewire::test(CreateJobOrder::class)
-        ->assertSeeInOrder(['Job details', 'Specifications', 'Materials and files', 'Notes', 'Dates and costing'])
+it('keeps quick entry short and puts the editable tables on the saved job', function (): void {
+    $entry = Livewire::test(CreateJobOrder::class)
+        ->assertSee('Job details')->assertSee('Order summary')
+        ->assertFormFieldExists('job_type', fn (ToggleButtons $field): bool => $field->isFullWidth()
+            && array_keys($field->getOptions()) === ['books', 'packages', 'vouchers', 'labels', 'stickers'])
+        ->assertFormSet(['job_type' => 'packages'])
+        ->assertSee('Job description')->assertSee('Production due')->assertSee('Price pending')
+        ->assertFormFieldDoesNotExist('paper')->assertFormFieldDoesNotExist('deliverables')
+        ->assertFormFieldDoesNotExist('services.components.0.machine_id')
+        ->assertFormFieldExists('unit_price')->assertFormFieldExists('production_due_date');
+    $sections = $entry->instance()->getSchema('form')->getComponents()[0]->getChildSchema()->getComponents();
+    expect($sections[1]->getHeading())->toBe('Specifications')->and($sections[1]->isCollapsible())->toBeFalse();
+    expect($entry->instance()->getSchema('form')->getComponents())->toHaveCount(2);
+    $entry->set('data.job_type', 'books')->assertFormFieldIsVisible('services.typing')
+        ->set('data.production_mode', 'make_to_stock')->assertDontSee('Price pending')->assertDontSee('Tax (VAT)');
+    $component = Livewire::test(EditJobOrder::class, ['record' => JobOrder::factory()->create(['status' => 'draft'])->id])
         ->assertFormFieldExists('paper', fn (Repeater $component): bool => $component->isTable() && $component->isCompact() && count($component->getTableColumns()) === 3)
         ->assertFormFieldExists('deliverables', fn (Repeater $component): bool => $component->isTable() && $component->isCompact() && count($component->getTableColumns()) === 2)
         ->assertFormFieldExists('unit_price', fn (TextInput $component): bool => $component->getContainer()->getParentComponent()->getHeading() === 'Dates and costing')
@@ -39,7 +53,8 @@ it('groups job details and print specifications alongside dates and costing', fu
 });
 
 it('saves only the relevant specifications when switching products', function (): void {
-    Livewire::test(CreateJobOrder::class)->fillForm(jobOrderFormData())
+    $job = JobOrder::factory()->create([...jobOrderFormData(), 'status' => 'draft']);
+    Livewire::test(EditJobOrder::class, ['record' => $job->id])
         ->assertFormFieldIsVisible('services.diecutting_ups')
         ->assertFormFieldIsHidden('services.typing')
         ->set('data.services.diecutting_ups', '6')
@@ -53,14 +68,15 @@ it('saves only the relevant specifications when switching products', function ()
         ->assertFormFieldIsHidden('services.diecutting_ups')
         ->assertFormFieldIsVisible('services.numbering_ups')
         ->set('data.services.numbering_ups', '8')
-        ->call('create')->assertHasNoFormErrors();
+        ->call('save')->assertHasNoFormErrors();
 
     expect(JobOrder::query()->sole()->services)->toHaveKey('numbering_ups', '8')
         ->not->toHaveKeys(['typing', 'page_no', 'diecutting_ups']);
 });
 
 it('can add material and deliverable rows using the initial row actions', function (): void {
-    $component = Livewire::test(CreateJobOrder::class);
+    $job = JobOrder::factory()->create([...jobOrderFormData(), 'status' => 'draft', 'paper' => [['inventory_item_id' => null, 'required_quantity' => 0]], 'deliverables' => [['label' => 'Artwork', 'type' => 'artwork']]]);
+    $component = Livewire::test(EditJobOrder::class, ['record' => $job->id]);
     expect($component->get('data.paper'))->toHaveCount(1)
         ->and($component->get('data.deliverables'))->toHaveCount(1);
 
@@ -70,7 +86,7 @@ it('can add material and deliverable rows using the initial row actions', functi
         ->and($component->get('data.deliverables'))->toHaveCount(2);
 });
 
-it('creates a draft without material or file requirements and opens it in strict mode', function (): void {
+it('creates a draft without manual material or file entry and opens it in strict mode', function (): void {
     $wasPreventingMissingAttributes = Model::preventsAccessingMissingAttributes();
     Model::preventAccessingMissingAttributes();
     try {
@@ -85,7 +101,7 @@ it('creates a draft without material or file requirements and opens it in strict
 
         expect((string) $job->status)->toBe('draft')
             ->and($job->paper)->toBe([])
-            ->and($job->deliverables)->toBe([]);
+            ->and(array_column($job->deliverables, 'type'))->toBe(['artwork', 'dieline']);
     } finally {
         Model::preventAccessingMissingAttributes($wasPreventingMissingAttributes);
     }
@@ -115,6 +131,7 @@ it('updates the summary and saves quantity times unit price with the configured 
     Setting::getSettings()->update(['vat_enabled' => $vatEnabled, 'vat_rate' => 15]);
     $component = Livewire::test(CreateJobOrder::class)->fillForm(jobOrderFormData())
         ->set('data.unit_price', 2.5)->set('data.quantity', 10)
+        ->assertSee('Subtotal')->assertSee('Tax (VAT)')->assertSee(number_format($total, 2))
         ->assertFormSet(['subtotal' => 25.0, 'tax_amount' => $tax, 'total' => $total]);
     $component->set('data.subtotal', 999)->set('data.tax_amount', 999)->set('data.total', 999)
         ->call('create')->assertHasNoFormErrors();
@@ -142,12 +159,12 @@ it('preserves the stored subtotal when the effective unit price is recurring', f
 
 it('saves the materials and deliverables entered in the table repeaters', function (): void {
     $paper = InventoryItem::factory()->create(['type' => 'raw_material']);
-    Livewire::test(CreateJobOrder::class)
-        ->fillForm([
-            ...jobOrderFormData(), 'unit_price' => 5, 'quantity' => 2,
+    $job = JobOrder::factory()->create([...jobOrderFormData(), 'status' => 'draft']);
+    Livewire::test(EditJobOrder::class, ['record' => $job->id])
+        ->fillForm(['unit_price' => 5, 'quantity' => 2,
             'paper' => [['inventory_item_id' => $paper->id, 'required_quantity' => 20, 'reserve_quantity' => 2]],
             'deliverables' => [['label' => 'Cover', 'type' => 'artwork'], ['label' => 'Body', 'type' => 'text_file']],
-        ])->call('create')->assertHasNoFormErrors();
+        ])->call('save')->assertHasNoFormErrors();
     $job = JobOrder::query()->sole();
     expect((float) $job->subtotal)->toBe(10.0)->and($job->paper)->toHaveCount(1)
         ->and($job->paper[0]['inventory_item_id'])->toEqual($paper->id)->and($job->deliverables)->toHaveCount(2);

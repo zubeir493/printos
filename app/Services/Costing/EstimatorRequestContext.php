@@ -8,6 +8,7 @@ use App\Models\Machine;
 use App\Models\Partner;
 use App\Models\Setting;
 use App\Support\Money;
+use App\Support\WarehouseAccess;
 use Illuminate\Support\Collection;
 
 class EstimatorRequestContext
@@ -47,7 +48,7 @@ class EstimatorRequestContext
         $ids = array_values(array_unique(array_filter(array_map('intval', $ids), fn (int $id): bool => $id > 0)));
         $missing = array_values(array_filter($ids, fn (int $id): bool => ! array_key_exists($id, $this->items)));
         if ($missing !== []) {
-            $loaded = InventoryItem::query()->whereIn('id', $missing)->withSum('inventoryBalances', 'quantity_on_hand')->get()->keyBy('id');
+            $loaded = InventoryItem::query()->whereIn('id', $missing)->withSum(['inventoryBalances' => fn ($query) => WarehouseAccess::scope($query, 'warehouse_id')], 'quantity_on_hand')->get()->keyBy('id');
             foreach ($missing as $id) {
                 $this->items[$id] = $loaded->get($id);
             }

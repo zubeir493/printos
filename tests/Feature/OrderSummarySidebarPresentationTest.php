@@ -16,6 +16,12 @@ uses(RefreshDatabase::class);
 it('uses placeholder summary rows on order form sidebars', function (string $page): void {
     Filament::setCurrentPanel(Filament::getPanel('admin'));
     $this->actingAs(User::factory()->create(['role' => UserRole::Admin]));
+    if ($page === CreateJobOrder::class) {
+        Livewire::test($page)->assertSchemaComponentExists('entry_summary', 'form')
+            ->assertSee('Price pending')->assertFormFieldExists('unit_price');
+
+        return;
+    }
     Livewire::test($page)
         ->assertSchemaComponentExists('summary_subtotal', 'form', fn ($component): bool => $component instanceof Placeholder)
         ->assertSchemaComponentExists('summary_tax_amount', 'form', fn ($component): bool => $component instanceof Placeholder)

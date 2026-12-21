@@ -10,6 +10,7 @@ use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
+use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
@@ -94,14 +95,22 @@ class ProformaActions
             ->icon('heroicon-o-briefcase')
             ->color('gray')
             ->visible(fn (Proforma $record): bool => $record->canCreateJobOrder())
-            ->action(function (Proforma $record) {
-                $jobOrders = app(ProformaWorkflowService::class)->createJobOrders($record);
+            ->authorize(fn (): bool => JobOrderResource::canCreate())
+            ->schema(fn (Proforma $record): array => $record->costEstimate?->deadline ? [] : [
+                DatePicker::make('production_due_date')->label('Production due')->required(),
+            ])
+            ->action(function (Proforma $record, array $data) {
+                $jobOrders = app(ProformaWorkflowService::class)->createJobOrders($record, $data['production_due_date'] ?? null);
 
                 Notification::make()
                     ->title('Job order created')
                     ->body($jobOrders->count().' job orders were created from '.$record->proforma_number.'.')
                     ->success()
                     ->send();
+
+                if ($jobOrders->count() === 1) {
+                    return redirect(JobOrderResource::getUrl('view', ['record' => $jobOrders->first()]));
+                }
 
                 return redirect(JobOrderResource::getUrl('index', ['filters' => ['proforma_id' => ['value' => $record->id]]]));
             });

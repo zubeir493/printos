@@ -520,6 +520,14 @@ class JobSpecificationNormalizer
             $lines[] = 'Measured blank: '.$product['measured_blank_width_mm'].' x '.$product['measured_blank_height_mm'].' mm';
         }
 
+        if (! empty($product['revised_artwork'])) {
+            $lines[] = 'Revised artwork · check proof, inks and plates';
+        }
+        foreach (['finish' => 'Finish', 'artwork_revision' => 'Artwork revision'] as $key => $label) {
+            if (filled($product[$key] ?? null)) {
+                $lines[] = $label.' · '.$product[$key];
+            }
+        }
         $sides = $summary['print_sides'] ?? 'one';
         $lines[] = 'Print sides: '.match ($sides) {
             'one' => 'One side',

@@ -59,7 +59,7 @@ it('creates one linked job order from an approved proforma', function (): void {
     expect(app(ProformaWorkflowService::class)->createJobOrders($proforma->refresh())->first()->id)->toBe($jobOrder->id);
 });
 
-it('redirects to the job order edit page after creating one from a proforma action', function (): void {
+it('redirects to the resulting job after creating one from a proforma action', function (): void {
     Filament::setCurrentPanel(Filament::getPanel('admin'));
 
     $this->actingAs(User::factory()->create([
@@ -81,12 +81,13 @@ it('redirects to the job order edit page after creating one from a proforma acti
     ]);
 
     $component = Livewire::test(ListProformas::class)
-        ->callTableAction('create_job_order', $proforma)
+        ->callTableAction('create_job_order', $proforma, ['production_due_date' => today()->addWeek()->toDateString()])
         ->assertNotified('Job order created');
 
     $jobOrder = JobOrder::query()->firstOrFail();
 
-    $component->assertRedirect(JobOrderResource::getUrl('index', ['filters' => ['proforma_id' => ['value' => $proforma->id]]]));
+    expect($jobOrder->production_due_date->toDateString())->toBe(today()->addWeek()->toDateString());
+    $component->assertRedirect(JobOrderResource::getUrl('view', ['record' => $jobOrder]));
 });
 
 it('stores and emails a proforma pdf privately', function (): void {

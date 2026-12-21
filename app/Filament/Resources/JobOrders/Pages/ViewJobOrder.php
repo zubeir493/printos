@@ -2,12 +2,14 @@
 
 namespace App\Filament\Resources\JobOrders\Pages;
 
+use App\Filament\Resources\CostEstimates\CostEstimateResource;
 use App\Filament\Resources\Dispatches\DispatchResource;
 use App\Filament\Resources\JobOrders\Actions\JobOrderActions;
 use App\Filament\Resources\JobOrders\Actions\JobOrderCostActions;
 use App\Filament\Resources\JobOrders\Actions\JobOrderWorkflowActions;
 use App\Filament\Resources\JobOrders\JobOrderResource;
 use App\Filament\Support\PanelAccess;
+use App\Services\JobOrders\JobDraft;
 use App\Services\JobOrders\JobSpecificationNormalizer;
 use App\Support\Permissions;
 use App\UserRole;
@@ -62,6 +64,8 @@ class ViewJobOrder extends ViewRecord
             is_array($filtered['services'] ?? null) ? $filtered['services'] : [],
         );
 
+        $filtered['services'] = app(JobDraft::class)->publicServices($filtered['services']);
+
         return $filtered;
     }
 
@@ -74,7 +78,7 @@ class ViewJobOrder extends ViewRecord
         ], true)) {
             $this->getRecord()->refresh();
             $this->refreshFormData([
-                'instructions', 'remarks', 'size', 'paper', 'deliverables',
+                'instructions', 'remarks', 'size', 'paper', 'deliverables', 'services',
                 ...(PanelAccess::canSeeMoneyValues() ? ['cost_estimate_id', 'source_estimate_id', 'subtotal', 'tax_amount', 'total'] : []),
             ]);
         }
@@ -105,6 +109,11 @@ class ViewJobOrder extends ViewRecord
             default => null,
         };
         $shortcuts = match ((string) $record->status) {
+            'draft' => $record->job_type === 'packages' && ! $record->pricingIsLocked()
+                && PanelAccess::canSeeMoneyValues() && JobOrderResource::canEdit($record)
+                && CostEstimateResource::canCreate()
+                ? [Action::make('review_estimate')->label('Review estimate')->color('gray')->icon('heroicon-o-calculator')
+                    ->url(JobOrderResource::getUrl('edit', ['record' => $record, 'review' => 1]))] : [],
             'design' => [JobOrderWorkflowActions::assignDesigner(), JobOrderWorkflowActions::assignTypist()],
             'production' => [JobOrderWorkflowActions::requestMaterials(), JobOrderActions::print()],
             'completed', 'cancelled' => [JobOrderActions::reorder()],

@@ -67,6 +67,12 @@ class EstimatorRecipe
         $services['costing_version'] = 'sheetfed-v2';
         $data = [...$data, 'job_type' => $preset['family'], 'services' => $services];
         $route = $services['finishing'] ?? [];
+        if ($preset['family'] === 'packages' && ! ($services['product']['requires_gluing'] ?? true)) {
+            $route = array_filter($route, fn (array $row): bool => ($row['name'] ?? '') !== 'Folder gluer'
+                || filled($row['machine_id'] ?? null) || $this->hasOverrides($row));
+            $data['services']['consumables'] = array_filter($services['consumables'] ?? [], fn (array $row): bool => ($row['name'] ?? '') !== 'Carton glue'
+                || filled($row['quantity_per_basis'] ?? null) || $this->hasOverrides($row));
+        }
         if ($changed) {
             $route = array_filter($route, fn (array $row): bool => filled($row['machine_id'] ?? null)
                 || filled($row['machine_override_reason'] ?? null) || $this->hasOverrides($row)
@@ -75,6 +81,9 @@ class EstimatorRecipe
                 || ! in_array($row['name'] ?? '', ['Cutting', 'Die cutting', 'Kiss cutting', 'Folder gluer', 'Folding', 'Collating', 'Stitching', 'Case making', 'Hard cover gluing', 'Perfect binding', 'Final trimming'], true));
         }
         foreach ($template['finishing'] as $defaults) {
+            if ($defaults['name'] === 'Folder gluer' && ! ($services['product']['requires_gluing'] ?? true)) {
+                continue;
+            }
             $operation = $this->operationType($defaults['name']);
             $basis = $defaults['basis'];
             $existingKey = collect($route)->search(fn (array $row): bool => ($row['basis'] ?? 'products') === $basis
@@ -102,7 +111,7 @@ class EstimatorRecipe
             $data = $this->ensureConsumable($data, ($preset['binding'] ?? '') === 'saddle' ? 'wire' : 'glue', 'Binding '.(($preset['binding'] ?? '') === 'saddle' ? 'wire' : 'glue'), 'products');
         } elseif (in_array($preset['family'], ['packages', 'stickers'], true)) {
             $data = $this->ensureConsumable($data, 'die', 'Cutting die', 'fixed');
-            if ($preset['family'] === 'packages') {
+            if ($preset['family'] === 'packages' && ($services['product']['requires_gluing'] ?? true)) {
                 $data = $this->ensureConsumable($data, 'glue', 'Carton glue', 'products');
             }
         }

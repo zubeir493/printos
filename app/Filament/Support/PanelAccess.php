@@ -29,6 +29,31 @@ class PanelAccess
         return Permissions::allows('data-visibility', 'money', self::legacyRoleIs('admin', 'finance', 'operations'));
     }
 
+    public static function canViewJobPrices(): bool
+    {
+        return self::canSeeMoneyValues() && Permissions::allows('job-orders', 'view_selling_prices');
+    }
+
+    public static function canViewJobCosts(): bool
+    {
+        return self::canSeeMoneyValues() && Permissions::allows('job-orders', 'view_manufacturing_costs');
+    }
+
+    public static function canViewJobProfitability(): bool
+    {
+        return self::canViewJobPrices() && self::canViewJobCosts() && Permissions::allows('job-orders', 'view_profitability');
+    }
+
+    public static function canViewJobPayments(): bool
+    {
+        return self::canAccessFinanceSection() && Permissions::allows('job-orders', 'view_payments');
+    }
+
+    public static function canSetJobPrice(): bool
+    {
+        return self::canViewJobPrices() && Permissions::allows('job-orders', 'set_agreed_price');
+    }
+
     public static function canApproveMaterialOverIssues(): bool
     {
         return Permissions::allows('material-issue-approvals', 'approve', self::legacyRoleIs('admin', 'operations'))

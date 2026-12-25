@@ -12,6 +12,7 @@ use App\Models\Payment;
 use App\Models\PayrollRun;
 use App\Models\PayrollRunEmployee;
 use App\Models\User;
+use App\Services\JobOrders\JobOrderWorkflow;
 use App\Support\PaymentMethod;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
@@ -90,7 +91,7 @@ class VoidPaymentJournalEntry
                         $advance['advance_amount'] = $jobOrder->paid_amount;
                     }
                     $jobOrder->updateQuietly($advance);
-                    $jobOrder->syncCompletionStatus();
+                    app(JobOrderWorkflow::class)->syncFinancialSettlement($jobOrder);
                 }
             }
 

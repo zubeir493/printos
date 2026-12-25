@@ -6,6 +6,7 @@ use App\Enums\PaymentTransactionType;
 use App\Filament\Support\PanelAccess;
 use App\Filament\Tables\Filters\DateRangeFilter;
 use App\Models\Bank;
+use App\Services\JobOrders\JobOrderWorkflow;
 use App\Support\Money;
 use App\Support\PaymentMethod;
 use Filament\Actions\CreateAction;
@@ -24,7 +25,7 @@ class PaymentsRelationManager extends RelationManager
 
     public static function canViewForRecord($ownerRecord, string $pageClass): bool
     {
-        return ! $ownerRecord->isInternal() && PanelAccess::canAccessFinanceSection();
+        return ! $ownerRecord->isInternal() && PanelAccess::canViewJobPayments();
     }
 
     public function form(Schema $schema): Schema
@@ -109,7 +110,7 @@ class PaymentsRelationManager extends RelationManager
                             $advance['advance_amount'] = $jobOrder->paid_amount;
                         }
                         $jobOrder->updateQuietly($advance);
-                        $jobOrder->syncCompletionStatus();
+                        app(JobOrderWorkflow::class)->syncFinancialSettlement($jobOrder);
                     }),
             ])
             ->defaultSort('payment_date', 'desc');

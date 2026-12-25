@@ -145,7 +145,7 @@ class EstimatorWorkspace
                             Select::make('job_type')->disabled(fn (Component $livewire): bool => isset($livewire->jobBrief))->dehydrated()->label('Product family')->options(['books' => 'Books', 'labels' => 'Labels', 'packages' => 'Folding cartons', 'stickers' => 'Stickers'])->default('labels')->required()->live()
                                 ->afterStateUpdated(fn (Component $livewire, ?string $state) => $livewire->applyEstimatorTemplate($state ?? 'labels')),
                             TextInput::make('quantity')->integer()->minValue(1)->maxValue(100000000)->default(1000)->required()->live(onBlur: true),
-                            Select::make('partner_id')->label('Customer (optional)')->options(fn (): array => self::sources()->customerOptions())->searchable()->columnSpan(2),
+                            Select::make('partner_id')->label('Customer (optional)')->visible(fn (Component $livewire): bool => ! self::isInternalJobReview($livewire))->options(fn (): array => self::sources()->customerOptions())->searchable()->columnSpan(2),
                         ])->columns(3)->columnSpanFull(),
                         ...self::specifications(),
                     ]),
@@ -167,7 +167,7 @@ class EstimatorWorkspace
                         self::consumablesRepeater(),
                         Toggle::make('services.product.consumables_confirmed')->label('All required glue, wire, dies, film and packing are included')->default(false)->live()->columnSpanFull(),
                     ])->deferLoading()),
-                    Step::make('Pricing')->key('pricing')->schema(Schema::make()->components([
+                    Step::make('Pricing')->label(fn (Component $livewire): string => self::isInternalJobReview($livewire) ? 'Production costs' : 'Pricing')->key('pricing')->schema(Schema::make()->components([
                         Group::make()->schema([
                             Select::make('services.commercial.pricing_mode')->disabled(fn (Component $livewire): bool => isset($livewire->jobBrief['unit_price']))->dehydrated()->label('Profit method')->options(['margin' => 'Gross margin on selling price', 'markup' => 'Markup on production cost', 'agreed' => 'Agreed unit price'])->default('margin')->live(),
                             self::number('services.commercial.agreed_unit_price', 'Agreed unit price')->readOnly(fn (Component $livewire): bool => isset($livewire->jobBrief['unit_price']))
@@ -181,13 +181,15 @@ class EstimatorWorkspace
                                     ? ['numeric', 'gte:0', 'lte:1000']
                                     : ['numeric', 'gte:0', 'lt:100']),
                             self::number('services.commercial.discount_percent', 'Discount')->visible(fn (Get $get): bool => $get('services.commercial.pricing_mode') !== 'agreed')->default(0)->maxValue(99)->suffix('%'),
+                        ])->columns(3)->columnSpanFull()->visible(fn (Component $livewire): bool => ! self::isInternalJobReview($livewire)),
+                        Group::make()->schema([
                             self::number('services.commercial.overhead_fixed', 'Additional overhead · fixed')->default(0)->suffix(fn (): string => self::sources()->currencySuffix()),
                             self::number('services.commercial.overhead_percent', 'Additional overhead · percent')->default(0)->suffix('%'),
                         ])->columns(3)->columnSpanFull(),
                         self::view('breakdown'),
                     ])->deferLoading()),
                     Step::make('Quantities')->key('quantities')->schema(Schema::make()->components([
-                        TextInput::make('services.comparison_quantities')->label('Compare quantities')->placeholder('500, 1000, 2500')->helperText('Up to three additional quantities, plus the current quantity. The same stock, route and pricing policy are recalculated for each.')->regex('/^\s*\d+(?:\s*,\s*\d+){0,2}\s*$/')->live(onBlur: true)->maxLength(100),
+                        TextInput::make('services.comparison_quantities')->label('Compare quantities')->placeholder('500, 1000, 2500')->helperText('Up to three additional quantities, plus the current quantity. The same production setup is recalculated for each.')->regex('/^\s*\d+(?:\s*,\s*\d+){0,2}\s*$/')->live(onBlur: true)->maxLength(100),
                         self::view('quantities'),
                     ])->deferLoading()),
                 ])->key('estimator-wizard')->skippable()->extraAttributes(['class' => 'estimator-wizard'])->columnSpanFull(),
@@ -218,9 +220,9 @@ class EstimatorWorkspace
         return [
             Group::make()->schema([
                 self::number('services.product.length_mm', 'Finished length')->suffix('mm')->visible(fn (Get $get): bool => $get('job_type') === 'packages'),
-                self::number('services.product.width_mm', 'Trim width')->label(fn (Get $get): string => $get('job_type') === 'packages' ? 'Finished width' : 'Trim width')->suffix('mm')->default(148),
-                self::number('services.product.height_mm', 'Trim height')->label(fn (Get $get): string => $get('job_type') === 'packages' ? 'Finished height' : 'Trim height')->suffix('mm')->default(210),
-                self::number('services.product.page_count', 'Text pages (excludes cover)')->integer()->default(64)->visible(fn (Get $get): bool => $get('job_type') === 'books'),
+                self::number('services.product.width_mm', 'Trim width')->label(fn (Get $get): string => $get('job_type') === 'packages' ? 'Finished width' : 'Trim width')->suffix('mm')->default(fn (Component $livewire): ?int => isset($livewire->jobBrief) ? null : 148),
+                self::number('services.product.height_mm', 'Trim height')->label(fn (Get $get): string => $get('job_type') === 'packages' ? 'Finished height' : 'Trim height')->suffix('mm')->default(fn (Component $livewire): ?int => isset($livewire->jobBrief) ? null : 210),
+                self::number('services.product.page_count', 'Text pages (excludes cover)')->integer()->default(fn (Component $livewire): ?int => isset($livewire->jobBrief) ? null : 64)->visible(fn (Get $get): bool => $get('job_type') === 'books'),
                 Select::make('services.product.binding')->options(['saddle' => 'Saddle stitch', 'perfect' => 'Perfect binding', 'hardcover' => 'Hardcover'])->default('perfect')->live()
                     ->helperText('Changing binding adds the required components and preserves existing selections for review.')
                     ->visible(fn (Get $get): bool => $get('job_type') === 'books')
@@ -344,10 +346,15 @@ class EstimatorWorkspace
         return TextInput::make($name)->label($label)->numeric()->minValue($min)->live(onBlur: true);
     }
 
+    private static function isInternalJobReview(Component $livewire): bool
+    {
+        return ($livewire->jobBrief['production_mode'] ?? null) === 'make_to_stock';
+    }
+
     private static function view(string $section): View
     {
         return View::make('filament.resources.cost-estimates.workspace-'.$section)
-            ->viewData(fn (Component $livewire): array => ['result' => $livewire->estimatorResult, 'comparisons' => $section === 'quantities' ? $livewire->estimatorComparisons : []])
+            ->viewData(fn (Component $livewire): array => ['result' => $livewire->estimatorResult, 'comparisons' => $section === 'quantities' ? $livewire->estimatorComparisons : [], 'internalJob' => self::isInternalJobReview($livewire)])
             ->columnSpanFull();
     }
 

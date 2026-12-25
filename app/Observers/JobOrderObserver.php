@@ -11,7 +11,7 @@ use App\Notifications\JobOrderCompletedNotification;
 use App\Notifications\ProductionTaskCompletedNotification;
 use App\Notifications\TaskSentToProductionNotification;
 use App\Notifications\TypistAssignedToTask;
-use App\Services\Accounting\CreateSalesJournalEntry;
+use App\Services\JobOrders\JobOrderWorkflow;
 use App\Support\NotificationRecipients;
 use App\Support\SequentialNumber;
 use App\UserRole;
@@ -85,8 +85,9 @@ class JobOrderObserver
             }
             if ($status === 'completed' && $jobOrder->exists) {
                 if (! $jobOrder->canComplete()) {
-                    throw ValidationException::withMessages(['status' => 'Production and payment requirements are not complete.']);
+                    throw ValidationException::withMessages(['status' => 'Production and required stock receipt are not complete.']);
                 }
+                $jobOrder->production_completed_at ??= now();
                 $jobOrder->completed_at ??= now();
             }
         }
@@ -107,11 +108,11 @@ class JobOrderObserver
         if ($jobOrder->wasChanged('status')) {
             $status = (string) $jobOrder->status;
             if ($status === 'completed' && $jobOrder->production_mode === 'make_to_order') {
-                app(CreateSalesJournalEntry::class)->handle($jobOrder);
+                app(JobOrderWorkflow::class)->syncFinancialSettlement($jobOrder);
             }
             $notification = match ($status) {
                 'production' => new TaskSentToProductionNotification($jobOrder),
-                'completed' => new JobOrderCompletedNotification($jobOrder),
+                'completed' => $jobOrder->isInternal() ? new JobOrderCompletedNotification($jobOrder) : null,
                 'cancelled' => new JobOrderCancelledNotification($jobOrder),
                 default => null,
             };
@@ -125,7 +126,7 @@ class JobOrderObserver
             }
         }
         if ($jobOrder->wasChanged('production_completed_at') && $jobOrder->production_completed_at) {
-            DB::afterCommit(fn () => Notification::send(NotificationRecipients::roles(UserRole::Operations, UserRole::Sales), new ProductionTaskCompletedNotification($jobOrder)));
+            DB::afterCommit(fn () => Notification::send(NotificationRecipients::roles(UserRole::Operations, UserRole::Sales, ...($jobOrder->isInternal() ? [] : [UserRole::Finance])), new ProductionTaskCompletedNotification($jobOrder)));
         }
         if ($jobOrder->wasChanged(['designer_id', 'typist_id']) && ! $jobOrder->wasChanged('status')) {
             $jobOrder->updateStatus();

@@ -218,12 +218,32 @@
     margin-top: 2rem;
 }
 
-.fi-sc-tabs:has(.fi-resource-relation-manager) > .fi-tabs {
+.fi-sc-tabs:has(.relation-manager-toolbar-tabs) > .fi-tabs {
     display: none;
 }
 
 .fi-resource-relation-manager .fi-ta-header-heading {
     display: none;
+}
+
+.job-workspace-tabs .fi-resource-relation-manager .fi-ta-header-heading {
+    display: block;
+}
+
+@media (width < 40rem) {
+    .job-workspace-tabs > .fi-tabs {
+        height: auto;
+        width: 100%;
+        justify-content: flex-start;
+        flex-wrap: wrap;
+        gap: 0.125rem;
+        overflow: visible;
+    }
+
+    .job-workspace-tabs > .fi-tabs .fi-tabs-item {
+        min-height: 2rem;
+        flex-shrink: 0;
+    }
 }
 
 .fi-resource-relation-manager .fi-ta-header-ctn:has(.relation-manager-toolbar-tabs):not(:has(.fi-ta-header-description)) {
@@ -236,6 +256,10 @@
 
 .fi-resource-relation-manager .fi-ta-header > div:has(> .fi-ta-header-heading):not(:has(> .fi-ta-header-description)) {
     display: none;
+}
+
+.job-workspace-tabs .fi-resource-relation-manager .fi-ta-header > div:has(> .fi-ta-header-heading) {
+    display: flex;
 }
 
 .fi-resource-relation-manager .fi-ta-header-toolbar:has(.relation-manager-toolbar-tabs) {
@@ -2247,63 +2271,6 @@ body:has(.dieline-canvas-shell) .fi-page-content {
 
 .job-entry-products .fi-fo-toggle-buttons-input:focus-visible + .fi-btn {
     @apply outline-2 outline-offset-2 outline-primary-600;
-}
-
-.job-entry-summary {
-    @apply flex flex-col gap-4 text-sm text-gray-600 dark:text-gray-300;
-}
-
-.job-entry-amounts {
-    @apply grid gap-2 tabular-nums;
-}
-
-.job-entry-amounts > div {
-    @apply flex flex-wrap items-baseline justify-between gap-x-2;
-}
-
-.job-entry-amounts dd,
-.job-entry-requirement strong {
-    @apply font-semibold text-gray-950 dark:text-white;
-}
-
-.job-entry-total {
-    @apply mt-1 border-t border-dashed border-gray-300 pt-3 font-semibold text-gray-950 dark:border-white/20 dark:text-white;
-}
-
-.job-entry-total dd {
-    @apply text-lg font-bold tracking-tight text-primary-700 dark:text-primary-400;
-}
-
-.job-entry-requirement {
-    @apply flex items-start gap-2.5 border-t border-gray-200 pt-4 dark:border-white/10;
-}
-
-.job-entry-requirement:first-child {
-    @apply border-0 pt-0;
-}
-
-.job-entry-requirement > svg {
-    @apply shrink-0 text-gray-500 dark:text-gray-400;
-}
-
-.job-entry-requirement p:first-of-type {
-    @apply mt-1;
-}
-
-.job-entry-pricing-note {
-    @apply text-xs leading-relaxed;
-}
-
-.job-entry-diagnostics {
-    @apply rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs leading-relaxed text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200;
-}
-
-.job-entry-diagnostics summary {
-    @apply cursor-pointer font-semibold;
-}
-
-.job-entry-diagnostics ul {
-    @apply mt-2 list-disc space-y-1 ps-4;
 }
 
 @media (width >= 64rem) {

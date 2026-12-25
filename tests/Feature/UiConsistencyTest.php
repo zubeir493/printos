@@ -350,11 +350,12 @@ it('keeps order workflow copy and colors consistent', function (): void {
 });
 
 it('links a finalized estimate on the job order while keeping historical cost documents downloadable', function (): void {
-    $formSource = file_get_contents(base_path('app/Filament/Resources/JobOrders/Schemas/JobOrderForm.php'));
+    $formSource = file_get_contents(base_path('app/Filament/Resources/JobOrders/Pages/ReviewsJobEstimate.php'));
+    $workspaceSource = file_get_contents(base_path('app/Filament/Resources/JobOrders/Schemas/JobOrderWorkspace.php'));
 
     expect($formSource)
-        ->toContain("Select::make('cost_estimate_id')", 'Select a finalized estimate')
+        ->toContain("Select::make('cost_estimate_id')", 'Apply finalized estimate')
         ->not->toContain("FileUpload::make('cost_calc_file')")
-        ->and($formSource)
+        ->and($workspaceSource)
         ->toContain("TextEntry::make('cost_calc_file')", 'PrivateStorage::downloadUrl');
 });

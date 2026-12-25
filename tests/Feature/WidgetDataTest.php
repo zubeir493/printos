@@ -8,6 +8,7 @@ use App\Filament\Resources\PurchaseOrders\Pages\ListPurchaseOrders;
 use App\Filament\Retail\Widgets\RetailCounterStats;
 use App\Filament\Widgets\AdminHealthStats;
 use App\Filament\Widgets\BankBalanceMixWidget;
+use App\Filament\Widgets\JobOrdersStatsWidget;
 use App\Filament\Widgets\OperationalBottlenecksWidget;
 use App\Models\Artwork;
 use App\Models\Bank;
@@ -320,4 +321,15 @@ test('dashboard table widgets disable the global search bar', function () {
     }
 
     expect($missing)->toBeEmpty();
+});
+
+test('production dashboards count manufacturing completed today separately from open work', function (): void {
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
+    $this->actingAs(User::factory()->create(['role' => UserRole::Production]));
+    JobOrder::factory()->create(['status' => 'production', 'production_due_date' => today()->subDay()]);
+    JobOrder::factory()->create(['status' => 'completed', 'production_completed_at' => now()]);
+    JobOrder::factory()->create(['status' => 'production', 'production_completed_at' => now(), 'production_due_date' => today()->subWeek()]);
+    $stats = widgetStatsByLabel(new JobOrdersStatsWidget);
+    expect($stats['Active Jobs']->getValue())->toBe(1)->and($stats['Late Job Orders']->getValue())->toBe(1)
+        ->and($stats['Completed Today']->getValue())->toBe(2);
 });

@@ -8,17 +8,21 @@ use App\Filament\Resources\JobOrders\Actions\JobOrderActions;
 use App\Filament\Resources\JobOrders\Actions\JobOrderCostActions;
 use App\Filament\Resources\JobOrders\Actions\JobOrderWorkflowActions;
 use App\Filament\Resources\JobOrders\JobOrderResource;
+use App\Filament\Resources\JobOrders\RelationManagers\ArtworksRelationManager;
+use App\Filament\Resources\JobOrders\RelationManagers\MaterialRequestsRelationManager;
+use App\Filament\Resources\JobOrders\RelationManagers\PaymentsRelationManager;
+use App\Filament\Resources\JobOrders\RelationManagers\TextFilesRelationManager;
+use App\Filament\Resources\JobOrders\Schemas\JobOrderWorkspace;
 use App\Filament\Support\PanelAccess;
-use App\Services\JobOrders\JobDraft;
-use App\Services\JobOrders\JobSpecificationNormalizer;
 use App\Support\Permissions;
 use App\UserRole;
 use Filament\Actions\Action;
 use Filament\Resources\Pages\ViewRecord;
 use Filament\Schemas\Components\Component;
-use Filament\Schemas\Components\Group;
+use Filament\Schemas\Components\Livewire;
+use Filament\Schemas\Components\Tabs\Tab;
+use Filament\Schemas\Schema;
 use Illuminate\Contracts\Support\Htmlable;
-use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Gate;
 
 class ViewJobOrder extends ViewRecord
@@ -33,8 +37,11 @@ class ViewJobOrder extends ViewRecord
     public function getSubheading(): string
     {
         $job = $this->getRecord();
-        $status = ucfirst((string) $job->status);
+        $status = ucfirst($job->production_status);
 
+        if ($job->production_status === 'completed' && $job->produced_quantity <= 0) {
+            return $status.' · Output not recorded';
+        }
         if (in_array((string) $job->status, ['production', 'completed'], true)) {
             return $status.' · '.number_format($job->produced_quantity).' of '.number_format($job->quantity).' produced';
         }
@@ -42,52 +49,51 @@ class ViewJobOrder extends ViewRecord
         return $status;
     }
 
-    /**
-     * @param  array<string, mixed>  $data
-     * @return array<string, mixed>
-     */
-    protected function mutateFormDataBeforeFill(array $data): array
-    {
-        $filtered = Arr::only($data, [
-            'name', 'production_mode', 'partner_id', 'job_type', 'quantity', 'size',
-            'services', 'paper', 'deliverables', 'instructions', 'remarks',
-            'submission_date', 'proof_due_date', 'production_due_date',
-            ...(PanelAccess::canSeeMoneyValues() ? ['due_date', 'cost_estimate_id', 'source_estimate_id', 'subtotal', 'tax_amount', 'total'] : []),
-        ]);
-
-        if (! PanelAccess::canSeeMoneyValues() && is_array($filtered['services'] ?? null)) {
-            unset($filtered['services']['commercial']);
-        }
-
-        $filtered['services'] = app(JobSpecificationNormalizer::class)->forForm(
-            (string) ($filtered['job_type'] ?? 'packages'),
-            is_array($filtered['services'] ?? null) ? $filtered['services'] : [],
-        );
-
-        $filtered['services'] = app(JobDraft::class)->publicServices($filtered['services']);
-
-        return $filtered;
-    }
-
     protected function afterActionCalled(Action $action): void
     {
         parent::afterActionCalled($action);
+        $this->getRecord()->refresh();
+        $this->cacheSchema('infolist');
+        $this->cacheSchema('content');
+    }
 
-        if ($this->hasRecord() && in_array($action->getName(), [
-            'assign_designer', 'assign_typist', 'cancel_job_order', 'link_cost_estimate', 'record_estimated_costs',
-        ], true)) {
-            $this->getRecord()->refresh();
-            $this->refreshFormData([
-                'instructions', 'remarks', 'size', 'paper', 'deliverables', 'services',
-                ...(PanelAccess::canSeeMoneyValues() ? ['cost_estimate_id', 'source_estimate_id', 'subtotal', 'tax_amount', 'total'] : []),
-            ]);
-        }
+    public function infolist(Schema $schema): Schema
+    {
+        return $schema->columns(['default' => 1, 'lg' => 3])->components(JobOrderWorkspace::overview($this->getRecord()));
+    }
+
+    public function hasCombinedRelationManagerTabsWithContent(): bool
+    {
+        return true;
     }
 
     public function getRelationManagersContentComponent(): Component
     {
-        return Group::make([parent::getRelationManagersContentComponent()])
-            ->id('job-order-files')->columnSpanFull();
+        return parent::getRelationManagersContentComponent()->extraAttributes(['class' => 'job-workspace-tabs']);
+    }
+
+    public function getContentTabLabel(): ?string
+    {
+        return 'Overview';
+    }
+
+    public function getTabComponents(): array
+    {
+        $job = $this->getRecord();
+        $managers = $this->getCachedRelationManagers();
+        $manager = fn (string $class): array => in_array($class, $managers, true) ? [
+            Livewire::make($class, $this->getRelationManagerLivewireData())->key($class),
+        ] : [];
+        $financials = PanelAccess::canViewJobCosts() || (! $job->isInternal() && (PanelAccess::canViewJobPrices() || PanelAccess::canViewJobPayments()));
+
+        return array_filter([
+            '' => $this->getContentTabComponent(),
+            'production' => Tab::make('Production')->schema(JobOrderWorkspace::production($job)),
+            'materials' => Tab::make('Materials')->schema([...JobOrderWorkspace::materials($job), ...$manager(MaterialRequestsRelationManager::class)]),
+            'artwork' => Tab::make('Artwork')->schema([...JobOrderWorkspace::artwork($job), ...$manager(ArtworksRelationManager::class), ...$manager(TextFilesRelationManager::class)]),
+            'financials' => $financials ? Tab::make('Financials')->schema([...JobOrderWorkspace::financials($job), ...$manager(PaymentsRelationManager::class)]) : null,
+            'activity' => Tab::make('Activity')->schema(JobOrderWorkspace::activity($job)),
+        ]);
     }
 
     protected function getHeaderActions(): array
@@ -96,24 +102,19 @@ class ViewJobOrder extends ViewRecord
         $primary = match (true) {
             (string) $record->status === 'draft' && Gate::allows('runWorkflowAction', [$record, 'activate']) => JobOrderActions::activate(),
             (string) $record->status === 'design' && $record->productionReleaseIssues() === [] && Gate::allows('runWorkflowAction', [$record, 'send_to_production']) => JobOrderWorkflowActions::sendToProduction(),
-            (string) $record->status === 'design' && filled($record->deliverables) && ! $record->isReadyForProduction() && Permissions::allows('job-orders', 'review_files', in_array(Permissions::legacyRole(), [UserRole::Admin, UserRole::Operations, UserRole::Design, UserRole::Typist], true)) => Action::make('review_files')->label('Review required files')->icon('heroicon-o-document-check')->url('#job-order-files'),
+            (string) $record->status === 'design' && filled($record->deliverables) && ! $record->isReadyForProduction() && Permissions::allows('job-orders', 'review_files', in_array(Permissions::legacyRole(), [UserRole::Admin, UserRole::Operations, UserRole::Design, UserRole::Typist], true)) => Action::make('review_files')->label('Review required files')->icon('heroicon-o-document-check')->url(JobOrderResource::getUrl('view', ['record' => $record, 'relation' => 'artwork'])),
             (string) $record->status === 'production' && ! $record->production_completed_at && (empty($record->deliverables) || $record->isReadyForProduction()) && Gate::allows('logProduction', $record) => JobOrderWorkflowActions::logProduction(),
             $record->requiresCostedStockReceipt() && $record->production_completed_at && ! $record->stock_received_at
                 && (string) $record->status === 'production' && Gate::allows('reviewProductionCost', [$record, 'receive_finished_stock']) => $record->actual_production_costs
                     ? JobOrderCostActions::receive()
                     : JobOrderCostActions::worksheet(actual: true),
-            Permissions::allows('job-orders', 'pay', PanelAccess::canAccessFinanceSection()) && $record->balance > 0 && Gate::allows('recordPayment', [$record, 'pay']) => JobOrderActions::pay(),
             Permissions::allows('job-orders', 'create_dispatch', PanelAccess::canAccessWarehouseSection()) && in_array((string) $record->status, ['production', 'completed'], true) && $record->production_mode === 'make_to_order' && $record->remaining_quantity > 0 => Action::make('create_dispatch')
                 ->label('Create dispatch')->icon('heroicon-o-truck')
                 ->url(DispatchResource::getUrl('create', ['job_order_id' => $record->id])),
             default => null,
         };
         $shortcuts = match ((string) $record->status) {
-            'draft' => $record->job_type === 'packages' && ! $record->pricingIsLocked()
-                && PanelAccess::canSeeMoneyValues() && JobOrderResource::canEdit($record)
-                && CostEstimateResource::canCreate()
-                ? [Action::make('review_estimate')->label('Review estimate')->color('gray')->icon('heroicon-o-calculator')
-                    ->url(JobOrderResource::getUrl('edit', ['record' => $record, 'review' => 1]))] : [],
+            'draft' => [],
             'design' => [JobOrderWorkflowActions::assignDesigner(), JobOrderWorkflowActions::assignTypist()],
             'production' => [JobOrderWorkflowActions::requestMaterials(), JobOrderActions::print()],
             'completed', 'cancelled' => [JobOrderActions::reorder()],
@@ -122,7 +123,13 @@ class ViewJobOrder extends ViewRecord
         $actions = array_filter([$primary?->color('primary'), ...$shortcuts]);
         $promoted = array_map(fn (Action $action): string => $action->getName(), $actions);
         $secondary = JobOrderActions::make();
-        $secondary->actions(array_filter($secondary->getActions(), fn (Action $action): bool => ! in_array($action->getName(), $promoted, true)));
+        $secondary->actions([
+            ...array_filter($secondary->getActions(), fn (Action $action): bool => ! in_array($action->getName(), $promoted, true)),
+            JobOrderCostActions::agreedPrice(),
+            Action::make('reviewEstimate')->label('Review estimate')->icon('heroicon-o-calculator')
+                ->visible(fn (): bool => in_array($record->job_type, ['packages', 'books', 'labels', 'stickers'], true) && ! $record->pricingIsLocked() && PanelAccess::canViewJobCosts() && ($record->isInternal() || (PanelAccess::canViewJobProfitability() && PanelAccess::canSetJobPrice())) && JobOrderResource::canEdit($record) && CostEstimateResource::canCreate())
+                ->url(JobOrderResource::getUrl('edit', ['record' => $record, 'review' => 1])),
+        ]);
 
         return [...$actions, $secondary];
     }

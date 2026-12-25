@@ -1,6 +1,8 @@
 <?php
 
 use App\Filament\Resources\JobOrders\JobOrderResource;
+use App\Filament\Resources\JobOrders\Pages\ListJobOrders;
+use App\Filament\Resources\JobOrders\Pages\ViewJobOrder;
 use App\Models\JobOrder;
 use App\Models\Partner;
 use App\Models\User;
@@ -9,6 +11,7 @@ use Filament\Facades\Filament;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Route;
+use Livewire\Livewire;
 
 uses(RefreshDatabase::class);
 
@@ -77,4 +80,16 @@ test('production queue lists only jobs that still need production', function () 
     JobOrder::factory()->create(['status' => 'completed']);
     JobOrder::factory()->create(['status' => 'production', 'production_completed_at' => now()]);
     expect(JobOrderResource::getEloquentQuery()->pluck('id')->all())->toBe([$active->id]);
+});
+
+test('production staff can open completed job records without including them in the default work queue', function (): void {
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
+    $this->actingAs(User::factory()->create(['role' => UserRole::Production]));
+    $active = JobOrder::factory()->create(['status' => 'production']);
+    $finished = JobOrder::factory()->create(['status' => 'completed', 'production_completed_at' => now()]);
+    $page = Livewire::test(ListJobOrders::class)->call('loadTable')
+        ->assertCanSeeTableRecords([$active])->assertCanNotSeeTableRecords([$finished]);
+    $page->filterTable('status', 'completed')->assertCanSeeTableRecords([$finished])->assertCanNotSeeTableRecords([$active]);
+    Livewire::test(ViewJobOrder::class, ['record' => $finished->id])
+        ->assertSee('Completed')->assertDontSee('Financials')->assertActionHidden('log_production');
 });

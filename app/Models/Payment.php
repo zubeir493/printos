@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\ExpenseTrackingType;
 use App\Enums\PaymentTransactionType;
 use App\Notifications\InvoiceStatusChangedNotification;
+use App\Services\JobOrders\JobOrderWorkflow;
 use App\Support\NotificationRecipients;
 use App\Support\SequentialNumber;
 use App\UserRole;
@@ -215,7 +216,7 @@ class Payment extends Model
                     $advance['advance_amount'] = $jobOrder->paid_amount;
                 }
                 $jobOrder->updateQuietly($advance);
-                $jobOrder->syncCompletionStatus();
+                app(JobOrderWorkflow::class)->syncFinancialSettlement($jobOrder);
             }
 
             $jobOrder = $payable->refresh();

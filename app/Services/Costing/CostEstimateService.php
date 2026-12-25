@@ -104,8 +104,8 @@ class CostEstimateService
                 'name' => $estimate->description ?: str($estimate->job_type)->headline()->value(),
                 'quantity' => max(1, (int) $estimate->quantity),
                 'size' => $this->sizeLabel($estimate),
-                'unit_price' => $estimate->unit_price,
-                'task_cost' => $estimate->formula_version === 'sheetfed-v2' ? $proforma->subtotal : $estimate->total,
+                'unit_price' => round((float) $proforma->subtotal / max(1, (int) $estimate->quantity), 6),
+                'task_cost' => $proforma->subtotal,
                 'paper' => $this->paperSnapshot($estimate),
                 'deliverables' => $estimate->formula_version === 'sheetfed-v2'
                     ? $calculation->suggestedDeliverables((string) $estimate->job_type, $services)

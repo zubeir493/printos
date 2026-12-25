@@ -4,6 +4,7 @@ namespace App\Services\JobOrders;
 
 use App\Filament\Resources\JobOrders\JobOrderResource;
 use App\Models\JobOrder;
+use App\Services\Accounting\CreateSalesJournalEntry;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
@@ -32,11 +33,21 @@ class JobOrderWorkflow
                 throw ValidationException::withMessages(['status' => $issues]);
             }
             if ($status === 'completed' && ! $locked->canComplete()) {
-                throw ValidationException::withMessages(['status' => 'Finish production and settle the client job balance before completion.']);
+                throw ValidationException::withMessages(['status' => 'Finish production and any required stock receipt before completion.']);
             }
             $locked->status->transitionTo($status);
         });
         $jobOrder->refresh();
+    }
+
+    public function syncFinancialSettlement(JobOrder $jobOrder): void
+    {
+        DB::transaction(function () use ($jobOrder): void {
+            $locked = JobOrder::query()->lockForUpdate()->findOrFail($jobOrder->id);
+            if (! $locked->isInternal() && $locked->production_status === 'completed' && $locked->isFullyPaid()) {
+                app(CreateSalesJournalEntry::class)->handle($locked);
+            }
+        });
     }
 
     public function sync(JobOrder $jobOrder): bool
@@ -80,6 +91,9 @@ class JobOrderWorkflow
             return false;
         });
         $jobOrder->refresh();
+        if (! $jobOrder->isInternal() && $jobOrder->production_status === 'completed') {
+            $this->syncFinancialSettlement($jobOrder);
+        }
 
         return $completed;
     }

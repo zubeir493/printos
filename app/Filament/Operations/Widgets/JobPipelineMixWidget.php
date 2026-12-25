@@ -22,12 +22,11 @@ class JobPipelineMixWidget extends BreakdownWidget
     {
         return BreakdownWidgetData::fromCollection(
             JobOrder::query()
-                ->select('status')
+                ->groupByProductionStatus()
                 ->selectRaw('COUNT(*) as aggregate')
-                ->groupBy('status')
                 ->orderByDesc('aggregate')
                 ->get(),
-            labelKey: fn ($item): string => str($item->status)->headline()->toString(),
+            labelKey: fn ($item): string => str($item->manufacturing_state)->headline()->toString(),
             valueKey: 'aggregate',
         );
     }

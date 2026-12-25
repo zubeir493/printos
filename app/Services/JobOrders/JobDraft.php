@@ -5,9 +5,11 @@ namespace App\Services\JobOrders;
 use App\Filament\Support\PanelAccess;
 use App\Models\JobOrder;
 use App\Models\Setting;
+use App\Services\Costing\EstimateArithmetic;
 use App\Services\Costing\EstimatorRecipe;
 use App\Services\Costing\EstimatorRequestContext;
 use App\Services\Costing\SheetfedCostCalculator;
+use App\Support\Permissions;
 use Illuminate\Support\Arr;
 use Illuminate\Validation\ValidationException;
 
@@ -40,7 +42,7 @@ class JobDraft
         $commercial = $data['services']['commercial'] ?? [];
         if (($data['production_mode'] ?? null) === 'make_to_stock') {
             $commercial = Arr::only($commercial, ['overhead_fixed', 'overhead_percent']);
-        } elseif (PanelAccess::canSeeMoneyValues() && array_key_exists('unit_price', $data)) {
+        } elseif (PanelAccess::canSetJobPrice() && array_key_exists('unit_price', $data)) {
             if (filled($data['unit_price'])) {
                 if (! isset($commercial['agreed_net_total']) || abs($commercial['agreed_net_total'] - (float) $data['unit_price'] * $data['quantity']) > 0.005) {
                     unset($commercial['agreed_net_total']);
@@ -59,32 +61,61 @@ class JobDraft
 
     public function attributes(array $data, ?JobOrder $job, array $reviewed): array
     {
-        $canPrice = PanelAccess::canSeeMoneyValues();
+        $canPrice = PanelAccess::canSetJobPrice();
         $replace = Arr::pull($data, 'replace_ambiguous', false);
         $unit = Arr::pull($data, 'unit_price');
         unset($data['subtotal'], $data['tax_amount'], $data['total'], $data['source_estimate_id']);
         if (! $canPrice) {
-            unset($data['due_date'], $data['cost_estimate_id']);
+            unset($data['due_date']);
+        }
+        if (! PanelAccess::canViewJobCosts() || ! PanelAccess::canViewJobPrices() || ! Permissions::allows('job-orders', 'link_cost_estimate')) {
+            unset($data['cost_estimate_id']);
         }
         if ($job?->proforma_task_id) {
-            return Arr::only($data, ['submission_date', 'production_due_date', 'proof_due_date', 'due_date', 'remarks', 'instructions', ...(blank($job->size) ? ['size'] : [])]);
+            return Arr::only($data, ['submission_date', 'production_due_date', 'proof_due_date', 'remarks', 'instructions', ...(blank($job->size) ? ['size'] : [])]);
         }
         $type = $data['job_type'] ?? $job?->job_type;
         $mode = $data['production_mode'] ?? $job?->production_mode;
         $quantity = (int) ($data['quantity'] ?? $job?->quantity);
         $current = $job && $job->job_type === $type ? ($job->services ?? []) : [];
         $base = $reviewed ?: $current;
+        $identityChanged = $job && ($job->job_type !== $type || $job->production_mode !== $mode || $job->partner_id != ($data['partner_id'] ?? null));
+        if ($identityChanged && ! $reviewed) {
+            $base['commercial'] = Arr::except($base['commercial'] ?? [], ['pricing_mode', 'agreed_unit_price', 'agreed_net_total']);
+            $current['commercial'] = $base['commercial'];
+        }
         $input = $data['services'] ?? [];
+        $input['commercial'] = $base['commercial'] ?? [];
         $errors = $this->normalizer->validate($type, $input);
         if ($errors) {
             throw ValidationException::withMessages(collect($errors)->mapWithKeys(fn (string $message, string $field): array => ["data.$field" => $message])->all());
         }
         $carton = $type === 'packages' && (! $job || ($base['costing_version'] ?? null) === 'sheetfed-v2' || filled(data_get($input, 'components.0.material_id')));
-        if ($carton) {
-            $input = $this->mergeCarton($input, $base);
+        $automatic = $carton || in_array($type, ['books', 'labels', 'stickers'], true) && ($base['costing_version'] ?? null) === 'sheetfed-v2' && ! empty($base['components']);
+        if ($automatic) {
+            $input = $this->mergeCalculationInputs($input, $base);
+            if ($type === 'books' && (($input['page_no'] ?? null) != ($base['page_no'] ?? data_get($base, 'product.page_count')) || ($input['binding_type'] ?? null) != ($base['binding_type'] ?? data_get($base, 'product.binding')))) {
+                foreach ($input['components'] as &$component) {
+                    $component['layout_confirmed'] = false;
+                    unset($component['confirmed_geometry'], $component['layout_key']);
+                }
+                unset($component);
+                $input['product']['consumables_confirmed'] = false;
+            }
+            if (! $carton && ! $reviewed && filled($data['size'] ?? null) && ($job?->size ?? ($base['product']['finished_size'] ?? $data['size'])) !== $data['size']) {
+                foreach ($input['components'] as &$component) {
+                    $component['layout_confirmed'] = false;
+                    unset($component['confirmed_geometry'], $component['layout_key']);
+                }
+                unset($component);
+                $input['product']['consumables_confirmed'] = false;
+            }
         }
         $services = $this->normalizer->sanitizeForSave($type, $input, $current);
         $estimate = $data['cost_estimate_id'] ?? null;
+        if (! array_key_exists('cost_estimate_id', $data) && $job?->cost_estimate_id) {
+            $estimate = $job->cost_estimate_id;
+        }
         if ($job?->cost_estimate_id && ($quantity !== $job->quantity || $job->job_type !== $type || $job->partner_id != ($data['partner_id'] ?? $job->partner_id) || $mode !== $job->production_mode || $reviewed)) {
             $estimate = null;
             $data['cost_estimate_id'] = null;
@@ -99,28 +130,46 @@ class JobDraft
             }
         }
         $data['services'] = $services;
-        if (! $canPrice && $job && $quantity !== $job->quantity && ! $job->isInternal() && (float) $job->subtotal > 0) {
+        if (! $canPrice && $job && ($quantity !== $job->quantity || $identityChanged) && ! $job->isInternal() && (float) $job->subtotal > 0) {
             throw ValidationException::withMessages(['data.quantity' => 'Ask a colleague with pricing access to change the quantity of a priced job.']);
         }
         if ($estimate) {
-            if ($canPrice && ! $locked && filled($unit) && $mode === 'make_to_order' && (int) $estimate !== (int) $job?->cost_estimate_id) {
-                $data['services']['commercial'] = ['pricing_mode' => 'agreed', 'agreed_unit_price' => (float) $unit];
-                $data['subtotal'] = round($quantity * (float) $unit, 2);
+            if ((int) $estimate !== (int) $job?->cost_estimate_id && ! app(JobProductionCosting::class)->eligibleEstimates($type, $quantity, $data['partner_id'] ?? $job?->partner_id)->whereKey($estimate)->exists()) {
+                throw ValidationException::withMessages(['data.cost_estimate_id' => 'Select a finalized estimate matching the product, quantity and customer.']);
             }
-            if ($job && (int) $estimate === $job->cost_estimate_id) {
+            if ($canPrice && ! $locked && filled($unit) && $mode === 'make_to_order') {
+                $commercial = $this->priced(['services' => $services, 'unit_price' => $unit, 'quantity' => $quantity, 'production_mode' => $mode])['services']['commercial'];
+                $data['services']['commercial'] = $commercial;
+                $data['subtotal'] = round((float) ($commercial['agreed_net_total'] ?? ($quantity * (float) $unit)), 2);
+                if ($job && (int) $estimate === $job->cost_estimate_id) {
+                    $data['services'] = [...$job->services, 'commercial' => $commercial];
+                    $snapshot = $job->calculation_snapshot;
+                    if ($snapshot) {
+                        $net = $data['subtotal'];
+                        $cost = (float) ($snapshot['commercial']['production_cost'] ?? array_sum($job->estimated_production_costs ?? []));
+                        $snapshot['commercial'] = [...($snapshot['commercial'] ?? []), ...$commercial,
+                            'net_sell' => $net, 'price_pending' => false, 'net_profit' => round($net - $cost, 2),
+                            'margin_percent' => $net > 0 ? EstimateArithmetic::marginPercent($cost, $net) : null,
+                            'margin_pending' => $job->estimated_production_costs === null, 'negative_margin' => $net < $cost];
+                        $data['calculation_snapshot'] = $snapshot;
+                    }
+                }
+            } elseif ($job && (int) $estimate === $job->cost_estimate_id) {
                 unset($data['services']);
             }
 
             return $data;
         }
         $basis = ['job_type' => $type, 'quantity' => $quantity, 'production_mode' => $mode, 'services' => $services];
-        if ($canPrice && ! $locked) {
+        if ($canPrice && ! $locked && filled($unit)) {
             $basis['unit_price'] = $unit;
         }
         $basis = $this->priced($basis);
-        if (! $carton) {
+        if (! $automatic) {
+            $data['services'] = $basis['services'];
             if ($canPrice && ! $locked && $mode === 'make_to_order') {
-                $data['subtotal'] = round($quantity * (float) $unit, 2);
+                $commercial = $basis['services']['commercial'];
+                $data['subtotal'] = isset($commercial['agreed_net_total']) ? (float) $commercial['agreed_net_total'] : (isset($commercial['agreed_unit_price']) ? round($quantity * (float) $commercial['agreed_unit_price'], 2) : (float) ($identityChanged ? 0 : ($job?->subtotal ?? 0)));
                 $settings = Setting::getSettings();
                 $data['tax_amount'] = $settings->vat_enabled ? round($data['subtotal'] * $settings->vat_rate / 100, 2) : 0;
                 $data['total'] = $data['subtotal'] + $data['tax_amount'];
@@ -133,32 +182,37 @@ class JobDraft
             return $data;
         }
         $this->sources->refresh();
-        $basis = $this->prepareCarton($basis);
+        $basis = $carton ? $this->prepareCarton($basis) : $this->calculation->normalizeForCalculator($basis) + ['production_mode' => $mode];
         $data['services'] = $basis['services'];
         $basis['source_estimate_id'] = $data['source_estimate_id'] ?? $job?->source_estimate_id;
         $preview = $this->calculation->preview($basis, $job?->production_warehouse_id);
         $data['paper'] = $this->calculation->reconcilePaper($data['paper'] ?? [], $preview['paper'], $replace);
         $data['deliverables'] = $this->calculation->mergeDeliverables($data['deliverables'] ?? [], $preview['deliverables']);
         $finished = $data['services']['product'];
-        $data['size'] = filled($finished['dieline_id'] ?? null) || isset($finished['width_mm'], $finished['height_mm'])
-            ? $preview['size'] : (($data['size'] ?? null) ?: ($base['product']['finished_size'] ?? null));
+        $data['size'] = $carton && (filled($finished['dieline_id'] ?? null) || isset($finished['width_mm'], $finished['height_mm']))
+            ? $preview['size'] : (($data['size'] ?? null) ?: ($base['product']['finished_size'] ?? $preview['size']));
         foreach ($preview['layouts'] as $index => $layout) {
             if ($preview['calculation_snapshot']['layout_verified']) {
-                $data['services']['components'][$index]['layout_key'] = $layout['key'];
-                $data['services']['components'][$index]['confirmed_geometry'] = SheetfedCostCalculator::layoutGeometry($layout);
+                if (isset($data['services']['components'][$index])) {
+                    $data['services']['components'][$index]['layout_key'] = $layout['key'];
+                    $data['services']['components'][$index]['confirmed_geometry'] = SheetfedCostCalculator::layoutGeometry($layout);
+                }
             }
         }
         $data['machine_plan'] = $preview['machine_plan'];
         $data['calculation_snapshot'] = $preview['calculation_snapshot'];
         $data['estimated_production_costs'] = $preview['is_complete'] ? $preview['estimated_production_costs'] : null;
-        if ($mode === 'make_to_order' && ! $locked && $canPrice) {
-            $data += Arr::only($preview, ['subtotal', 'tax_amount', 'total']);
+        if ($mode === 'make_to_order' && ! $locked && ($canPrice || ! $job)) {
+            $previousAgreement = ($job?->services['commercial']['pricing_mode'] ?? null) === 'agreed';
+            if (! $previousAgreement || abs((float) $job->subtotal - (float) $preview['subtotal']) > 0.005 || $quantity !== $job->quantity) {
+                $data += Arr::only($preview, ['subtotal', 'tax_amount', 'total']);
+            }
         }
 
         return $data;
     }
 
-    private function mergeCarton(array $input, array $base): array
+    public function mergeCalculationInputs(array $input, array $base): array
     {
         $input = [...$base, ...$input,
             'product' => [...($base['product'] ?? []), ...($input['product'] ?? [])],
@@ -194,10 +248,16 @@ class JobDraft
 
     public function publicServices(array $services): array
     {
-        if (PanelAccess::canSeeMoneyValues()) {
+        if (! PanelAccess::canViewJobProfitability()) {
+            if (PanelAccess::canViewJobCosts()) {
+                $services['commercial'] = Arr::only($services['commercial'] ?? [], ['overhead_fixed', 'overhead_percent']);
+            } else {
+                unset($services['commercial']);
+            }
+        }
+        if (PanelAccess::canViewJobCosts()) {
             return $services;
         }
-        unset($services['commercial']);
         foreach (['components', 'consumables', 'finishing'] as $key) {
             foreach ($services[$key] ?? [] as $index => $row) {
                 $services[$key][$index] = Arr::where($row, fn (mixed $value, string $name): bool => ! preg_match('/cost|rate|price|override|reason/', $name));

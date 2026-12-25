@@ -17,10 +17,10 @@ class OperationsPanelStats extends StatsOverviewWidget
     protected function getStats(): array
     {
         $activeJobOrders = JobOrder::query()
-            ->whereNotIn('status', ['completed', 'cancelled'])
+            ->whereNotIn('status', ['completed', 'cancelled'])->whereNull('production_completed_at')
             ->count();
 
-        $unplannedTasks = JobOrder::query()
+        $unplannedTasks = JobOrder::query()->forProductionStatus('production')
             ->whereDoesntHave('productionPlanItems')
             ->count();
         $pendingPurchases = PurchaseOrder::query()
@@ -32,7 +32,7 @@ class OperationsPanelStats extends StatsOverviewWidget
 
         return [
             Stat::make('Active Job Orders', $activeJobOrders)
-                ->description('Orders not completed or cancelled')
+                ->description('Open manufacturing work')
                 ->color('primary'),
             Stat::make('Production Planning Coverage', $unplannedTasks)
                 ->description('Tasks still missing a production plan')

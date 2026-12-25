@@ -13,10 +13,16 @@ use Filament\Actions\ActionGroup;
 use Filament\Actions\CreateAction;
 use Filament\Actions\ExportAction;
 use Filament\Actions\ImportAction;
+use Illuminate\Database\Eloquent\Builder;
 
 class ListJobOrders extends ListRecords
 {
     protected static string $resource = JobOrderResource::class;
+
+    protected function getTableQuery(): Builder
+    {
+        return JobOrderResource::getEloquentQuery(activeProductionOnly: false);
+    }
 
     protected function getHeaderActions(): array
     {

@@ -126,7 +126,7 @@ class JobSpecificationNormalizer
         $reviewFlags = [];
 
         if ($jobType === 'books') {
-            $normalized = $this->normalizeBookServices($raw);
+            $normalized = [...Arr::only($raw, ['spec_version', 'costing_version', 'components', 'finishing', 'consumables', 'commercial']), ...$this->normalizeBookServices($raw)];
 
             return [
                 'spec_version' => self::SPEC_VERSION,

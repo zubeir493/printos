@@ -23,12 +23,9 @@ beforeEach(function (): void {
 test('job detail explains blockers and promotes the next action without duplicating it', function (): void {
     $job = JobOrder::factory()->create(['status' => 'draft']);
     $component = Livewire::test(ViewJobOrder::class, ['record' => $job->id])
-        ->assertSee('Production readiness')->assertSee('Ready for release')
-        ->assertFormFieldDisabled('name')->assertFormFieldDisabled('quantity')
-        ->assertFormFieldDisabled('production_mode')->assertFormFieldDisabled('partner_id')
-        ->assertFormFieldDisabled('unit_price')->assertFormFieldDisabled('production_due_date')
-        ->assertFormFieldDisabled('paper')->assertFormFieldDisabled('deliverables')
-        ->assertFormFieldDisabled('instructions')->assertFormFieldDisabled('remarks')
+        ->assertSee('Production readiness')->assertSee('Ready for production')
+        ->assertSee('Overview')->assertSee('Financials')
+        ->assertDontSeeText('Agreed unit price')
         ->assertDontSeeText('Save changes')->assertDontSeeText('Save draft')
         ->assertActionVisible('activate');
     $actions = $component->instance()->getCachedHeaderActions();
@@ -43,8 +40,8 @@ test('material readiness distinguishes the base requirement reserve and units', 
         'inventory_item_id' => $item->id, 'required_quantity' => 100, 'reserve_quantity' => 20,
     ]]]);
     Livewire::test(ViewJobOrder::class, ['record' => $job->id])
-        ->assertSee('Approve all required artwork and text files.')->assertSee('Book Paper')->assertSee('sheets')
-        ->assertSee('Reserve quantity')->assertSee('Short incl. reserve')
+        ->assertSee('File required')->assertSee('Release blocked')->assertSee('Book Paper')->assertSee('sheets')
+        ->assertSee('Reserve quantity')->assertSee('Shortage')
         ->assertDontSeeText('Add material')->assertDontSeeText('Add deliverable');
     expect($job->materials_summary[0])->toMatchArray(['planned' => 100.0, 'reserved' => 20.0, 'required' => 120.0, 'remaining' => 120.0]);
 });
@@ -58,14 +55,11 @@ test('production users do not receive financial readiness details', function ():
         'subtotal' => 12345, 'estimated_production_costs' => ['labor' => 300],
     ]);
     $component = Livewire::test(ViewJobOrder::class, ['record' => $job->id])
-        ->assertSee('Job details')->assertDontSee('Production costing')
-        ->assertFormFieldIsHidden('unit_price')->assertFormFieldIsHidden('due_date')
-        ->assertFormFieldIsHidden('cost_estimate_id')->assertDontSeeText('Subtotal');
+        ->assertSee('Job details')->assertDontSee('Manufacturing costs')
+        ->assertDontSee('Financials')->assertDontSeeText('Subtotal');
 
-    expect($component->get('data'))->not->toHaveKey('estimated_production_costs')
+    expect($component->get('data') ?? [])->not->toHaveKey('estimated_production_costs')
         ->not->toHaveKey('cost_calc_file')->not->toHaveKey('payments_sum_amount');
-    expect($component->get('data.unit_price'))->toBeNull()
-        ->and($component->get('data.subtotal'))->toBeNull();
 });
 
 test('assigning a designer refreshes the brief without enabling edits', function (): void {
@@ -75,8 +69,7 @@ test('assigning a designer refreshes the brief without enabling edits', function
     Livewire::test(ViewJobOrder::class, ['record' => $job->id])
         ->callAction('assign_designer', ['designer_id' => $designer->id, 'instructions' => 'Match the supplied proof.'])
         ->assertHasNoFormErrors()
-        ->assertFormSet(['instructions' => 'Match the supplied proof.'])
-        ->assertFormFieldDisabled('instructions')
+        ->assertSeeText('Match the supplied proof.')
         ->assertSeeText($designer->name);
 });
 
@@ -87,7 +80,7 @@ test('assigning a typist updates the read-only book order immediately', function
     Livewire::test(ViewJobOrder::class, ['record' => $job->id])
         ->callAction('assign_typist', ['typist_id' => $typist->id])
         ->assertHasNoFormErrors()->assertSeeText($typist->name)
-        ->assertActionHidden('assign_typist')->assertFormFieldDisabled('job_type');
+        ->assertActionHidden('assign_typist')->assertSeeText('Books');
 });
 
 test('the disabled job form shows saved book specifications, progress and shortcuts', function (): void {
@@ -102,19 +95,47 @@ test('the disabled job form shows saved book specifications, progress and shortc
 
     Livewire::test(ViewJobOrder::class, ['record' => $job->id])
         ->assertSeeText('300 of 1,200 produced')->assertSeeText('Typist')
-        ->assertSeeInOrder(['Job details', 'Specifications', 'Materials and files', 'Notes', 'Dates and costing'])
-        ->assertFormSet([
-            'name' => $job->name, 'job_type' => 'books', 'quantity' => 1200, 'size' => 'A5',
-            'services.binding_type' => 'perfect', 'services.page_no' => 96, 'services.typing' => true,
-            'production_due_date' => $job->production_due_date->toDateString(),
-        ])
-        ->assertFormFieldDisabled('job_type')->assertFormFieldDisabled('services.typing')
-        ->assertFormFieldDisabled('services.binding_type')->assertFormFieldIsHidden('unit_price')
+        ->assertSeeInOrder(['Overview', 'Production', 'Materials', 'Artwork', 'Financials', 'Activity'])
+        ->assertSeeText('Annual print edition')->assertSeeText('96')->assertSeeText('A5')
         ->assertActionVisible('log_production')->assertActionVisible('print_job_order');
 });
 
 test('design review action points to the file tabs', function (): void {
     $job = JobOrder::factory()->create(['status' => 'design', 'deliverables' => [['type' => 'artwork', 'label' => 'Cover']]]);
     Livewire::test(ViewJobOrder::class, ['record' => $job->id])
-        ->assertActionVisible('review_files')->assertSeeHtml('id="job-order-files"');
+        ->assertActionVisible('review_files')->assertSeeHtml('relation=artwork');
+});
+
+test('financial sections respect the individual job financial permissions', function (): void {
+    $job = JobOrder::factory()->create(['status' => 'draft', 'subtotal' => 10000, 'estimated_production_costs' => ['labor' => 500]]);
+    $user = User::factory()->create(['role' => UserRole::Operations, 'permission_overrides' => [
+        'job-orders' => ['view_selling_prices' => 'allow', 'view_manufacturing_costs' => 'deny', 'view_profitability' => 'deny', 'view_payments' => 'deny', 'set_agreed_price' => 'deny'],
+    ]]);
+    $this->actingAs($user);
+    $page = Livewire::test(ViewJobOrder::class, ['record' => $job->id])
+        ->assertSee('Financials')->assertActionHidden('set_agreed_price')->set('activeRelationManager', 'financials')
+        ->assertSee('Commercial documents')->assertSee('10,000.00 Birr')->assertDontSee('Manufacturing costs')
+        ->assertDontSee('Profitability')->assertDontSee('Payment status');
+    expect($page->get('data') ?? [])->not->toHaveKeys(['estimated_production_costs', 'actual_production_costs', 'calculation_snapshot']);
+    $page->set('activeRelationManager', 'production')->assertSee('Manufacturing progress');
+});
+
+test('the finance modal records an agreed price without reopening the production brief', function (): void {
+    $job = JobOrder::factory()->create(['status' => 'draft', 'quantity' => 25, 'subtotal' => 100, 'estimated_production_costs' => ['labor' => 70]]);
+    $this->actingAs(User::factory()->create(['role' => UserRole::Finance]));
+    Livewire::test(ViewJobOrder::class, ['record' => $job->id])
+        ->assertActionVisible('set_agreed_price')->callAction('set_agreed_price', ['unit_price' => 7.25])
+        ->assertHasNoActionErrors();
+    expect((float) $job->refresh()->subtotal)->toBe(181.25)->and($job->services['commercial']['pricing_mode'])->toBe('agreed')
+        ->and($job->estimated_production_costs)->toBe(['labor' => 70]);
+});
+
+test('the authorized financial tab renders real amounts with persistent workspace navigation', function (): void {
+    $job = JobOrder::factory()->create(['status' => 'draft', 'subtotal' => 12345, 'estimated_production_costs' => ['labor' => 789],
+        'actual_production_costs' => ['labor' => 456]]);
+    Livewire::test(ViewJobOrder::class, ['record' => $job->id])
+        ->assertSet('activeRelationManager', null)->set('activeRelationManager', 'financials')
+        ->assertSee('Overview')->assertSee('Financials')->assertSeeHtml('job-workspace-tabs')
+        ->assertDontSeeHtml('relation-manager-toolbar-tabs')
+        ->assertSee('12,345.00 Birr')->assertSee('789.00 Birr')->assertSee('456.00 Birr');
 });

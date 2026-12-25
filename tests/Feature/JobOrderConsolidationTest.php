@@ -21,8 +21,8 @@ use App\Services\JobOrders\LogJobOrderProduction;
 use App\Services\Proformas\ProformaWorkflowService;
 use App\Services\SaveDispatch;
 use App\UserRole;
-use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Schema;
@@ -74,7 +74,9 @@ it('completes client jobs in either production and payment order with one sale j
     }
     app(LogJobOrderProduction::class)->handle($job, Warehouse::factory()->create()->id, 10);
     if (! $paidFirst) {
-        expect((string) $job->fresh()->status)->toBe('production')->and($job->fresh()->production_completed_at)->not->toBeNull();
+        expect((string) $job->fresh()->status)->toBe('completed')->and($job->fresh()->production_completed_at)->not->toBeNull()
+            ->and($job->fresh()->financial_status)->toBe('payment pending')
+            ->and(JournalEntry::where('source_type', JobOrder::class)->where('source_id', $job->id)->count())->toBe(0);
         $pay();
     }
     $job->syncCompletionStatus();
@@ -163,7 +165,7 @@ it('limits assigned staff to their jobs and reserves stock and billing actions',
         ->and($policy->recordPayment($designer, $job))->toBeFalse()->and($policy->logProduction($typist, $job))->toBeFalse();
 });
 
-it('reopens a fully paid job after payment voiding and does not duplicate its sale on repayment', function () {
+it('keeps manufacturing complete after payment voiding and does not duplicate its sale on repayment', function () {
     $job = JobOrder::factory()->create(['status' => 'production', 'quantity' => 1]);
     app(LogJobOrderProduction::class)->handle($job, Warehouse::factory()->create()->id, 1);
     $attributes = ['payable_type' => JobOrder::class, 'payable_id' => $job->id, 'partner_id' => $job->partner_id,
@@ -171,7 +173,8 @@ it('reopens a fully paid job after payment voiding and does not duplicate its sa
     $payment = Payment::factory()->create($attributes);
     expect((string) $job->fresh()->status)->toBe('completed');
     app(VoidPaymentJournalEntry::class)->handle($payment, 'Correction');
-    expect((string) $job->fresh()->status)->toBe('production')->and($job->fresh()->balance)->toBe(100.0);
+    expect((string) $job->fresh()->status)->toBe('completed')->and($job->fresh()->balance)->toBe(100.0)
+        ->and($job->fresh()->production_completed_at)->not->toBeNull()->and($job->fresh()->financial_status)->toBe('payment pending');
     Payment::factory()->create($attributes);
     expect((string) $job->fresh()->status)->toBe('completed')
         ->and(JournalEntry::where('source_type', JobOrder::class)->where('source_id', $job->id)->count())->toBe(1);
@@ -261,4 +264,42 @@ it('converts legacy tasks while retaining parent billing and task references', f
         ->and(Schema::hasTable('job_order_tasks'))->toBeFalse()
         ->and(Schema::hasTable('legacy_job_order_tasks'))->toBeTrue()
         ->and(JobOrder::findOrFail($tasklessParent->id)->name)->toBe('Legacy order '.$tasklessParent->job_order_number);
+});
+
+it('tracks confirmed deliveries separately from production and payment', function (): void {
+    $job = JobOrder::factory()->create(['status' => 'production', 'quantity' => 10, 'production_mode' => 'make_to_order', 'production_due_date' => today()->subDay()]);
+    $warehouse = Warehouse::factory()->create();
+    app(LogJobOrderProduction::class)->handle($job, $warehouse->id, 10);
+    $job->refresh();
+    expect($job->production_status)->toBe('completed')->and($job->fulfillment_status)->toBe('pending delivery')
+        ->and($job->financial_status)->toBe('payment pending')->and($job->closure_status)->toBe('open')
+        ->and(JobOrder::inProgress()->whereKey($job->id)->exists())->toBeFalse()
+        ->and(JobOrder::late()->whereKey($job->id)->exists())->toBeFalse()
+        ->and(JobOrder::manufacturingCompleted()->whereKey($job->id)->exists())->toBeTrue();
+    $first = Dispatch::factory()->create(['job_order_id' => $job->id, 'warehouse_id' => $warehouse->id, 'status' => 'pending']);
+    app(SaveDispatch::class)->handle($first, 4);
+    expect($job->fresh()->fulfillment_status)->toBe('pending delivery');
+    $first->update(['status' => 'completed']);
+    expect($job->fresh()->fulfillment_status)->toBe('partially delivered');
+    $second = Dispatch::factory()->create(['job_order_id' => $job->id, 'warehouse_id' => $warehouse->id, 'status' => 'pending']);
+    app(SaveDispatch::class)->handle($second, 6);
+    $second->update(['status' => 'completed']);
+    expect($job->fresh()->fulfillment_status)->toBe('delivered')->and($job->fresh()->closure_status)->toBe('open');
+    $payment = Payment::factory()->create(['payable_type' => JobOrder::class, 'payable_id' => $job->id,
+        'partner_id' => $job->partner_id, 'amount' => 100, 'direction' => 'inbound', 'method' => 'cash', 'transaction_type' => 'customer_receipt']);
+    expect($job->fresh()->closure_status)->toBe('closed')->and($job->fresh()->financial_status)->toBe('paid');
+    app(VoidPaymentJournalEntry::class)->handle($payment, 'Correction');
+    expect($job->fresh()->production_status)->toBe('completed')->and($job->fresh()->fulfillment_status)->toBe('delivered')
+        ->and($job->fresh()->financial_status)->toBe('payment pending')->and($job->fresh()->closure_status)->toBe('open');
+});
+
+it('recognizes older completed manufacturing without reintroducing it into open production', function (): void {
+    $job = JobOrder::factory()->create(['status' => 'production', 'production_completed_at' => now()->subWeek(), 'production_due_date' => today()->subDay()]);
+    expect($job->production_status)->toBe('completed')
+        ->and(JobOrder::inProgress()->whereKey($job->id)->exists())->toBeFalse()
+        ->and(JobOrder::late()->whereKey($job->id)->exists())->toBeFalse()
+        ->and(JobOrder::forProductionStatus('completed')->whereKey($job->id)->exists())->toBeTrue()
+        ->and(JobOrder::repeatable()->whereKey($job->id)->exists())->toBeTrue();
+    $operations = User::factory()->create(['role' => UserRole::Operations]);
+    expect((new JobOrderPolicy)->runWorkflowAction($operations, $job, 'cancel_job_order'))->toBeFalse();
 });

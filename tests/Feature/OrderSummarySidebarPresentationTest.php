@@ -17,8 +17,8 @@ it('uses placeholder summary rows on order form sidebars', function (string $pag
     Filament::setCurrentPanel(Filament::getPanel('admin'));
     $this->actingAs(User::factory()->create(['role' => UserRole::Admin]));
     if ($page === CreateJobOrder::class) {
-        Livewire::test($page)->assertSchemaComponentExists('entry_summary', 'form')
-            ->assertSee('Price pending')->assertFormFieldExists('unit_price');
+        Livewire::test($page)->assertSchemaComponentExists('production_readiness', 'form')
+            ->assertSee('Production readiness')->assertDontSee('Price pending')->assertDontSee('Subtotal');
 
         return;
     }

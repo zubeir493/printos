@@ -17,7 +17,7 @@ class ArtworkPipelineChart extends ChartWidget
     protected function getData(): array
     {
         $waitingUpload = JobOrder::query()
-            ->whereNotIn('status', ['completed', 'cancelled'])
+            ->whereNotIn('status', ['completed', 'cancelled'])->whereNull('production_completed_at')
             ->whereDoesntHave('artworks')
             ->count();
 

@@ -89,7 +89,7 @@ class JobOrderActions
             ->color('gray')
             ->visible(fn ($record = null): bool => is_object($record)
                 && Permissions::allows('job-orders', 'reorder', PanelAccess::legacyRoleIs('admin', 'operations'))
-                && in_array((string) $record->status, ['completed', 'cancelled'], true))
+                && $record->isRepeatable())
             ->url(fn (JobOrder $record): string => JobOrderResource::getUrl('create', ['reorder' => $record->id]));
     }
 
@@ -152,7 +152,7 @@ class JobOrderActions
                 && $record->canComplete())
             ->requiresConfirmation()
             ->modalHeading('Complete Job Order')
-            ->modalDescription('Complete this job after production and its payment requirements are satisfied.')
+            ->modalDescription('Complete manufacturing after the required output and any stock receipt are recorded.')
             ->action(function ($record): void {
                 app(JobOrderWorkflow::class)->transition($record, 'completed');
                 Notification::make()->title('Job order marked as completed')->success()->send();
@@ -166,7 +166,7 @@ class JobOrderActions
             ->icon('heroicon-o-x-circle')
             ->color('gray')
             ->visible(fn ($record = null): bool => is_object($record)
-                && in_array((string) $record->status, ['design', 'production'], true))
+                && in_array((string) $record->status, ['design', 'production'], true) && ! $record->production_completed_at)
             ->form([
                 Textarea::make('cancel_reason')
                     ->label('Reason for cancellation')
@@ -193,14 +193,14 @@ class JobOrderActions
 
     public static function invoice(): Action
     {
-        return Action::make('invoice')->authorize(fn ($record): bool => Gate::allows('recordPayment', [$record, 'invoice']))
+        return Action::make('invoice')->authorize(fn ($record): bool => PanelAccess::canViewJobPrices() && Gate::allows('recordPayment', [$record, 'invoice']))
             ->label('Invoice')
             ->icon('heroicon-o-document-text')
             ->color('gray')
             ->hidden(fn ($record = null): bool => ! is_object($record)
                 || ! in_array((string) $record->status, ['design', 'production', 'completed'], true)
                 || $record->invoices()->exists()
-                || ! Permissions::allows('job-orders', 'invoice', PanelAccess::canSeeMoneyValues())
+                || ! PanelAccess::canViewJobPrices() || ! Permissions::allows('job-orders', 'invoice', PanelAccess::canSeeMoneyValues())
                 || $record->balance <= 0
                 || ($record->production_mode ?? null) === 'make_to_stock')
             ->action(function ($record): void {
@@ -232,13 +232,13 @@ class JobOrderActions
 
     public static function pay(): Action
     {
-        return Action::make('pay')->authorize(fn ($record): bool => Gate::allows('recordPayment', [$record, 'pay']))
+        return Action::make('pay')->authorize(fn ($record): bool => PanelAccess::canViewJobPayments() && Gate::allows('recordPayment', [$record, 'pay']))
             ->label('Receive Payment')
             ->icon('heroicon-o-banknotes')
             ->color('gray')
             ->visible(fn ($record = null): bool => is_object($record)
                 && $record->balance > 0
-                && Permissions::allows('job-orders', 'pay', PanelAccess::canAccessFinanceSection())
+                && PanelAccess::canViewJobPayments() && Permissions::allows('job-orders', 'pay', PanelAccess::canAccessFinanceSection())
                 && in_array((string) $record->status, ['design', 'production', 'completed'], true)
                 && ($record->production_mode ?? null) !== 'make_to_stock')
             ->schema([

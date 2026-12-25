@@ -401,11 +401,11 @@ it('saves and refreshes direct carton demand without an apply action', function 
     Livewire::test(CreateJobOrder::class)
         ->fillForm(['name' => 'Coffee carton', 'production_due_date' => today()->addWeek()->toDateString(),
             'partner_id' => $fixture['customer']->id, 'quantity' => 5000])
-        ->assertSee('Missing costing inputs')->assertSee('Price pending')
-        ->assertSeeHtml('wire:click="reviewEstimate"')->call('reviewEstimate')
+        ->assertSee('Confirm the sheet layout')->assertDontSee('Missing costing inputs')
+        ->assertActionVisible('reviewEstimate')->call('reviewEstimate')
         ->fillForm(['services' => $fixture['data']['services']])
         ->call('useEstimateInputs')->assertHasNoFormErrors()
-        ->assertDontSee('Price pending')->assertSee('653 parent sheets')
+        ->assertDontSee('Subtotal')->assertSee('653 parent sheets')
         ->call('create')->assertHasNoFormErrors();
     $job = JobOrder::query()->sole();
     $check = function (int $sheets, int $short) use ($job, $boardId): void {
@@ -435,7 +435,7 @@ it('retains an agreed unit price through a cancelled review and a completed layo
     $fixture = cartonFixtureA();
     Livewire::test(CreateJobOrder::class)->fillForm([
         'partner_id' => $fixture['customer']->id, 'name' => 'Custom carton', 'quantity' => 5000, 'unit_price' => 8,
-    ])->assertSee('Layout pending')->call('create')->assertHasNoFormErrors();
+    ])->assertSee('Confirm the sheet layout')->call('create')->assertHasNoFormErrors();
     $job = JobOrder::sole();
     expect($job->paper)->toBe([])->and($job->machine_plan)->toBe([])
         ->and($job->calculation_snapshot['commercial']['margin_pending'])->toBeTrue()
@@ -474,7 +474,7 @@ it('previews a repeat without writing and reprices at current rates in one save'
     $open = fn () => Livewire::withQueryParams(['reorder' => $source->id])->test(CreateJobOrder::class);
     $open()->assertSee($source->job_order_number)->assertSee('653 parent sheets')->assertSet('data.unit_price', null);
     $open()->set('data.services.components.0.front.mode', 'black')
-        ->assertSee('Price pending')->assertSee('Missing costing inputs')
+        ->assertSee('Confirm the production setup')->assertDontSee('Missing costing inputs')
         ->assertSet('data.services.product.consumables_confirmed', false);
     expect(JobOrder::count())->toBe(1);
     $fixture['press']->update(['hourly_cost' => 200]);

@@ -31,7 +31,7 @@ class OperationalBottlenecksWidget extends Widget
                 'production' => ['Jobs in production', 'heroicon-o-printer'],
             ];
             $jobs = JobOrderResource::getEloquentQuery()->select('status')
-                ->whereIn('status', array_keys($stages))
+                ->whereIn('status', array_keys($stages))->whereNull('production_completed_at')
                 ->selectRaw('COUNT(*) as amount')->groupBy('status')->toBase()->pluck('amount', 'status');
 
             foreach ($stages as $status => [$label, $icon]) {

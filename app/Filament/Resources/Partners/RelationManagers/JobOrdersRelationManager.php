@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\Partners\RelationManagers;
 
 use App\Filament\Resources\JobOrders\JobOrderResource;
+use App\Filament\Support\PanelAccess;
 use App\Filament\Tables\Filters\DateRangeFilter;
 use App\Support\Money;
 use Filament\Actions\ActionGroup;
@@ -72,11 +73,11 @@ class JobOrdersRelationManager extends RelationManager
                 IconColumn::make('advance_paid')
                     ->boolean()
                     ->getStateUsing(fn ($record) => $record->payments()->whereNull('voided_at')->exists())
-                    ->label('Adv. Paid'),
+                    ->label('Adv. Paid')->visible(fn (): bool => PanelAccess::canViewJobPayments()),
                 TextColumn::make('total')
                     ->formatStateUsing(fn ($state) => Money::format($state))
-                    ->sortable(),
-                TextColumn::make('status')
+                    ->sortable()->visible(fn (): bool => PanelAccess::canViewJobPrices()),
+                TextColumn::make('production_status')->label('Production')
                     ->badge()
                     ->color(fn (string $state): string => match ($state) {
                         'design' => 'primary', 'production' => 'info',

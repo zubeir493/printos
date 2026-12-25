@@ -2,15 +2,18 @@
 
 use App\Filament\Resources\CostEstimates\Pages\CreateCostEstimate;
 use App\Filament\Resources\CostEstimates\Pages\ViewCostEstimate;
+use App\Filament\Resources\JobOrders\Pages\CreateJobOrder;
 use App\Models\CostEstimate;
 use App\Models\DielineImposition;
 use App\Models\InventoryItem;
+use App\Models\JobOrder;
 use App\Models\Machine;
 use App\Models\Partner;
 use App\Models\Setting;
 use App\Models\User;
 use App\Services\Costing\CostEstimateService;
 use App\Services\Costing\SheetfedCostCalculator;
+use App\Services\Proformas\ProformaWorkflowService;
 use App\UserRole;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -348,4 +351,25 @@ it('charges consumables only to their selected component and operation input qua
     expect($result->diagnostics)->toBe([])->and($filmLine['quantity'])->toBe(2.8)->and($filmLine['total'])->toBe(28.0);
     $data['services']['consumables'][0]['component_role'] = 'cover';
     expect(app(SheetfedCostCalculator::class)->calculate($data)->isComplete())->toBeFalse();
+});
+
+it('recalculates a verified repeat label job without opening the estimator', function (): void {
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
+    $this->actingAs(User::factory()->create(['role' => UserRole::Admin]));
+    $fixture = sheetfedFixture();
+    $customer = Partner::factory()->create(['is_customer' => true]);
+    $estimate = app(CostEstimateService::class)->finalize(CostEstimate::factory()->create([...$fixture['data'], 'partner_id' => $customer->id]));
+    $proforma = app(CostEstimateService::class)->createProforma($estimate);
+    $proforma->update(['status' => 'approved']);
+    $source = app(ProformaWorkflowService::class)->createJobOrders($proforma, today()->addWeek()->toDateString())->sole();
+    $source->updateQuietly(['status' => 'completed', 'production_completed_at' => now()]);
+    $fixture['press']->update(['hourly_cost' => 150]);
+    Livewire::withQueryParams(['reorder' => $source->id])->test(CreateJobOrder::class)
+        ->assertSee('270 parent sheets')->set('data.quantity', 2000)->set('data.production_due_date', today()->addWeek()->toDateString())
+        ->assertSee('520 parent sheets')->call('create')->assertHasNoFormErrors();
+    $repeat = JobOrder::query()->where('status', 'draft')->sole();
+    expect($repeat->calculation_snapshot['diagnostics'])->toBe([])
+        ->and($repeat->calculation_snapshot['layouts'][0]['parent_sheets'])->toBe(520)
+        ->and($repeat->cost_reviewed_at)->toBeNull()->and($repeat->proforma_id)->toBeNull()
+        ->and($repeat->estimated_production_costs['press'])->toBeGreaterThan($source->estimated_production_costs['press']);
 });

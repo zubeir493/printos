@@ -8,6 +8,7 @@ use App\Filament\Support\PanelAccess;
 use App\Services\JobOrders\JobDraft;
 use App\Services\JobOrders\JobProductionCosting;
 use App\Services\JobOrders\JobSpecificationNormalizer;
+use Filament\Actions\ActionGroup;
 use Filament\Resources\Pages\EditRecord;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Database\Eloquent\Model;
@@ -46,10 +47,16 @@ class EditJobOrder extends EditRecord
 
         $data['services'] = app(JobDraft::class)->publicServices($data['services']);
 
+        if (PanelAccess::canSetJobPrice() && ! $this->record->isInternal() && ! $this->record->pricingIsLocked()) {
+            $commercial = $rawServices['commercial'] ?? [];
+            $data['unit_price'] = $commercial['agreed_unit_price'] ?? (isset($commercial['agreed_net_total']) ? (float) $commercial['agreed_net_total'] / max(1, $this->record->quantity) : (($rawServices['costing_version'] ?? null) !== 'sheetfed-v2' && $this->record->subtotal > 0 ? (float) $this->record->subtotal / max(1, $this->record->quantity) : null));
+        }
+
         return Arr::only($data, [
             'name', 'production_mode', 'partner_id', 'job_type', 'quantity', 'size', 'services', 'paper',
             'deliverables', 'instructions', 'remarks', 'submission_date', 'proof_due_date', 'production_due_date',
-            ...(PanelAccess::canSeeMoneyValues() ? ['due_date', 'cost_estimate_id', 'source_estimate_id', 'subtotal', 'tax_amount', 'total'] : []),
+            ...(PanelAccess::canSetJobPrice() ? ['unit_price', 'due_date'] : []),
+            ...(PanelAccess::canViewJobCosts() && PanelAccess::canViewJobPrices() ? ['cost_estimate_id', 'source_estimate_id'] : []),
         ]);
     }
 
@@ -91,6 +98,7 @@ class EditJobOrder extends EditRecord
     protected function getHeaderActions(): array
     {
         return $this->jobBrief !== null ? [] : [
+            ActionGroup::make($this->commercialActions())->label('More actions')->icon('heroicon-o-ellipsis-horizontal')->color('gray')->button(),
             JobOrderActions::make(includeDelete: true),
         ];
     }

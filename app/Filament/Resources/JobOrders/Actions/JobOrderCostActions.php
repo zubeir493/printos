@@ -12,6 +12,7 @@ use App\Support\Money;
 use App\Support\WarehouseAccess;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Checkbox;
+use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
@@ -22,9 +23,26 @@ use Illuminate\Validation\ValidationException;
 
 class JobOrderCostActions
 {
+    public static function agreedPrice(): Action
+    {
+        $permission = fn (JobOrder $record): bool => PanelAccess::canSetJobPrice() && Gate::allows('view', $record)
+            && ! $record->isInternal() && filled($record->partner_id) && ! $record->pricingIsLocked();
+
+        return Action::make('set_agreed_price')->label('Set agreed price')->icon('heroicon-o-banknotes')->color('gray')
+            ->authorize($permission)->visible($permission)->modalHeading('Agreed customer price')
+            ->fillForm(fn (JobOrder $record): array => ['unit_price' => $record->subtotal > 0 ? (float) $record->subtotal / max(1, $record->quantity) : null, 'due_date' => $record->due_date])
+            ->schema([
+                TextInput::make('unit_price')->label('Agreed unit price')->numeric()->minValue(0)->maxValue(999999999)->required()->suffix(fn (): string => Money::suffix()),
+                DatePicker::make('due_date')->label('Payment due date'),
+            ])->action(fn (JobOrder $record, array $data) => self::perform(
+                fn () => app(JobProductionCosting::class)->setAgreedPrice($record, (float) $data['unit_price'], $data['due_date'] ?? null),
+                'Agreed customer price saved',
+            ));
+    }
+
     public static function worksheet(bool $actual = false): Action
     {
-        $permission = fn (JobOrder $record): bool => PanelAccess::canSeeMoneyValues() && Gate::allows('editCostWorksheet', [$record, $actual ? 'record_actual_costs' : 'record_estimated_costs'])
+        $permission = fn (JobOrder $record): bool => PanelAccess::canViewJobCosts() && Gate::allows('editCostWorksheet', [$record, $actual ? 'record_actual_costs' : 'record_estimated_costs'])
             && ($actual ? in_array((string) $record->status, ['production', 'completed'], true)
                 : ! $record->proforma_task_id && in_array((string) $record->status, ['draft', 'design'], true));
 
@@ -50,7 +68,7 @@ class JobOrderCostActions
 
     public static function linkEstimate(): Action
     {
-        $permission = fn (JobOrder $record): bool => PanelAccess::canSeeMoneyValues() && Gate::allows('editCostWorksheet', [$record, 'link_cost_estimate']) && ! $record->pricingIsLocked()
+        $permission = fn (JobOrder $record): bool => PanelAccess::canViewJobCosts() && PanelAccess::canViewJobPrices() && Gate::allows('editCostWorksheet', [$record, 'link_cost_estimate']) && ! $record->pricingIsLocked()
             && in_array((string) $record->status, ['draft', 'design'], true);
 
         return Action::make('link_cost_estimate')->label('Apply estimate')->icon('heroicon-o-link')
@@ -99,7 +117,7 @@ class JobOrderCostActions
 
                         return $estimate !== null && app(JobOrderCalculationService::class)->estimateConflicts($record, $estimate) !== [];
                     }),
-                Checkbox::make('replace_existing')
+                Checkbox::make('replace_existing')->visible(fn (): bool => PanelAccess::canSetJobPrice())
                     ->label('Use estimated size, price and matching historical stock quantities')
                     ->default(false)
                     ->helperText('Manual extras, reserves and notes are kept. Leave unchecked to keep the agreed price.'),
@@ -118,7 +136,7 @@ class JobOrderCostActions
 
     public static function approveEstimate(): Action
     {
-        $permission = fn (JobOrder $record): bool => Gate::allows('reviewProductionCost', [$record, 'approve_production_estimate'])
+        $permission = fn (JobOrder $record): bool => PanelAccess::canViewJobCosts() && Gate::allows('reviewProductionCost', [$record, 'approve_production_estimate'])
             && ! $record->cost_reviewed_at && ! $record->proforma_task_id
             && in_array((string) $record->status, ['draft', 'design'], true) && array_sum($record->estimated_production_costs ?? []) > 0;
 
@@ -132,7 +150,7 @@ class JobOrderCostActions
 
     public static function receive(): Action
     {
-        $permission = fn (JobOrder $record): bool => Gate::allows('reviewProductionCost', [$record, 'receive_finished_stock'])
+        $permission = fn (JobOrder $record): bool => PanelAccess::canViewJobCosts() && Gate::allows('reviewProductionCost', [$record, 'receive_finished_stock'])
             && $record->requiresCostedStockReceipt() && (string) $record->status === 'production'
             && filled($record->production_completed_at) && ! $record->stock_received_at;
 

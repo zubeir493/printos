@@ -80,7 +80,7 @@ it('takes an internal book from a short draft to reviewed stock without client b
     $operator = auth()->user();
     $this->actingAs(User::factory()->create(['role' => UserRole::Production]));
     Filament::setCurrentPanel(Filament::getDefaultPanel());
-    Livewire::test(ViewJobOrder::class, ['record' => $job->id])->assertDontSee('Production costing')
+    Livewire::test(ViewJobOrder::class, ['record' => $job->id])->assertDontSee('Manufacturing costs')
         ->assertActionHidden('receive_finished_stock')->assertActionVisible('log_production');
     $this->actingAs($operator);
     Filament::setCurrentPanel(Filament::getDefaultPanel());
@@ -99,7 +99,7 @@ it('takes an internal book from a short draft to reviewed stock without client b
     Livewire::test(ViewJobOrder::class, ['record' => $job->id])
         ->callAction('receive_finished_stock', ['warehouse_id' => null, 'sales_tax_code' => 'exempt'])
         ->assertHasFormErrors(['warehouse_id' => 'required']);
-    Livewire::test(ViewJobOrder::class, ['record' => $job->id])->assertSee('Production costing')
+    Livewire::test(ViewJobOrder::class, ['record' => $job->id])->assertSee('Financials')->set('activeRelationManager', 'financials')->assertSee('Manufacturing costs')
         ->callAction('receive_finished_stock', ['warehouse_id' => $warehouse->id, 'sales_tax_code' => 'exempt'])
         ->assertNotified('Finished stock received');
     $costing->receiveFinishedStock($job->refresh(), $warehouse->id, null, 'exempt');

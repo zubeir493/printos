@@ -11,8 +11,8 @@ use App\Models\Setting;
 use App\Models\User;
 use App\UserRole;
 use Filament\Facades\Filament;
+use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Repeater;
-use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\ToggleButtons;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -25,14 +25,14 @@ beforeEach(function (): void {
     $this->actingAs(User::factory()->create(['role' => UserRole::Operations]));
 });
 
-it('keeps quick entry short and puts the editable tables on the saved job', function (): void {
+it('uses one compact production entry layout for creating and editing jobs', function (): void {
     $entry = Livewire::test(CreateJobOrder::class)
-        ->assertSee('Job details')->assertSee('Order summary')
+        ->assertSee('Job details')->assertSee('Production readiness')
         ->assertFormFieldExists('job_type', fn (ToggleButtons $field): bool => $field->isFullWidth()
             && array_keys($field->getOptions()) === ['books', 'packages', 'vouchers', 'labels', 'stickers'])
         ->assertFormSet(['job_type' => 'packages'])
-        ->assertSee('Job description')->assertSee('Production due')->assertSee('Price pending')
-        ->assertFormFieldDoesNotExist('paper')->assertFormFieldDoesNotExist('deliverables')
+        ->assertSee('Job description')->assertSee('Production due')->assertDontSee('Subtotal')
+        ->assertFormFieldExists('paper')->assertFormFieldExists('deliverables')
         ->assertFormFieldDoesNotExist('services.components.0.machine_id')
         ->assertFormFieldExists('unit_price')->assertFormFieldExists('production_due_date');
     $sections = $entry->instance()->getSchema('form')->getComponents()[0]->getChildSchema()->getComponents();
@@ -43,7 +43,7 @@ it('keeps quick entry short and puts the editable tables on the saved job', func
     $component = Livewire::test(EditJobOrder::class, ['record' => JobOrder::factory()->create(['status' => 'draft'])->id])
         ->assertFormFieldExists('paper', fn (Repeater $component): bool => $component->isTable() && $component->isCompact() && count($component->getTableColumns()) === 3)
         ->assertFormFieldExists('deliverables', fn (Repeater $component): bool => $component->isTable() && $component->isCompact() && count($component->getTableColumns()) === 2)
-        ->assertFormFieldExists('unit_price', fn (TextInput $component): bool => $component->getContainer()->getParentComponent()->getHeading() === 'Dates and costing')
+        ->assertFormFieldExists('unit_price', fn ($component): bool => $component instanceof Hidden)->assertDontSee('Customer unit price')
         ->assertFormFieldExists('production_due_date')
         ->assertFormFieldExists('cost_estimate_id')
         ->assertFormFieldDoesNotExist('cost_calc_file')
@@ -119,7 +119,7 @@ it('clears customer billing fields when a draft becomes an internal job', functi
     Livewire::test(EditJobOrder::class, ['record' => $job->id])
         ->set('data.production_mode', 'make_to_stock')
         ->assertFormFieldIsHidden('partner_id')
-        ->assertFormFieldIsHidden('due_date')
+        ->assertActionHidden('set_agreed_price')
         ->call('save')->assertHasNoFormErrors();
 
     expect($job->fresh()->production_mode)->toBe('make_to_stock')
@@ -127,12 +127,11 @@ it('clears customer billing fields when a draft becomes an internal job', functi
         ->and($job->fresh()->due_date)->toBeNull();
 });
 
-it('updates the summary and saves quantity times unit price with the configured VAT', function (bool $vatEnabled, float $tax, float $total): void {
+it('records the agreed price through a contextual action and saves the configured VAT', function (bool $vatEnabled, float $tax, float $total): void {
     Setting::getSettings()->update(['vat_enabled' => $vatEnabled, 'vat_rate' => 15]);
     $component = Livewire::test(CreateJobOrder::class)->fillForm(jobOrderFormData())
-        ->set('data.unit_price', 2.5)->set('data.quantity', 10)
-        ->assertSee('Subtotal')->assertSee('Tax (VAT)')->assertSee(number_format($total, 2))
-        ->assertFormSet(['subtotal' => 25.0, 'tax_amount' => $tax, 'total' => $total]);
+        ->callAction('set_agreed_price', ['unit_price' => 2.5])->set('data.quantity', 10)
+        ->assertDontSee('Subtotal')->assertDontSee('Tax (VAT)')->assertSet('data.unit_price', 2.5);
     $component->set('data.subtotal', 999)->set('data.tax_amount', 999)->set('data.total', 999)
         ->call('create')->assertHasNoFormErrors();
     $job = JobOrder::query()->sole();
@@ -143,9 +142,8 @@ it('loads the effective unit price for an existing job and recalculates when qua
     Setting::getSettings()->update(['vat_enabled' => true, 'vat_rate' => 15]);
     $job = JobOrder::factory()->create(['quantity' => 4, 'subtotal' => 100, 'tax_amount' => 15, 'partner_id' => Partner::factory()->create(['is_customer' => true])->id, 'due_date' => today()->addDays(30), 'job_type' => 'packages']);
     Livewire::test(EditJobOrder::class, ['record' => $job->id])
-        ->assertFormSet(['unit_price' => 25.0, 'subtotal' => 100])
+        ->assertSet('data.unit_price', 25.0)
         ->set('data.quantity', 8)
-        ->assertFormSet(['subtotal' => 200.0, 'tax_amount' => 30.0, 'total' => 230.0])
         ->call('save')->assertHasNoFormErrors();
     expect((float) $job->fresh()->subtotal)->toBe(200.0)->and((float) $job->fresh()->total)->toBe(230.0);
 });
@@ -171,8 +169,8 @@ it('saves the materials and deliverables entered in the table repeaters', functi
 });
 
 it('rejects negative unit prices', function (): void {
-    Livewire::test(CreateJobOrder::class)->fillForm([...jobOrderFormData(), 'unit_price' => -1])
-        ->call('create')->assertHasFormErrors(['unit_price' => 'min']);
+    Livewire::test(CreateJobOrder::class)->fillForm(jobOrderFormData())
+        ->callAction('set_agreed_price', ['unit_price' => -1])->assertHasActionErrors(['unit_price' => 'min']);
     expect(JobOrder::count())->toBe(0);
 });
 
@@ -215,3 +213,10 @@ function jobOrderFormData(): array
         'name' => 'Carton', 'quantity' => 1,
     ];
 }
+
+it('restricts an internal estimate review to manufacturing costs', function (): void {
+    Livewire::test(CreateJobOrder::class)->fillForm(['production_mode' => 'make_to_stock', 'job_type' => 'books', 'name' => 'Internal book', 'quantity' => 100])
+        ->assertActionHidden('set_agreed_price')->call('reviewEstimate')
+        ->assertSee('Full production cost')->assertDontSee('Unit selling price')
+        ->assertDontSee('Final Price')->assertDontSee('Customer (optional)')->assertDontSee('Profit method');
+});

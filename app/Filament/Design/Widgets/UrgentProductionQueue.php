@@ -23,7 +23,7 @@ class UrgentProductionQueue extends BaseWidget
         return $table
             ->query(
                 JobOrder::query()
-                    ->with('partner')->where('designer_id', auth()->id())->inProgress()->whereBetween('due_date', [today(), today()->addDays(2)])
+                    ->with('partner')->where('designer_id', auth()->id())->inProgress()->whereBetween('production_due_date', [today(), today()->addDays(2)])
                     ->latest()
                     ->limit(10)
             )

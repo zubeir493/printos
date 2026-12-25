@@ -21,8 +21,8 @@ class PriorityJobValueWidget extends SparklineTableWidget
         $periods = $this->comparisonPeriods();
         $priority = JobOrder::query()
             ->where('advance_paid', true)
-            ->whereNotIn('status', ['completed', 'cancelled']);
-        $overdue = (clone $priority)->whereDate('due_date', '<', today());
+            ->whereNotIn('status', ['completed', 'cancelled'])->whereNull('production_completed_at');
+        $overdue = (clone $priority)->late();
 
         return SparklineTableWidgetData::fromRows(
             new SparklineTableRowData('Priority jobs', $this->countDuring($priority, $periods['current']), $this->countDuring($priority, $periods['previous']), $this->sparkline($priority, 'COUNT(*)', precision: 0), 'number', 0),

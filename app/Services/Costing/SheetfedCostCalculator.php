@@ -754,6 +754,11 @@ class SheetfedCostCalculator implements CostingCalculator
             $effectiveNetSell = $complete ? $netSell : 0.0;
         }
 
+        $suggestedNet = null;
+        if ($complete && $profitPercent >= 0 && ($mode === 'markup' || $profitPercent < 100) && $discountPercent >= 0 && $discountPercent < 100) {
+            $suggested = EstimateArithmetic::sellingPrice($fullCost, $profitPercent, $mode === 'markup' ? 'markup' : 'margin');
+            $suggestedNet = EstimateArithmetic::sum([$suggested, -EstimateArithmetic::amount($suggested, $discountPercent / 100)]);
+        }
         if ($negativeMargin) {
             $context['warnings'][] = 'Selling price is below full production cost (negative margin).';
         }
@@ -791,6 +796,7 @@ class SheetfedCostCalculator implements CostingCalculator
                 'production_cost' => $fullCost,
                 'sell_before_discount' => $sell,
                 'net_sell' => $effectiveNetSell,
+                'suggested_net_sell' => $suggestedNet,
                 'net_profit' => $netProfit,
                 'margin_percent' => $marginPending ? null : $marginPercent,
                 'margin_pending' => $marginPending,

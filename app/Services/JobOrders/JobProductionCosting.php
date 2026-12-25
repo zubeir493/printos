@@ -2,13 +2,16 @@
 
 namespace App\Services\JobOrders;
 
+use App\Filament\Support\PanelAccess;
 use App\Models\Account;
 use App\Models\CostEstimate;
 use App\Models\InventoryItem;
 use App\Models\JobOrder;
 use App\Models\JournalEntry;
+use App\Models\Setting;
 use App\Models\StockMovement;
 use App\Models\Warehouse;
+use App\Services\Costing\EstimateArithmetic;
 use App\Support\WarehouseAccess;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
@@ -71,6 +74,7 @@ class JobProductionCosting
         DB::transaction(function () use ($job, $costs, $actual): void {
             $locked = JobOrder::query()->lockForUpdate()->findOrFail($job->id);
             Gate::authorize('editCostWorksheet', [$locked, $actual ? 'record_actual_costs' : 'record_estimated_costs']);
+            abort_unless(PanelAccess::canViewJobCosts(), 403);
             $status = (string) $locked->status;
             if ($actual ? ! in_array($status, ['production', 'completed'], true) : (! in_array($status, ['draft', 'design'], true) || $locked->proforma_task_id)) {
                 throw ValidationException::withMessages(['costs' => 'This section of the cost worksheet is locked at the current stage.']);
@@ -85,6 +89,36 @@ class JobProductionCosting
                     'cost_reviewed_at' => null, 'cost_reviewed_by' => null,
                 ])->save();
             }
+        }, attempts: 3);
+        $job->refresh();
+    }
+
+    public function setAgreedPrice(JobOrder $job, float $unitPrice, ?string $dueDate): void
+    {
+        DB::transaction(function () use ($job, $unitPrice, $dueDate): void {
+            $locked = JobOrder::query()->lockForUpdate()->findOrFail($job->id);
+            Gate::authorize('view', $locked);
+            abort_unless(PanelAccess::canSetJobPrice() && ! $locked->isInternal() && filled($locked->partner_id) && ! $locked->pricingIsLocked(), 403);
+            Validator::make(['unit_price' => $unitPrice, 'due_date' => $dueDate], ['unit_price' => ['required', 'numeric', 'min:0', 'max:999999999'], 'due_date' => ['nullable', 'date']])->validate();
+            $services = $locked->services ?? [];
+            $commercial = $services['commercial'] ?? [];
+            unset($commercial['agreed_net_total']);
+            $services['commercial'] = [...$commercial, 'pricing_mode' => 'agreed', 'agreed_unit_price' => $unitPrice];
+            $net = round($locked->quantity * $unitPrice, 2);
+            $snapshot = $locked->calculation_snapshot;
+            if ($snapshot) {
+                $previous = $snapshot['commercial'] ?? [];
+                $cost = $locked->estimated_production_costs === null ? null : array_sum($locked->estimated_production_costs);
+                $snapshot['commercial'] = [...$previous, ...$services['commercial'],
+                    'suggested_net_sell' => $previous['suggested_net_sell'] ?? (($previous['pricing_mode'] ?? null) !== 'agreed' && ! ($previous['price_pending'] ?? true) ? $previous['net_sell'] ?? null : null),
+                    'net_sell' => $net, 'sell_before_discount' => $net, 'price_pending' => false,
+                    'net_profit' => $cost === null ? null : round($net - $cost, 2),
+                    'margin_percent' => $cost !== null && $net > 0 ? EstimateArithmetic::marginPercent($cost, $net) : null,
+                    'margin_pending' => $cost === null, 'negative_margin' => $cost !== null && $net < $cost,
+                ];
+            }
+            $tax = round($net * (Setting::getSettings()->vat_enabled ? (float) Setting::getSettings()->vat_rate / 100 : 0), 2);
+            $locked->update(['services' => $services, 'subtotal' => $net, 'tax_amount' => $tax, 'total' => $net + $tax, 'due_date' => $dueDate, 'calculation_snapshot' => $snapshot]);
         }, attempts: 3);
         $job->refresh();
     }
@@ -147,6 +181,7 @@ class JobProductionCosting
         DB::transaction(function () use ($job): void {
             $locked = JobOrder::query()->lockForUpdate()->findOrFail($job->id);
             Gate::authorize('reviewProductionCost', [$locked, 'approve_production_estimate']);
+            abort_unless(PanelAccess::canViewJobCosts(), 403);
             if (! in_array((string) $locked->status, ['draft', 'design'], true) || array_sum($locked->estimated_production_costs ?? []) <= 0) {
                 throw ValidationException::withMessages(['costs' => 'Record a positive estimated production cost before approval.']);
             }
@@ -160,6 +195,7 @@ class JobProductionCosting
         DB::transaction(function () use ($job, $warehouseId, $inventoryItemId, $taxCode): void {
             $locked = JobOrder::query()->lockForUpdate()->findOrFail($job->id);
             Gate::authorize('reviewProductionCost', [$locked, 'receive_finished_stock']);
+            abort_unless(PanelAccess::canViewJobCosts(), 403);
             if ($locked->stock_received_at) {
                 return;
             }

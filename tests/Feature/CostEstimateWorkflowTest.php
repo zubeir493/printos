@@ -16,6 +16,7 @@ use App\Services\Costing\BookCostCalculator;
 use App\Services\Costing\CostEstimateService;
 use App\Services\Costing\LabelCostCalculator;
 use App\Services\Costing\PackageCostCalculator;
+use App\Services\Proformas\ProformaWorkflowService;
 use App\UserRole;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -548,6 +549,11 @@ it('converts a finalized estimate to a proforma with customer and snapshots', fu
         ->and($proforma->tasks)->toHaveCount(1)
         ->and($proforma->tasks->first()->cost_breakdown)->not->toBeEmpty()
         ->and((float) $proforma->tasks->first()->rate_snapshot['vat_rate'])->toBe(15.0);
+    $proforma->update(['status' => 'approved']);
+    $job = app(ProformaWorkflowService::class)->createJobOrders($proforma, today()->addWeek()->toDateString())->sole();
+    expect($job->cost_estimate_id)->toBe($estimate->id)->and($job->quantity)->toBe(5000)
+        ->and($job->total)->toBe($proforma->total)->and($job->subtotal)->toBe($proforma->subtotal)
+        ->and($job->services['commercial']['pricing_mode'])->toBe('agreed');
 });
 
 it('preserves finalized estimate totals after source rates change', function (): void {

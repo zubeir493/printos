@@ -2,6 +2,7 @@
 
 namespace App\Filament\Widgets;
 
+use App\Filament\Support\PanelAccess;
 use App\Models\JobOrder;
 use App\Support\Money;
 use Filament\Tables;
@@ -22,9 +23,9 @@ class AdminExceptionsTable extends BaseWidget
             ->query(
                 JobOrder::query()
                     ->with(['partner', 'productionMovements'])
-                    ->whereNotIn('status', ['completed', 'cancelled'])
-                    ->orderByRaw('CASE WHEN due_date IS NULL THEN 1 ELSE 0 END')
-                    ->orderBy('due_date')
+                    ->whereNotIn('status', ['completed', 'cancelled'])->whereNull('production_completed_at')
+                    ->orderByRaw('CASE WHEN production_due_date IS NULL THEN 1 ELSE 0 END')
+                    ->orderBy('production_due_date')
                     ->limit(8)
             )
             ->searchable(false)
@@ -35,7 +36,7 @@ class AdminExceptionsTable extends BaseWidget
                 Tables\Columns\TextColumn::make('partner.name')
                     ->label('Customer')
                     ->searchable(),
-                Tables\Columns\TextColumn::make('due_date')
+                Tables\Columns\TextColumn::make('production_due_date')
                     ->label('Due')
                     ->date()
                     ->color(fn ($state) => $state && $state->isBefore(today()) ? 'danger' : 'warning'),
@@ -46,11 +47,11 @@ class AdminExceptionsTable extends BaseWidget
                 Tables\Columns\TextColumn::make('total')
                     ->label('Value')
                     ->alignEnd()
-                    ->formatStateUsing(fn ($state) => Money::format($state)),
+                    ->formatStateUsing(fn ($state) => Money::format($state))->visible(fn (): bool => PanelAccess::canViewJobPrices()),
                 Tables\Columns\TextColumn::make('status')
                     ->badge(),
             ])
-            ->defaultSort('due_date', 'desc')
+            ->defaultSort('production_due_date', 'desc')
             ->paginated(false);
     }
 }

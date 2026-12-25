@@ -190,7 +190,7 @@ class JobOrder extends Model
 
     public function scopeInProgress(Builder $query): Builder
     {
-        return $query->whereIn('status', ['design', 'production']);
+        return $query->whereIn('status', ['design', 'production'])->whereNull('production_completed_at');
     }
 
     public function scopeClientReceivables(Builder $query): Builder
@@ -298,7 +298,7 @@ class JobOrder extends Model
 
         return $query
             ->whereDate(DB::raw('COALESCE(production_due_date, CASE WHEN uses_production_ticket = 0 THEN submission_date END)'), '<', $date)
-            ->whereNotIn('status', ['completed', 'cancelled']);
+            ->whereNotIn('status', ['completed', 'cancelled'])->whereNull('production_completed_at');
     }
 
     public function recalculateTotals(): void
@@ -406,7 +406,87 @@ class JobOrder extends Model
 
     public function canComplete(): bool
     {
-        return $this->productionIsComplete() && ($this->isInternal() ? (! $this->requiresCostedStockReceipt() || filled($this->stock_received_at)) : $this->isFullyPaid());
+        return $this->productionIsComplete() && (! $this->requiresCostedStockReceipt() || filled($this->stock_received_at));
+    }
+
+    public function getProductionStatusAttribute(): string
+    {
+        return (string) $this->status === 'cancelled' ? 'cancelled'
+            : ($this->production_completed_at || (string) $this->status === 'completed' ? 'completed' : (string) $this->status);
+    }
+
+    public function getDeliveredQuantityAttribute(): float
+    {
+        if (array_key_exists('delivered_quantity_sum', $this->getAttributes())) {
+            return (float) $this->getAttribute('delivered_quantity_sum');
+        }
+
+        return (float) $this->dispatchItems()->whereHas('dispatch', fn (Builder $query) => $query->whereIn('status', ['completed', 'delivered']))->sum('quantity');
+    }
+
+    public function getFulfillmentStatusAttribute(): string
+    {
+        if ($this->isInternal()) {
+            return $this->stock_received_at || (string) $this->status === 'completed' ? 'received' : 'pending receipt';
+        }
+        if ($this->delivered_quantity >= $this->quantity && $this->quantity > 0) {
+            return 'delivered';
+        }
+
+        return $this->delivered_quantity > 0 ? 'partially delivered' : 'pending delivery';
+    }
+
+    public function getFinancialStatusAttribute(): string
+    {
+        if ($this->isInternal()) {
+            return 'not applicable';
+        }
+        if ((string) $this->status === 'draft' && (float) $this->subtotal <= 0) {
+            return 'price pending';
+        }
+
+        return $this->isFullyPaid() ? 'paid' : ($this->paid_amount > 0 ? 'partially paid' : 'payment pending');
+    }
+
+    public function getClosureStatusAttribute(): string
+    {
+        if ((string) $this->status === 'cancelled') {
+            return 'cancelled';
+        }
+
+        return $this->production_status === 'completed'
+            && ($this->isInternal() ? $this->fulfillment_status === 'received' : $this->fulfillment_status === 'delivered' && $this->isFullyPaid())
+            ? 'closed' : 'open';
+    }
+
+    public function scopeManufacturingCompleted(Builder $query): Builder
+    {
+        return $query->where('status', '!=', 'cancelled')->where(fn (Builder $jobs) => $jobs->where('status', 'completed')->orWhereNotNull('production_completed_at'));
+    }
+
+    public function scopeGroupByProductionStatus(Builder $query): Builder
+    {
+        return $query->selectRaw("CASE WHEN status != 'cancelled' AND production_completed_at IS NOT NULL THEN 'completed' ELSE status END AS manufacturing_state")
+            ->groupBy('manufacturing_state');
+    }
+
+    public function scopeForProductionStatus(Builder $query, string $status): Builder
+    {
+        if ($status === 'completed') {
+            return $query->manufacturingCompleted();
+        }
+
+        return $query->where('status', $status)->when($status !== 'cancelled', fn (Builder $jobs) => $jobs->whereNull('production_completed_at'));
+    }
+
+    public function scopeRepeatable(Builder $query): Builder
+    {
+        return $query->where(fn (Builder $jobs) => $jobs->whereIn('status', ['completed', 'cancelled'])->orWhereNotNull('production_completed_at'));
+    }
+
+    public function isRepeatable(): bool
+    {
+        return in_array((string) $this->status, ['completed', 'cancelled'], true) || filled($this->production_completed_at);
     }
 
     public function getProducedQuantityAttribute(): float
@@ -518,10 +598,10 @@ class JobOrder extends Model
         if (! $this->uses_production_ticket) {
             return $issues;
         }
-        if ($this->job_type === 'packages' && ($this->services['costing_version'] ?? null) === 'sheetfed-v2'
+        if (in_array($this->job_type, ['packages', 'books', 'labels', 'stickers'], true) && ($this->services['costing_version'] ?? null) === 'sheetfed-v2'
             && (! $this->calculation_snapshot || ! empty($this->calculation_snapshot['diagnostics'])
                 || ($this->calculation_snapshot['layout_verified'] ?? true) === false)) {
-            $issues[] = 'Review estimate and confirm the carton layout, tooling and rates.';
+            $issues[] = 'Have estimating confirm the production setup.';
         }
         if (blank($this->production_due_date)) {
             $issues[] = 'Set the production due date.';
@@ -540,7 +620,7 @@ class JobOrder extends Model
                 $issues[] = 'Have Finance or Admin approve the estimated production cost.';
             }
             if ((float) $this->subtotal <= 0) {
-                $issues[] = 'Enter the customer unit price under Dates and costing.';
+                $issues[] = 'Record the agreed customer price.';
             }
         }
 

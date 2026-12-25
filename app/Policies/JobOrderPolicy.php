@@ -91,6 +91,7 @@ class JobOrderPolicy
     {
         return $this->canSeeJob($user, $jobOrder)
             && ($action !== 'assign_typist' || $jobOrder->job_type === 'books')
+            && ($action !== 'cancel_job_order' || ! $jobOrder->production_completed_at)
             && Permissions::allows('job-orders', $action, user: $user)
             && ! in_array((string) $jobOrder->status, ['completed', 'cancelled'], true);
     }

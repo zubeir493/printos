@@ -75,7 +75,7 @@ it('duplicates a job order with tasks as a fresh draft reorder', function (): vo
         ->and((float) $duplicateTask->quantity)->toBe(100.0)
         ->and($duplicateTask->subtotal)->toBeNull()
         ->and($duplicateTask->paper)->toBeNull()
-        ->and($duplicateTask->deliverables)->toBeNull()
+        ->and($duplicateTask->deliverables)->toBe($jobOrder->deliverables)
         ->and($duplicateTask->designer_id)->toBeNull()
         ->and($duplicateTask->typist_id)->toBeNull()
         ->and((string) $duplicateTask->status)->toBe('draft')
@@ -87,7 +87,7 @@ it('registers reorder actions where job orders are managed', function (): void {
         ->toContain('public static function make(bool $includeDelete = true): ActionGroup')
         ->toContain('ActionGroup::make(array_filter([')
         ->toContain("Action::make('reorder')")
-        ->toContain("in_array((string) \$record->status, ['completed', 'cancelled'], true)")
+        ->toContain('$record->isRepeatable()')
         ->toContain("JobOrderResource::getUrl('create', ['reorder' => \$record->id])")
         ->and(file_get_contents(app_path('Filament/Resources/JobOrders/Tables/JobOrdersTable.php')))
         ->toContain('JobOrderActions::make()')
@@ -112,6 +112,7 @@ it('opens customer history and allows the operator to leave the repeat without s
         ->assertRedirect(JobOrderResource::getUrl('create', ['reorder' => $source->id]));
     Livewire::withQueryParams(['reorder' => $source->id])->test(CreateJobOrder::class)
         ->assertSet('data.quantity', 200)->assertSet('data.unit_price', null)
-        ->assertSee('Reuse 8')->set('data.quantity', 400)->assertSee('Cancel')->assertSeeHtml('window.history.back()');
+        ->assertSet('oldPrice', 8.0)->callAction('set_agreed_price', ['reuse_previous_price' => true])->assertHasNoActionErrors()
+        ->assertSet('data.unit_price', 8.0)->set('data.quantity', 400)->assertSee('Cancel')->assertSeeHtml('window.history.back()');
     expect(JobOrder::count())->toBe(1)->and($source->refresh()->quantity)->toBe(200);
 });

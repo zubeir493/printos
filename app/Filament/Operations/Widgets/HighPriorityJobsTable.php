@@ -2,6 +2,7 @@
 
 namespace App\Filament\Operations\Widgets;
 
+use App\Filament\Support\PanelAccess;
 use App\Models\JobOrder;
 use App\Support\Money;
 use Filament\Tables;
@@ -23,7 +24,7 @@ class HighPriorityJobsTable extends BaseWidget
                 JobOrder::query()
                     ->with('partner')
                     ->where('advance_paid', true)
-                    ->whereNotIn('status', ['completed', 'cancelled'])
+                    ->whereNotIn('status', ['completed', 'cancelled'])->whereNull('production_completed_at')
                     ->orderBy('submission_date')
             )
             ->searchable(false)
@@ -41,7 +42,7 @@ class HighPriorityJobsTable extends BaseWidget
                 Tables\Columns\TextColumn::make('total')
                     ->label('Value')
                     ->alignEnd()
-                    ->formatStateUsing(fn ($state) => Money::format($state)),
+                    ->formatStateUsing(fn ($state) => Money::format($state))->visible(fn (): bool => PanelAccess::canViewJobPrices()),
             ])
             ->defaultSort('submission_date', 'desc');
     }

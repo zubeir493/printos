@@ -44,7 +44,7 @@ class ProductionPlanForm
                                         'jobOrder',
                                         'name',
                                         modifyQueryUsing: fn ($query) => $query
-                                            ->where('status', 'production')
+                                            ->forProductionStatus('production')
                                             ->with('partner')
                                     )
                                     ->getOptionLabelFromRecordUsing(fn (JobOrder $record): string => $record->name.' - '.($record->partner?->name ?? 'Internal'))

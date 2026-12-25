@@ -129,7 +129,7 @@ class JobOrderResource extends PermissionResource
             $relations[] = RelationManagers\MaterialRequestsRelationManager::class;
         }
 
-        if (PanelAccess::canAccessFinanceSection()) {
+        if (PanelAccess::canViewJobPayments()) {
             $relations[] = PaymentsRelationManager::class;
         }
 
@@ -160,14 +160,19 @@ class JobOrderResource extends PermissionResource
     {
         return array_filter([
             'Customer' => $record->partner?->name,
-            'Status' => ucfirst((string) $record->status),
-            'Total' => $record->isInternal() || ! PanelAccess::canSeeMoneyValues() ? null : Money::format($record->total),
+            'Status' => ucfirst($record->production_status),
+            'Total' => $record->isInternal() || ! PanelAccess::canViewJobPrices() ? null : Money::format($record->total),
         ]);
     }
 
-    public static function getEloquentQuery(): Builder
+    public static function getRecordRouteBindingEloquentQuery(): Builder
     {
-        $query = parent::getEloquentQuery()->with(['partner', 'designer', 'typist', 'proforma', 'costEstimate', 'outputInventoryItem', 'productionWarehouse'])->withSum('productionMovements', 'quantity')->withSum(['payments' => fn ($query) => $query->whereNull('voided_at')], 'amount');
+        return static::getEloquentQuery(activeProductionOnly: false);
+    }
+
+    public static function getEloquentQuery(bool $activeProductionOnly = true): Builder
+    {
+        $query = parent::getEloquentQuery()->with(['partner', 'designer', 'typist', 'proforma', 'costEstimate', 'outputInventoryItem', 'productionWarehouse'])->withSum('productionMovements', 'quantity')->withSum(['dispatchItems as delivered_quantity_sum' => fn ($query) => $query->whereHas('dispatch', fn ($dispatch) => $dispatch->whereIn('status', ['completed', 'delivered']))], 'quantity')->withSum(['payments' => fn ($query) => $query->whereNull('voided_at')], 'amount');
         $user = auth()->user();
         if ($user?->hasOperationalRole(UserRole::Design)) {
             $query->where('designer_id', auth()->id())->whereNotIn('status', ['draft', 'cancelled']);
@@ -176,7 +181,11 @@ class JobOrderResource extends PermissionResource
             $query->where('typist_id', auth()->id())->where('status', '!=', 'cancelled');
         }
         if ($user?->hasOperationalRole(UserRole::Production)) {
-            $query->where('status', 'production')->whereNull('production_completed_at');
+            if ($activeProductionOnly) {
+                $query->forProductionStatus('production');
+            } else {
+                $query->whereIn('status', ['production', 'completed']);
+            }
         }
 
         return $query;

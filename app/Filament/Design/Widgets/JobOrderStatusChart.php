@@ -16,10 +16,10 @@ class JobOrderStatusChart extends ChartWidget
     protected function getData(): array
     {
         $distribution = JobOrder::query()
-            ->selectRaw('status, COUNT(*) as aggregate')
-            ->groupBy('status')
-            ->orderBy('status')
-            ->pluck('aggregate', 'status');
+            ->groupByProductionStatus()
+            ->selectRaw('COUNT(*) as aggregate')
+            ->orderBy('manufacturing_state')
+            ->pluck('aggregate', 'manufacturing_state');
 
         return [
             'datasets' => [

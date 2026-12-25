@@ -6,6 +6,7 @@ use App\Filament\Resources\JobOrders\JobOrderResource;
 use App\Filament\Support\JobQueue;
 use Filament\Widgets\StatsOverviewWidget as BaseWidget;
 use Filament\Widgets\StatsOverviewWidget\Stat;
+use Illuminate\Support\Facades\DB;
 
 class JobOrdersStatsWidget extends BaseWidget
 {
@@ -13,11 +14,11 @@ class JobOrdersStatsWidget extends BaseWidget
 
     protected function getStats(): array
     {
-        $jobs = JobOrderResource::getEloquentQuery();
+        $jobs = JobOrderResource::getEloquentQuery(activeProductionOnly: false);
         $activeJobs = JobQueue::ACTIVE->apply(clone $jobs)->count();
         $lateJobs = JobQueue::OVERDUE->apply(clone $jobs)->count();
-        $completedToday = $jobs->where('status', 'completed')
-            ->whereDate('completed_at', today())
+        $completedToday = $jobs->manufacturingCompleted()
+            ->whereDate(DB::raw('COALESCE(production_completed_at, completed_at)'), today())
             ->count();
 
         return [
@@ -30,7 +31,7 @@ class JobOrdersStatsWidget extends BaseWidget
                 ->descriptionIcon('heroicon-m-exclamation-triangle')
                 ->color($lateJobs > 0 ? 'danger' : 'success'),
             Stat::make('Completed Today', $completedToday)
-                ->description('Finished orders')
+                ->description('Finished manufacturing')
                 ->descriptionIcon('heroicon-m-check-circle')
                 ->color('success'),
         ];

@@ -19,7 +19,7 @@ class OperationsJobStatusChart extends ChartWidget
         $counts = [];
 
         foreach ($statuses as $status) {
-            $counts[] = JobOrder::where('status', $status)->count();
+            $counts[] = JobOrder::query()->forProductionStatus($status)->count();
         }
 
         return [
@@ -27,10 +27,10 @@ class OperationsJobStatusChart extends ChartWidget
                 [
                     'label' => 'Jobs',
                     'data' => $counts,
-                    'backgroundColor' => ['#6366f1', '#0d9488', '#059669', '#e11d48'],
+                    'backgroundColor' => ['#6366f1', '#0ea5e9', '#0d9488', '#059669', '#e11d48'],
                 ],
             ],
-            'labels' => ['Draft', 'Active', 'Completed', 'Cancelled'],
+            'labels' => ['Draft', 'Design', 'Production', 'Completed', 'Cancelled'],
         ];
     }
 

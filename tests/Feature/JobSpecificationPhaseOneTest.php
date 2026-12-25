@@ -184,11 +184,7 @@ it('clears active back ink data when switching from both sides to one side and p
     $reloadedPdf = implode(' | ', app(JobOrderPrintPdf::class)->dataFor($job)['services']);
     expect($reloadedPdf)->toContain('4/0')->not->toContain('186 C');
 
-    Livewire::test(ViewJobOrder::class, ['record' => $job->id])
-        ->assertFormSet([
-            'services.components.0.print_sides' => 'one',
-            'services.components.0.front.types' => ['cmyk'],
-        ]);
+    Livewire::test(ViewJobOrder::class, ['record' => $job->id])->assertSee('4/0')->assertDontSee('186 C');
 });
 
 it('requires an ink type, CMYK channels when CMYK is active, and spot codes when Pantone is active', function (): void {

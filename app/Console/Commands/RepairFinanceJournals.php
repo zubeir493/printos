@@ -69,7 +69,8 @@ class RepairFinanceJournals extends Command
                 });
 
             JobOrder::query()->where('production_mode', 'make_to_order')
-                ->where('status', 'completed')
+                ->manufacturingCompleted()
+                ->where(fn ($jobs) => $jobs->fullyPaid()->orWhere(fn ($legacy) => $legacy->where('status', 'completed')->whereNull('production_completed_at')))
                 ->whereNotExists($this->journalExistsSubquery(JobOrder::class, 'job_orders.id'))
                 ->orderBy('id')
                 ->get()

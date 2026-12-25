@@ -12,12 +12,14 @@
         <div class="estimator-money-row"><span>Additional overhead</span><strong>{{ $money($result->overheadAmount) }}</strong></div>
         <p class="estimator-caption">Machine rates include shop overhead.</p>
         <div class="estimator-money-row estimator-cost-total"><span>Full production cost</span><strong>{{ $money($result->subtotal + $result->overheadAmount) }}</strong></div>
+        @unless ($internalJob ?? false)
         <div class="estimator-unit-price"><span>Unit selling price · excl. VAT</span><strong>{{ $ready ? $money($result->unitPrice, $result->unitPrice < 0.01 ? 6 : 4) : '—' }}</strong></div>
         <div class="estimator-money-row"><span>Net profit</span><strong>{{ $ready ? $money($result->commercial['net_profit'] ?? 0) : '—' }}</strong></div>
         <div class="estimator-money-row"><span>Achieved gross margin</span><strong>{{ $ready ? number_format($result->marginPercent, 2).'%' : '—' }}</strong></div>
         <div class="estimator-money-row"><span>Discount</span><strong>{{ $ready ? $money($result->discountAmount) : '—' }}</strong></div>
         <div class="estimator-money-row"><span>VAT ({{ number_format($result->vatRate, 2) }}%)</span><strong>{{ $ready ? $money($result->taxAmount) : '—' }}</strong></div>
         <div class="estimator-quote-total"><span>Final Price · incl. VAT</span><strong>{{ $ready ? $money($result->total) : 'Awaiting inputs' }}</strong></div>
+        @endunless
     </div>
     @unless ($ready)
         <div class="estimator-readiness-note">Complete the missing inputs before finalizing. You can save this estimate as a draft.

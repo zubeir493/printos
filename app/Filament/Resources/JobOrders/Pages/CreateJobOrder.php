@@ -12,6 +12,7 @@ use App\Services\JobOrders\JobOrderCalculationService;
 use App\Services\JobOrders\JobProductionCosting;
 use App\Support\Permissions;
 use Filament\Actions\Action;
+use Filament\Actions\ActionGroup;
 use Filament\Forms\Components\Select;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Arr;
@@ -44,6 +45,7 @@ class CreateJobOrder extends CreateRecord
     protected function getHeaderActions(): array
     {
         return [
+            ActionGroup::make($this->commercialActions())->label('More actions')->icon('heroicon-o-ellipsis-horizontal')->color('gray')->button(),
             Action::make('history')->label('Customer history')->icon('heroicon-o-clock')->color('gray')
                 ->visible(fn (): bool => $this->jobBrief === null && filled($this->data['partner_id'] ?? null)
                     && ($this->data['production_mode'] ?? null) === 'make_to_order'
@@ -52,21 +54,21 @@ class CreateJobOrder extends CreateRecord
                 ->schema([
                     Select::make('job')->label('Search jobs for this customer')->searchable()->required()
                         ->getSearchResultsUsing(fn (string $search): array => JobOrderResource::getEloquentQuery()
-                            ->whereIn('status', ['completed', 'cancelled'])
+                            ->repeatable()
                             ->where('partner_id', $this->data['partner_id'])
                             ->where(fn ($query) => $query->where('name', 'like', "%{$search}%")->orWhere('job_order_number', 'like', "%{$search}%")
                                 ->orWhereHas('partner', fn ($partners) => $partners->where('name', 'like', "%{$search}%")))
                             ->latest('id')->limit(25)->get()->filter(fn ($job): bool => JobOrderResource::canView($job))
                             ->mapWithKeys(fn ($job): array => [$job->id => implode(' · ', [$job->partner?->name ?? 'Internal', $job->name, $job->job_order_number, number_format($job->quantity)])])->all())
                         ->getOptionLabelUsing(function ($value): ?string {
-                            $job = JobOrderResource::getEloquentQuery()->whereIn('status', ['completed', 'cancelled'])
+                            $job = JobOrderResource::getEloquentQuery()->repeatable()
                                 ->where('partner_id', $this->data['partner_id'] ?? null)->find($value);
 
                             return $job && JobOrderResource::canView($job) ? $job->job_order_number.' · '.$job->name : null;
                         }),
                 ])->action(function (array $data): void {
                     abort_unless(filled($this->data['partner_id'] ?? null), 403);
-                    $job = JobOrderResource::getEloquentQuery()->whereIn('status', ['completed', 'cancelled'])
+                    $job = JobOrderResource::getEloquentQuery()->repeatable()
                         ->where('partner_id', $this->data['partner_id'])->findOrFail($data['job']);
                     abort_unless(JobOrderResource::canView($job), 403);
                     $this->redirect(JobOrderResource::getUrl('create', ['reorder' => $job->id]));
@@ -83,8 +85,8 @@ class CreateJobOrder extends CreateRecord
             $draft = app(DuplicateJobOrder::class)->handle($source);
             $this->reorderId = $source->id;
             $this->sourceNumber = $source->job_order_number;
-            if (PanelAccess::canSeeMoneyValues() && ! $source->isInternal() && $source->quantity > 0 && ($source->subtotal > 0 || isset($source->services['commercial']['agreed_unit_price']))) {
-                $this->oldPrice = (float) ($source->services['commercial']['agreed_unit_price'] ?? $source->subtotal / $source->quantity);
+            if (PanelAccess::canSetJobPrice() && ! $source->isInternal() && $source->quantity > 0 && ($source->subtotal > 0 || isset($source->services['commercial']['agreed_unit_price']))) {
+                $this->oldPrice = (float) ($source->services['commercial']['agreed_net_total'] ?? $source->subtotal) / $source->quantity;
             }
             $this->reviewedServices = $draft->services;
             $this->form->fill([...$this->data, ...$draft->toArray(), 'production_due_date' => null, 'unit_price' => null]);

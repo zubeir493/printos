@@ -100,9 +100,10 @@ class JobOrderCalculationService
             'source_estimate_id' => $jobData['source_estimate_id'] ?? $jobData['cost_estimate_id'] ?? null,
         ]);
 
-        if ($normalized['job_type'] === 'packages') {
-            $verified = count($result->layouts) === count($normalized['services']['components'])
-                && $result->layouts !== [] && collect($result->layouts)->every('verified', true);
+        if (in_array($normalized['job_type'], ['packages', 'books', 'labels', 'stickers'], true)) {
+            $roles = collect($normalized['services']['components'])->pluck('role')->filter()->unique();
+            $verified = $result->layouts !== [] && collect($result->layouts)->every('verified', true)
+                && $roles->diff(collect($result->layouts)->pluck('role'))->isEmpty();
             $projection['calculation_snapshot']['layout_verified'] = $verified;
             if (! $verified) {
                 $projection['paper'] = $projection['machine_plan'] = $availability = [];
@@ -267,6 +268,9 @@ class JobOrderCalculationService
             );
         }
 
+        if ($isSheetfed) {
+            $projected['calculation_snapshot']['layout_verified'] = $snapshot['layout_verified'] ?? ($result->layouts !== [] && collect($result->layouts)->every(fn (array $layout): bool => ($layout['verified'] ?? true) === true));
+        }
         $projected['availability'] = $availability;
 
         return $projected;
@@ -320,7 +324,7 @@ class JobOrderCalculationService
         return DB::transaction(function () use ($job, $estimate, $options): JobOrder {
             $locked = JobOrder::query()->lockForUpdate()->findOrFail($job->id);
             Gate::authorize('editCostWorksheet', [$locked, 'link_cost_estimate']);
-            abort_unless(PanelAccess::canSeeMoneyValues(), 403);
+            abort_unless(PanelAccess::canViewJobCosts() && PanelAccess::canViewJobPrices(), 403);
 
             if (! in_array((string) $locked->status, ['draft', 'design'], true) || filled($locked->proforma_task_id)) {
                 throw ValidationException::withMessages([
@@ -346,6 +350,7 @@ class JobOrderCalculationService
 
             $projected = $this->projectEstimate($estimate);
             $replaceExisting = (bool) ($options['replace_existing'] ?? false);
+            abort_if($replaceExisting && ! PanelAccess::canSetJobPrice(), 403);
 
             $mergedDeliverables = $this->mergeDeliverables(
                 is_array($locked->deliverables) ? $locked->deliverables : [],

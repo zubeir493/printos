@@ -9,6 +9,7 @@ use App\Filament\Support\PanelAccess;
 use App\Filament\Tables\Filters\DateRangeFilter;
 use App\Support\Money;
 use App\Support\Permissions;
+use App\UserRole;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\ExportBulkAction;
 use Filament\Support\Enums\FontWeight;
@@ -35,7 +36,7 @@ class JobOrdersTable
                     ->sortable(),
                 TextColumn::make('name')->label('Work Item')->searchable(),
                 TextColumn::make('quantity')->numeric(),
-                TextColumn::make('status')
+                TextColumn::make('production_status')->label('Production')
                     ->badge()
                     ->color(fn ($state) => match ((string) $state) {
                         'draft' => 'warning',
@@ -46,14 +47,18 @@ class JobOrdersTable
                     })
                     ->weight(FontWeight::SemiBold)
                     ->formatStateUsing(fn ($state) => ucfirst($state))
-                    ->description(fn ($record) => $record->production_completed_at && (string) $record->status === 'production'
-                        ? ($record->isInternal() ? 'Awaiting stock receipt' : 'Awaiting payment') : null),
+                    ->description(fn ($record) => $record->isInternal() && $record->production_status === 'completed' && ! $record->stock_received_at ? 'Awaiting stock receipt' : null),
+                TextColumn::make('fulfillment_status')->label('Fulfillment')->badge()->formatStateUsing(fn ($state) => ucfirst($state))
+                    ->color(fn ($state): string => in_array($state, ['received', 'delivered'], true) ? 'success' : 'gray'),
+                TextColumn::make('financial_status')->label('Payment')->badge()->state(fn ($record) => $record->isInternal() ? null : $record->financial_status)
+                    ->formatStateUsing(fn ($state) => ucfirst($state))->placeholder('—')->color(fn ($state): string => $state === 'paid' ? 'success' : 'warning')
+                    ->visible(fn (): bool => PanelAccess::canViewJobPayments()),
                 TextColumn::make('production_due_date')
                     ->label('Production due')
                     ->state(fn ($record) => $record->production_due_date ?? ($record->uses_production_ticket ? null : $record->submission_date))
                     ->date()
                     ->sortable()
-                    ->color(fn ($record, $state) => $state?->isBefore(today()) && ! in_array((string) $record->status, ['completed', 'cancelled']) ? 'danger' : null),
+                    ->color(fn ($record, $state) => $state?->isBefore(today()) && ! in_array($record->production_status, ['completed', 'cancelled']) ? 'danger' : null),
                 TextColumn::make('total')
                     ->label('Payment Progress')
                     ->weight('bold')
@@ -70,8 +75,8 @@ class JobOrdersTable
                     ->weight(fn ($record): FontWeight => $record->balance <= 0
                         ? FontWeight::Bold
                         : FontWeight::SemiBold)
-                    ->visible(fn (): bool => PanelAccess::canSeeMoneyValues())
-                    ->sortable(),
+                    ->visible(fn (): bool => PanelAccess::canViewJobPayments() && PanelAccess::canViewJobPrices())
+                    ->toggleable(isToggledHiddenByDefault: true)->sortable(),
             ])
             ->filters([
                 SelectFilter::make('work_queue')
@@ -82,7 +87,7 @@ class JobOrdersTable
                 DateRangeFilter::make('submission_date_range', 'submission_date', 'Submission date'),
 
                 TernaryFilter::make('payment_status')
-                    ->visible(fn (): bool => PanelAccess::canSeeMoneyValues())
+                    ->visible(fn (): bool => PanelAccess::canViewJobPayments())
                     ->label('Payment Status')
                     ->placeholder('All')
                     ->trueLabel('Pending Payments')
@@ -91,7 +96,9 @@ class JobOrdersTable
                         true: fn ($query) => $query->where('production_mode', 'make_to_order')->pendingPayment(),
                         false: fn ($query) => $query->where('production_mode', 'make_to_order')->fullyPaid(),
                     ),
-                SelectFilter::make('status')
+                SelectFilter::make('status')->label('Production status')
+                    ->default(fn (): ?string => auth()->user()?->hasOperationalRole(UserRole::Production) ? 'production' : null)
+                    ->query(fn (Builder $query, array $data): Builder => filled($data['value'] ?? null) ? $query->forProductionStatus($data['value']) : $query)
                     ->options([
                         'draft' => 'Draft',
                         'design' => 'Design', 'production' => 'Production',

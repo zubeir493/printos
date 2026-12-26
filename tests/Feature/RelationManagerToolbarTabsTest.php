@@ -3,8 +3,8 @@
 use App\Filament\Resources\JobOrders\JobOrderResource;
 use App\Filament\Resources\JobOrders\RelationManagers\ArtworksRelationManager;
 use App\Filament\Resources\JobOrders\RelationManagers\MaterialRequestsRelationManager;
-use App\Filament\Resources\JobOrders\RelationManagers\PaymentsRelationManager;
 use App\Filament\Resources\JobOrders\RelationManagers\TextFilesRelationManager;
+use App\Filament\Resources\SalesOrders\RelationManagers\PaymentsRelationManager;
 use App\Filament\Support\RelationManagerToolbarTabs;
 use App\Models\User;
 use App\UserRole;
@@ -20,12 +20,12 @@ test('relation manager tabs render in the table toolbar with parent tab switchin
     $tabs = RelationManagerToolbarTabs::tabsForResource(JobOrderResource::class);
 
     expect($tabs)
-        ->toHaveCount(4)
+        ->toHaveCount(3)
         ->and(array_column($tabs, 'manager'))->toBe([
             ArtworksRelationManager::class,
             TextFilesRelationManager::class,
             MaterialRequestsRelationManager::class,
-            PaymentsRelationManager::class,
+
         ]);
 
     $html = view('filament.tables.relation-manager-toolbar-tabs', [
@@ -46,8 +46,8 @@ test('relation manager toolbar tabs are omitted for resources with one visible r
     $this->actingAs(User::factory()->create(['role' => UserRole::Finance]));
 
     $html = view('filament.tables.relation-manager-toolbar-tabs', [
-        'activeManager' => App\Filament\Resources\SalesOrders\RelationManagers\PaymentsRelationManager::class,
+        'activeManager' => PaymentsRelationManager::class,
     ])->render();
 
-    expect($html)->not->toContain('relation-manager-toolbar-tabs');
+    expect($html)->toContain('relation-manager-toolbar-tabs')->and(is_file(app_path('Filament/Resources/JobOrders/RelationManagers/PaymentsRelationManager.php')))->toBeFalse();
 });

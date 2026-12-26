@@ -10,17 +10,12 @@ use App\Models\Payment;
 use App\Models\SalesOrder;
 use App\Models\SalesOrderItem;
 use App\Models\Setting;
-use App\Models\User;
 use App\Models\Warehouse;
-use App\Notifications\InvoiceOverdueNotification;
 use App\Services\Accounting\VoidPaymentJournalEntry;
 use App\Services\InvoiceGeneratorService;
-use App\Services\VoidSalesOrder;
-use App\UserRole;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\Notification;
 
 uses(RefreshDatabase::class);
 
@@ -243,52 +238,15 @@ test('update overdue invoices command marks unpaid and partial invoices as overd
     expect($dueTodayInvoice->fresh()->status)->toBe('unpaid');
 });
 
-test('nightly invoice reconciliation preserves cancellation and alerts only on a new overdue transition', function (): void {
-    Notification::fake();
-    User::factory()->create(['role' => UserRole::Finance]);
-    $customer = Partner::factory()->create();
+test('overdue collections derive from order due dates and ignore void sales', function (): void {
+    $partner = Partner::factory()->create(['is_customer' => true]);
     $warehouse = Warehouse::factory()->create();
-    $newOrder = fn (): SalesOrder => SalesOrder::create([
-        'partner_id' => $customer->id,
-        'warehouse_id' => $warehouse->id,
-        'order_date' => today()->subDays(30),
-        'payment_mode' => 'credit',
-        'status' => SalesOrder::STATUS_SUBMITTED,
-        'subtotal' => 500,
-        'total' => 500,
-    ]);
-    $newInvoice = fn (SalesOrder $order, string $status, mixed $dueDate): Invoice => $order->invoices()->create([
-        'order_type' => 'sales_order',
-        'invoice_type' => 'sales',
-        'partner_id' => $customer->id,
-        'invoice_date' => today()->subDays(30),
-        'due_date' => $dueDate,
-        'subtotal' => 500,
-        'tax_amount' => 0,
-        'total_amount' => 500,
-        'status' => $status,
-        'filename' => 'nightly-invoice.pdf',
-        'file_path' => 'invoices/nightly-invoice.pdf',
-    ]);
-
-    $voidedSale = $newOrder();
-    $cancelled = $newInvoice($voidedSale, 'sent', today()->subDay());
-    app(VoidSalesOrder::class)->handle($voidedSale);
-
-    $sent = $newInvoice($newOrder(), 'sent', today()->addDays(5));
-    $draft = $newInvoice($newOrder(), 'draft', today()->addDays(5));
-    $overdue = $newInvoice($newOrder(), 'sent', today()->subDay());
-    foreach (range(1, 2) as $night) {
-        $this->artisan('invoices:fix-balances')->assertSuccessful();
-        $this->artisan('invoices:update-overdue')->assertSuccessful();
-    }
-
-    expect($cancelled->fresh()->status)->toBe('cancelled')
-        ->and($cancelled->fresh()->balance_due)->toBe('0.00')
-        ->and($sent->fresh()->status)->toBe('sent')
-        ->and($draft->fresh()->status)->toBe('draft')
-        ->and($overdue->fresh()->status)->toBe('overdue');
-    Notification::assertSentTimes(InvoiceOverdueNotification::class, 1);
+    $sale = SalesOrder::create(['partner_id' => $partner->id, 'warehouse_id' => $warehouse->id, 'order_date' => today()->subMonth(), 'due_date' => today(), 'payment_mode' => 'credit', 'status' => 'confirmed', 'subtotal' => 500, 'total' => 500]);
+    expect(SalesOrder::overdue()->exists())->toBeFalse();
+    $sale->update(['due_date' => today()->subDay()]);
+    expect(SalesOrder::overdue()->sole()->outstanding)->toEqual(500);
+    $sale->update(['status' => SalesOrder::STATUS_VOID]);
+    expect(SalesOrder::overdue()->exists())->toBeFalse();
 });
 
 test('invoice due dates are overdue only after the selected calendar day', function () {
@@ -332,7 +290,7 @@ test('invoice due dates are overdue only after the selected calendar day', funct
 });
 
 test('date only deadline columns do not use time based relative formatting', function () {
-    expect(file_get_contents(app_path('Filament/Resources/Invoices/Tables/InvoicesTable.php')))
+    expect(file_get_contents(app_path('Filament/Resources/SalesOrders/Tables/SalesOrdersTable.php')))
         ->not->toContain('->since()')
         ->not->toContain('isPast()');
 

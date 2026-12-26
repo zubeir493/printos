@@ -66,12 +66,9 @@ class JobProductionCosting
             $values = $this->validateCosts($costs);
             if ($actual) {
                 $values['materials'] = $this->issuedMaterialCost($locked);
-                $locked->update(['actual_production_costs' => $values]);
+                $this->saveCosts($locked, 'actual_production_costs', $values);
             } else {
-                $locked->forceFill([
-                    'estimated_production_costs' => $values, 'cost_estimate_id' => null,
-                    'cost_reviewed_at' => null, 'cost_reviewed_by' => null,
-                ])->save();
+                $this->saveCosts($locked, 'estimated_production_costs', $values, ['cost_estimate_id' => null, 'cost_reviewed_at' => null, 'cost_reviewed_by' => null]);
             }
         }, attempts: 3);
         $job->refresh();
@@ -101,10 +98,11 @@ class JobProductionCosting
             if ($estimateId !== null && ! $estimate) {
                 throw ValidationException::withMessages(['cost_estimate_id' => 'Select a finalized estimate for this job’s product, quantity and customer.']);
             }
-            $locked->forceFill([
-                'cost_estimate_id' => $estimate?->id, 'estimated_production_costs' => $estimate ? $this->estimateCosts($estimate) : null,
-                'cost_reviewed_at' => null, 'cost_reviewed_by' => null,
-            ])->save();
+            $this->saveCosts($locked, 'estimated_production_costs', $estimate ? $this->estimateCosts($estimate) : null, [
+                'cost_estimate_id' => $estimate?->id,
+                'cost_reviewed_at' => null,
+                'cost_reviewed_by' => null,
+            ]);
         }, attempts: 3);
         $job->refresh();
     }
@@ -114,10 +112,10 @@ class JobProductionCosting
         DB::transaction(function () use ($job): void {
             $locked = JobOrder::query()->lockForUpdate()->findOrFail($job->id);
             Gate::authorize('reviewProductionCost', [$locked, 'approve_production_estimate']);
-            if (! in_array((string) $locked->status, ['draft', 'design'], true) || array_sum($locked->estimated_production_costs ?? []) <= 0) {
+            if (! in_array((string) $locked->status, ['draft', 'design'], true) || array_sum($this->readCosts($locked, 'estimated_production_costs') ?? []) <= 0) {
                 throw ValidationException::withMessages(['costs' => 'Record a positive estimated production cost before approval.']);
             }
-            $locked->forceFill(['cost_reviewed_at' => now(), 'cost_reviewed_by' => auth()->id()])->save();
+            DB::table('job_orders')->where('id', $locked->id)->update(['cost_reviewed_at' => now(), 'cost_reviewed_by' => auth()->id()]);
         }, attempts: 3);
         $job->refresh();
     }
@@ -130,8 +128,9 @@ class JobProductionCosting
             if ($locked->stock_received_at) {
                 return;
             }
+            $actualCosts = $this->readCosts($locked, 'actual_production_costs');
             if (! $locked->requiresCostedStockReceipt() || (string) $locked->status !== 'production'
-                || ! $locked->productionIsComplete() || $locked->actual_production_costs === null) {
+                || ! $locked->productionIsComplete() || $actualCosts === null) {
                 throw ValidationException::withMessages(['costs' => 'Finish recording the print run and enter actual costs before receiving finished stock.']);
             }
             WarehouseAccess::authorize($warehouseId);
@@ -140,7 +139,7 @@ class JobProductionCosting
             if ($locked->materialMovements()->where('type', 'consumption')->whereNull('unit_cost')->exists() || $materialCost < 0) {
                 throw ValidationException::withMessages(['costs' => 'Resolve missing or inconsistent material issue costs before closing this run.']);
             }
-            $costs = [...$locked->actual_production_costs, 'materials' => $materialCost];
+            $costs = [...$actualCosts, 'materials' => $materialCost];
             $total = round(array_sum($costs), 2);
             if ($total <= 0) {
                 throw ValidationException::withMessages(['costs' => 'The finished run must have a positive reviewed cost.']);
@@ -160,9 +159,9 @@ class JobProductionCosting
             $item->forceFill(['sales_tax_code' => $taxCode, 'production_valued' => true])->save();
             $locked->forceFill([
                 'output_inventory_item_id' => $item->id, 'production_warehouse_id' => $warehouse->id,
-                'actual_production_costs' => $costs, 'cost_reviewed_by' => auth()->id(),
-                'cost_reviewed_at' => now(), 'stock_received_at' => now(),
+                'stock_received_at' => now(),
             ])->save();
+            $this->saveCosts($locked, 'actual_production_costs', $costs, ['cost_reviewed_by' => auth()->id(), 'cost_reviewed_at' => now()]);
             StockMovement::create([
                 'inventory_item_id' => $item->id, 'warehouse_id' => $warehouse->id,
                 'type' => 'production_output', 'reference_type' => $locked->getMorphClass(),
@@ -173,6 +172,26 @@ class JobProductionCosting
             $this->postCapitalization($locked, $total, $materialCost);
         }, attempts: 3);
         $job->refresh();
+    }
+
+    /** @return array<string, float>|null */
+    private function readCosts(JobOrder $job, string $column): ?array
+    {
+        $json = DB::table('job_orders')->where('id', $job->id)->value($column);
+
+        return $json === null ? null : json_decode($json, true, flags: JSON_THROW_ON_ERROR);
+    }
+
+    /** @param array<string, float>|null $costs
+     * @param  array<string, mixed>  $attributes
+     */
+    private function saveCosts(JobOrder $job, string $column, ?array $costs, array $attributes = []): void
+    {
+        DB::table('job_orders')->where('id', $job->id)->update([
+            $column => $costs === null ? null : json_encode($costs, JSON_THROW_ON_ERROR),
+            ...$attributes,
+            'updated_at' => now(),
+        ]);
     }
 
     /** @param array<string, mixed> $costs @return array<string, float> */

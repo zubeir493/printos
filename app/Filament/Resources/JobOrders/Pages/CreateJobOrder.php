@@ -4,34 +4,35 @@ namespace App\Filament\Resources\JobOrders\Pages;
 
 use App\Filament\Resources\JobOrders\JobOrderResource;
 use App\Filament\Resources\Pages\CreateRecord;
-use App\Services\JobOrders\JobProductionCosting;
 use Filament\Actions\Action;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Arr;
-use Illuminate\Support\Facades\DB;
 
 class CreateJobOrder extends CreateRecord
 {
     protected static string $resource = JobOrderResource::class;
 
+    public function getTitle(): string
+    {
+        return 'New Job Ticket';
+    }
+
+    protected ?bool $hasDatabaseTransactions = true;
+
     protected static bool $canCreateAnother = false;
 
     protected function mutateFormDataBeforeCreate(array $data): array
     {
-        return [...$data, 'status' => 'draft', 'uses_production_ticket' => true, 'cost_calc_file' => null];
+        return [...$data, 'status' => 'draft', 'uses_production_ticket' => true];
     }
 
     protected function handleRecordCreation(array $data): Model
     {
-        return DB::transaction(function () use ($data): Model {
-            $estimateId = Arr::pull($data, 'cost_estimate_id');
-            $job = parent::handleRecordCreation($data);
-            if (filled($estimateId)) {
-                app(JobProductionCosting::class)->useEstimate($job, (int) $estimateId);
-            }
+        $job = parent::handleRecordCreation($data);
+        if (filled($this->data['components'] ?? [])) {
+            $job->components()->delete();
+        }
 
-            return $job;
-        }, attempts: 3);
+        return $job;
     }
 
     protected function getCreateFormAction(): Action

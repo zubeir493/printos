@@ -18,6 +18,8 @@ use Illuminate\Database\Eloquent\Builder;
 
 class ProductionPlanResource extends PermissionResource
 {
+    protected static ?string $navigationLabel = 'Production Plan';
+
     protected static ?string $model = ProductionPlan::class;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedDocumentText;

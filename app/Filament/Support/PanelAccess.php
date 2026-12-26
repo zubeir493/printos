@@ -13,7 +13,7 @@ class PanelAccess
 
     public static function canAccessFinanceSection(): bool
     {
-        return Permissions::allows('data-visibility', 'finance', self::legacyRoleIs('admin', 'finance'));
+        return self::legacyRoleIs('admin', 'finance', 'sales', 'operations') && Permissions::allows('data-visibility', 'finance', self::legacyRoleIs('admin', 'finance'));
     }
 
     public static function canManageBidBonds(): bool
@@ -26,7 +26,7 @@ class PanelAccess
 
     public static function canSeeMoneyValues(): bool
     {
-        return Permissions::allows('data-visibility', 'money', self::legacyRoleIs('admin', 'finance', 'operations'));
+        return self::legacyRoleIs('admin', 'finance', 'sales', 'operations') && Permissions::allows('data-visibility', 'money', self::legacyRoleIs('admin', 'finance', 'operations'));
     }
 
     public static function canApproveMaterialOverIssues(): bool

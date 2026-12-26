@@ -43,16 +43,19 @@ class JobOrderPolicy
         return $this->canSeeJob($user, $jobOrder) && $jobOrder->uses_production_ticket && Permissions::allows('job-orders', $ability, user: $user);
     }
 
+    public function recordPayment(User $user, JobOrder $record): bool
+    {
+        return false;
+    }
+
+    public function printTicket(User $user, JobOrder $jobOrder): bool
+    {
+        return $this->view($user, $jobOrder) && Permissions::allows('job-orders', 'print_job_order', user: $user);
+    }
+
     public function logProduction(User $user, JobOrder $jobOrder, string $ability = 'log_production'): bool
     {
         return Permissions::allows('job-orders', $ability, user: $user) && $this->canSeeJob($user, $jobOrder);
-    }
-
-    public function recordPayment(User $user, JobOrder $jobOrder, string $ability = 'recordPayment'): bool
-    {
-        return $this->canSeeJob($user, $jobOrder) && Permissions::allows('job-orders', $ability, user: $user)
-            && $jobOrder->production_mode === 'make_to_order'
-            && ! in_array((string) $jobOrder->status, ['draft', 'cancelled'], true);
     }
 
     public function manageMaterials(User $user, JobOrder $jobOrder, string $ability = 'manageMaterials'): bool
@@ -103,7 +106,6 @@ class JobOrderPolicy
 
     private function isDeletable(JobOrder $jobOrder): bool
     {
-        return (string) $jobOrder->status === 'draft' && blank($jobOrder->proforma_task_id) && ! $jobOrder->payments()->exists()
-            && ! $jobOrder->invoices()->exists() && ! $jobOrder->materialMovements()->exists();
+        return (string) $jobOrder->status === 'draft' && blank($jobOrder->proforma_task_id) && ! $jobOrder->sales_order_id && ! $jobOrder->materialMovements()->exists();
     }
 }

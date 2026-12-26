@@ -3,7 +3,6 @@
 namespace App\Filament\Operations\Widgets;
 
 use App\Models\JobOrder;
-use App\Support\Money;
 use Filament\Tables;
 use Filament\Tables\Table;
 use Filament\Widgets\TableWidget as BaseWidget;
@@ -22,7 +21,7 @@ class HighPriorityJobsTable extends BaseWidget
             ->query(
                 JobOrder::query()
                     ->with('partner')
-                    ->where('advance_paid', true)
+                    ->whereIn('priority', ['high', 'urgent'])
                     ->whereNotIn('status', ['completed', 'cancelled'])
                     ->orderBy('submission_date')
             )
@@ -38,10 +37,7 @@ class HighPriorityJobsTable extends BaseWidget
                     ->date(),
                 Tables\Columns\TextColumn::make('status')
                     ->badge(),
-                Tables\Columns\TextColumn::make('total')
-                    ->label('Value')
-                    ->alignEnd()
-                    ->formatStateUsing(fn ($state) => Money::format($state)),
+                Tables\Columns\TextColumn::make('priority')->badge(),
             ])
             ->defaultSort('submission_date', 'desc');
     }

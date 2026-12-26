@@ -70,7 +70,7 @@ class InventoryItemResource extends PermissionResource
             'SKU' => $record->sku,
             'Type' => ucfirst($record->type),
             'Unit' => $record->unit,
-            'Price' => Money::format($record->price),
+            ...(PanelAccess::canSeeMoneyValues() ? ['Price' => Money::format($record->price)] : []),
         ];
     }
 

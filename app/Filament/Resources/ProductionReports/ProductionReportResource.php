@@ -19,7 +19,7 @@ class ProductionReportResource extends PermissionResource
 {
     protected static ?string $model = ProductionReport::class;
 
-    protected static ?string $navigationLabel = 'Reports';
+    protected static ?string $navigationLabel = 'Weekly Reports';
 
     protected static ?string $navigationParentItem = 'Production Plans';
 

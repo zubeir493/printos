@@ -3,8 +3,8 @@
 namespace App\Filament\Resources\JournalEntries\Schemas;
 
 use App\Models\Account;
-use App\Models\JobOrder;
 use App\Models\Partner;
+use App\Models\SalesOrder;
 use App\Support\Money;
 use App\Support\PrivateStorage;
 use Filament\Forms\Components\BaseFileUpload;
@@ -67,20 +67,17 @@ class JournalEntryForm
                                         ->mapWithKeys(fn (string $name, int|string $id): array => ["Partner:{$id}" => $name])
                                         ->all();
 
-                                    $jobOrders = JobOrder::query()
-                                        ->where(function ($query) use ($search, $jobSearch): void {
-                                            $query->where('job_order_number', 'like', "%{$jobSearch}%")
-                                                ->orWhere('name', 'like', "%{$search}%");
-                                        })
+                                    $salesOrders = SalesOrder::query()
+                                        ->where('order_number', 'like', "%{$jobSearch}%")
                                         ->latest('id')
                                         ->limit(25)
-                                        ->pluck('job_order_number', 'id')
-                                        ->mapWithKeys(fn (string $number, int|string $id): array => ["JobOrder:{$id}" => "#{$number}"])
+                                        ->pluck('order_number', 'id')
+                                        ->mapWithKeys(fn (string $number, int|string $id): array => ["SalesOrder:{$id}" => "#{$number}"])
                                         ->all();
 
                                     return array_filter([
                                         '🤝 Partners' => $partners,
-                                        '📑 Job Orders' => $jobOrders,
+                                        '📑 Orders' => $salesOrders,
                                     ]);
                                 })
                                 ->getOptionLabelUsing(function (?string $value): ?string {
@@ -94,8 +91,8 @@ class JournalEntryForm
                                         return Partner::query()->whereKey($id)->value('name');
                                     }
 
-                                    if ($type === 'JobOrder') {
-                                        $number = JobOrder::query()->whereKey($id)->value('job_order_number');
+                                    if ($type === 'SalesOrder') {
+                                        $number = SalesOrder::query()->whereKey($id)->value('order_number');
 
                                         return $number !== null ? "#{$number}" : null;
                                     }

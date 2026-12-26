@@ -3,9 +3,9 @@
 use App\Filament\Design\Widgets\DesignSLAStats;
 use App\Filament\Finance\Widgets\FinancePanelStats;
 use App\Filament\Pages\Dashboard;
-use App\Filament\Resources\Invoices\InvoiceResource;
 use App\Filament\Resources\JobOrders\JobOrderResource;
 use App\Filament\Resources\JobOrders\Pages\ListJobOrders;
+use App\Filament\Resources\SalesOrders\SalesOrderResource;
 use App\Filament\Support\JobQueue;
 use App\Filament\Widgets\AdminHealthStats;
 use App\Filament\Widgets\BankBalanceMixWidget;
@@ -13,11 +13,12 @@ use App\Filament\Widgets\ExecutivePulseWidget;
 use App\Filament\Widgets\JobDeadlinesWidget;
 use App\Filament\Widgets\OverdueCollectionsWidget;
 use App\Models\Artwork;
-use App\Models\Invoice;
 use App\Models\JobOrder;
 use App\Models\Partner;
 use App\Models\Payment;
+use App\Models\SalesOrder;
 use App\Models\User;
+use App\Models\Warehouse;
 use App\UserRole;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -75,41 +76,31 @@ test('design deadlines only link assigned active jobs due before the next week',
         ->and(BankBalanceMixWidget::canView())->toBeFalse();
 });
 
-test('collections rank outstanding customer balances and exclude supplier and closed invoices', function (): void {
+test('collections rank outstanding customer balances and exclude supplier and closed orders', function (): void {
     $this->actingAs(User::factory()->create(['role' => UserRole::Finance]));
     $partner = Partner::factory()->create();
-    $createInvoice = fn (string $number, array $overrides = []): Invoice => Invoice::create([
-        'invoice_number' => $number,
-        'invoice_type' => 'sales',
-        'order_type' => 'sales_order',
-        'partner_id' => $partner->id,
-        'invoice_date' => today()->subDays(10),
-        'due_date' => today()->subDay(),
-        'subtotal' => 250, 'tax_amount' => 0, 'total_amount' => 250, 'balance_due' => 250,
-        'status' => 'unpaid', 'filename' => $number.'.pdf', 'file_path' => 'invoices/'.$number.'.pdf',
-        ...$overrides,
+    $createOrder = fn (string $number, array $changes = []): SalesOrder => SalesOrder::create([
+        'order_number' => $number, 'partner_id' => $partner->id, 'order_date' => today()->subMonth(), 'due_date' => today()->subDay(),
+        'warehouse_id' => Warehouse::factory()->create()->id,
+        'payment_mode' => 'credit', 'status' => 'confirmed', 'subtotal' => 250, 'total' => 250, ...$changes,
     ]);
-    $createInvoice('INV-LOW', ['status' => 'partial', 'balance_due' => 40]);
-    $high = $createInvoice('INV-HIGH', ['invoice_type' => 'service']);
-    $createInvoice('INV-SUPPLIER', ['invoice_type' => 'purchase']);
-    $createInvoice('INV-PAID', ['status' => 'paid']);
-    $createInvoice('INV-DRAFT', ['status' => 'draft']);
-    $createInvoice('INV-TODAY', ['due_date' => today()]);
-
-    Livewire::test(OverdueCollectionsWidget::class)
-        ->assertSee('290.00')->assertSeeInOrder(['INV-HIGH', 'INV-LOW'])
-        ->assertSee(InvoiceResource::getUrl('view', ['record' => $high]))
-        ->assertDontSee('INV-SUPPLIER')->assertDontSee('INV-PAID')->assertDontSee('INV-DRAFT')->assertDontSee('INV-TODAY');
+    $createOrder('SO-LOW', ['total' => 40, 'subtotal' => 40]);
+    $high = $createOrder('SO-HIGH');
+    $createOrder('SO-VOID', ['status' => 'void']);
+    $createOrder('SO-DRAFT', ['status' => 'draft']);
+    $createOrder('SO-TODAY', ['due_date' => today()]);
+    Livewire::test(OverdueCollectionsWidget::class)->assertSeeInOrder(['SO-HIGH', 'SO-LOW'])
+        ->assertSee('290.00')->assertSee(SalesOrderResource::getUrl('view', ['record' => $high]))
+        ->assertDontSee('SO-VOID')->assertDontSee('SO-DRAFT')->assertDontSee('SO-TODAY');
 });
-
 test('the admin dashboard shows useful empty states and creation shortcuts', function (): void {
     $this->actingAs(User::factory()->create(['role' => UserRole::Admin]));
 
     $this->get('/')->assertSuccessful()
-        ->assertSee('New job order')->assertSee('Record payment')
+        ->assertSee('New Job Ticket')->assertSee('Record payment')
         ->assertSee(JobOrderResource::getUrl(parameters: ['filters' => ['status' => ['value' => 'production']]]))
         ->assertSee('No payments recorded')->assertSee('No production deadlines')
-        ->assertSee('No overdue customer invoices')->assertSee('No active bank accounts')->assertSee('Work queues');
+        ->assertSee('No overdue customer orders')->assertSee('No active bank accounts')->assertSee('Work queues');
 });
 
 test('admin priority cards link to exactly the open jobs they count', function (): void {
@@ -126,7 +117,7 @@ test('admin priority cards link to exactly the open jobs they count', function (
     }
 
     $this->get('/')->assertSuccessful()
-        ->assertSeeInOrder(['New job order', 'Active jobs', 'Due today', 'Overdue jobs', 'Artwork approvals', 'Cash flow'])
+        ->assertSeeInOrder(['New Job Ticket', 'Active jobs', 'Due today', 'Overdue jobs', 'Artwork approvals', 'Cash flow'])
         ->assertDontSee('Inventory Shrinkage')
         ->assertSee(JobQueue::DUE_TODAY->url());
 
@@ -155,7 +146,7 @@ test('a designer sees assigned proofs and artwork without shop financials', func
     $this->get('/')->assertSuccessful()
         ->assertSeeInOrder(['Proofs due today', 'Overdue proofs', 'Proof queue', 'My leaflet', 'My poster'])
         ->assertDontSee('Unrelated work')->assertDontSee('Cash flow')->assertDontSee('Bank balances')
-        ->assertDontSee('Record payment')->assertDontSee('New job order')->assertDontSee('Work queues');
+        ->assertDontSee('Record payment')->assertDontSee('New Job Ticket')->assertDontSee('Work queues');
 
     expect(JobQueue::DESIGN->stat()->getValue())->toBe(2)
         ->and(JobQueue::PROOFS_TODAY->stat()->getValue())->toBe(1)

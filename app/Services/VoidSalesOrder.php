@@ -69,7 +69,6 @@ class VoidSalesOrder
                 ]);
             }
             $sale->update(['status' => SalesOrder::STATUS_VOID]);
-            $sale->invoices()->update(['status' => 'cancelled', 'balance_due' => 0]);
         });
         $sale->refresh();
     }

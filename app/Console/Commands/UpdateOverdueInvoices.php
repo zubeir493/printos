@@ -2,7 +2,6 @@
 
 namespace App\Console\Commands;
 
-use App\Filament\Resources\Invoices\InvoiceResource;
 use App\Models\Invoice;
 use App\Models\User;
 use App\Notifications\InvoiceOverdueNotification;
@@ -59,7 +58,7 @@ class UpdateOverdueInvoices extends Command
         }
 
         if ($updatedCount > 0) {
-            InvoiceResource::forgetNavigationBadgeCache();
+
         }
 
         $this->info("Updated {$updatedCount} invoices to overdue status");

@@ -7,7 +7,6 @@ use App\Filament\Support\PanelAccess;
 use App\Models\Bank;
 use App\Models\Payment;
 use App\Models\SalesOrder;
-use App\Services\InvoiceGeneratorService;
 use App\Services\VoidSalesOrder;
 use App\Support\Money;
 use App\Support\PaymentMethod;
@@ -31,7 +30,7 @@ class SalesOrderActions
             self::complete(),
             self::submitItems(),
             self::pay(),
-            self::invoice(),
+
             self::void(),
         ]);
     }
@@ -127,12 +126,12 @@ class SalesOrderActions
             ->label('Receive Payment')
             ->icon('heroicon-o-banknotes')
             ->color('gray')
-            ->visible(fn (SalesOrder $record): bool => $record->payment_mode === 'credit'
+            ->visible(fn (SalesOrder $record): bool => auth()->user()?->can('create', Payment::class) && $record->payment_mode === 'credit'
                 && $record->status !== SalesOrder::STATUS_VOID
                 && $record->balance > 0
                 && Permissions::allows('sales-orders', 'pay', PanelAccess::legacyRoleIs('admin', 'finance'))
                 && in_array($record->status, [
-                    SalesOrder::STATUS_DRAFT,
+                    'confirmed', 'in_production', 'ready', 'partially_delivered', SalesOrder::STATUS_DRAFT,
                     SalesOrder::STATUS_DEPOSIT_RECEIVED,
                     SalesOrder::STATUS_SUBMITTED,
                 ], true))
@@ -227,39 +226,6 @@ class SalesOrderActions
             });
     }
 
-    public static function invoice(): Action
-    {
-        return Action::make('invoice')
-            ->label('Invoice')
-            ->icon('heroicon-o-document-text')
-            ->color('gray')
-            ->hidden(fn (SalesOrder $record): bool => $record->invoices()->exists() || ! Permissions::allows('sales-orders', 'invoice', PanelAccess::legacyRoleIs('admin', 'finance')) || $record->balance <= 0)
-            ->action(function (SalesOrder $record): void {
-                try {
-                    $invoiceService = app(InvoiceGeneratorService::class);
-                    $result = $invoiceService->generateFromSalesOrder($record);
-
-                    Notification::make()
-                        ->title('Invoice Generated')
-                        ->body('Invoice '.$result['invoice_data']['invoice_number'].' created successfully.')
-                        ->success()
-                        ->actions([
-                            Action::make('download')
-                                ->label('Download')
-                                ->url($invoiceService->getInvoicePath($result['filename']))
-                                ->openUrlInNewTab(),
-                        ])
-                        ->send();
-                } catch (\Exception $e) {
-                    Notification::make()
-                        ->title('Invoice Action Failed')
-                        ->body($e->getMessage())
-                        ->danger()
-                        ->send();
-                }
-            });
-    }
-
     public static function void(): Action
     {
         return Action::make('void')
@@ -268,7 +234,7 @@ class SalesOrderActions
             ->color('gray')
             ->visible(fn (SalesOrder $record): bool => in_array($record->status, [
                 SalesOrder::STATUS_DEPOSIT_RECEIVED,
-                SalesOrder::STATUS_SUBMITTED,
+                'confirmed', 'in_production', 'ready', 'partially_delivered', SalesOrder::STATUS_SUBMITTED,
                 SalesOrder::STATUS_COMPLETED,
             ], true))
             ->requiresConfirmation()

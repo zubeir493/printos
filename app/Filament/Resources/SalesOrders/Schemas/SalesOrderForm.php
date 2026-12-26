@@ -19,6 +19,7 @@ use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Repeater\TableColumn;
 use Filament\Forms\Components\Select;
+use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
@@ -66,12 +67,17 @@ class SalesOrderForm
                                         Hidden::make('is_customer')->default(true),
                                     ]),
                                 Select::make('warehouse_id')
-                                    ->label('Warehouse')
+                                    ->label('Warehouse for stock lines')
                                     ->relationship('warehouse', 'name')
                                     ->searchable()
                                     ->default(fn () => Warehouse::where('is_default', true)->value('id'))
                                     ->preload()
-                                    ->required(),
+                                    ->required(fn (Get $get): bool => collect($get('salesOrderItems'))->pluck('inventory_item_id')->filter()->isNotEmpty()),
+                                DatePicker::make('promised_delivery_date')->label('Delivery date'),
+                                TextInput::make('fiscal_receipt_number')->maxLength(120),
+                                TextInput::make('advance_required')->numeric()->minValue(0)->default(0),
+                                TextInput::make('discount_amount')->numeric()->minValue(0)->default(0)->live(onBlur: true)->afterStateUpdated(fn (Get $get, Set $set) => self::updateTotals($get, $set)),
+                                Textarea::make('remarks'),
                                 DatePicker::make('order_date')
                                     ->default(now())
                                     ->required(),
@@ -264,9 +270,10 @@ class SalesOrderForm
                             ->columnSpanFull(),
                         Repeater::make('salesOrderItems')
                             ->relationship('salesOrderItems')
-                            ->label('Sale Items')
+                            ->label('Order lines')
                             ->table([
                                 TableColumn::make('Item')->width('220px')->alignLeft(),
+                                TableColumn::make('Print description'),
                                 TableColumn::make('Qty')->alignLeft(),
                                 TableColumn::make('Unit Price')->alignLeft(),
                                 TableColumn::make('Total')->alignLeft(),
@@ -274,10 +281,10 @@ class SalesOrderForm
                             ->compact()
                             ->schema([
                                 Select::make('inventory_item_id')
-                                    ->label('Item')
+                                    ->label('Stock item')
                                     ->relationship('inventoryItem', 'name', fn ($query) => $query->where('is_sellable', true))
                                     ->searchable()
-                                    ->required()
+                                    ->nullable()
                                     ->live()
                                     ->afterStateUpdated(function ($state, callable $set, callable $get) {
                                         $item = InventoryItem::find($state);
@@ -295,7 +302,9 @@ class SalesOrderForm
 
                                         self::updateTotals($get, $set, '../../');
                                     }),
+                                TextInput::make('description')->placeholder('Custom print job')->required(fn (Get $get): bool => blank($get('inventory_item_id')))->maxLength(255),
                                 TextInput::make('quantity')
+                                    ->integer(fn (Get $get): bool => blank($get('inventory_item_id')))
                                     ->numeric()
                                     ->required()
                                     ->default(1)
@@ -342,10 +351,10 @@ class SalesOrderForm
                                         }
                                     }),
                             ])
-                            ->columns(4)
+                            ->columns(5)
                             ->defaultItems(1)
                             ->minItems(1)
-                            ->addable(false)
+                            ->addable()->addActionLabel('Add order line')
                             ->extraItemActions([
                                 Action::make('add_item')
                                     ->label('Add Item')
@@ -412,7 +421,7 @@ class SalesOrderForm
     public static function mergeImportedRows(array $existingRows, array $importedRows): array
     {
         $rows = collect($existingRows)
-            ->filter(fn ($row): bool => is_array($row) && filled($row['inventory_item_id'] ?? null))
+            ->filter(fn ($row): bool => is_array($row) && (filled($row['inventory_item_id'] ?? null) || filled($row['description'] ?? null)))
             ->values();
 
         foreach ($importedRows as $newRow) {
@@ -443,7 +452,7 @@ class SalesOrderForm
         $taxCodes = $unclassified->isEmpty() ? [] : InventoryItem::query()->whereKey($unclassified->all())->pluck('sales_tax_code', 'id')->all();
         $totals = SalesOrder::calculateLineTotals($rows->map(fn (array $line): array => [
             ...$line, 'sales_tax_code' => $line['sales_tax_code'] ?? $taxCodes[$line['inventory_item_id'] ?? ''] ?? 'standard',
-        ]));
+        ]), (float) $get($path.'discount_amount'));
         foreach ($totals as $key => $amount) {
             $set($path.$key, $amount);
         }

@@ -13,10 +13,12 @@ use App\Filament\Resources\PurchaseOrders\Actions\PurchaseOrderActions;
 use App\Filament\Resources\SalesOrders\Actions\SalesOrderActions;
 use App\Models\Account;
 use App\Models\AttendanceSegment;
+use App\Models\CostEstimate;
 use App\Models\Employee;
 use App\Models\Partner;
 use App\Models\Proforma;
 use App\Models\ProformaTask;
+use App\Models\SalesOrderItem;
 use App\Models\Setting;
 use App\Models\Shift;
 use App\Models\User;
@@ -349,12 +351,9 @@ it('keeps order workflow copy and colors consistent', function (): void {
     expect(PurchaseOrderActions::receive()->getColor())->toBe('gray');
 });
 
-it('links a finalized estimate on the job order while keeping historical cost documents downloadable', function (): void {
-    $formSource = file_get_contents(base_path('app/Filament/Resources/JobOrders/Schemas/JobOrderForm.php'));
-
-    expect($formSource)
-        ->toContain("Select::make('cost_estimate_id')", 'Select a finalized estimate')
-        ->not->toContain("FileUpload::make('cost_calc_file')")
-        ->and($formSource)
-        ->toContain("TextEntry::make('cost_calc_file')", 'PrivateStorage::downloadUrl');
+it('keeps finalized estimates and customer pricing off the production form', function (): void {
+    $form = file_get_contents(app_path('Filament/Resources/JobOrders/Schemas/JobOrderForm.php'));
+    expect($form)->toContain("make('components')", "make('production_due_date')")
+        ->not->toContain("make('cost_estimate_id')", "make('cost_calc_file')", "make('unit_price')", "make('subtotal')", "make('total')");
+    expect((new SalesOrderItem)->costEstimate()->getRelated())->toBeInstanceOf(CostEstimate::class);
 });

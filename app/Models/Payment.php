@@ -4,10 +4,7 @@ namespace App\Models;
 
 use App\Enums\ExpenseTrackingType;
 use App\Enums\PaymentTransactionType;
-use App\Notifications\InvoiceStatusChangedNotification;
-use App\Support\NotificationRecipients;
 use App\Support\SequentialNumber;
-use App\UserRole;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -18,7 +15,7 @@ use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Notification;
+use Illuminate\Validation\ValidationException;
 use Spatie\Activitylog\LogOptions;
 use Spatie\Activitylog\Traits\LogsActivity;
 
@@ -46,7 +43,7 @@ class Payment extends Model
      *
      * @var array
      */
-    protected $fillable = [
+    protected $fillable = ['sales_order_id', 'notes',
         'payment_number',
         'partner_id',
         'bank_id',
@@ -173,7 +170,40 @@ class Payment extends Model
 
     protected static function booted(): void
     {
+        static::updating(function (self $payment): void {
+            if (! $payment->getOriginal('sales_order_id') && $payment->isDirty(['sales_order_id', 'payable_id', 'payable_type'])
+                && ($payment->sales_order_id || in_array($payment->payable_type, [SalesOrder::class, JobOrder::class, Invoice::class, SalesInvoice::class], true))) {
+                throw ValidationException::withMessages(['sales_order_id' => 'Void and reissue the receipt to change the commercial document.']);
+            }
+
+            if ($payment->getOriginal('sales_order_id') && $payment->isDirty(['sales_order_id', 'payable_type', 'payable_id', 'partner_id', 'amount', 'direction', 'transaction_type'])) {
+                throw ValidationException::withMessages(['sales_order_id' => 'Reverse the original receipt before changing an order allocation.']);
+            }
+        });
         static::creating(function (self $payment): void {
+            if (in_array($payment->payable_type, [JobOrder::class, Invoice::class, SalesInvoice::class], true)) {
+                throw ValidationException::withMessages(['sales_order_id' => 'Record customer receipts on an order.']);
+            }
+            if ($payment->sales_order_id || $payment->payable_type === SalesOrder::class) {
+                if (! $payment->sales_order_id && ! $payment->payable_id) {
+                    throw ValidationException::withMessages(['sales_order_id' => 'Choose an order.']);
+                }
+                $order = SalesOrder::query()->lockForUpdate()->findOrFail($payment->sales_order_id ?? $payment->payable_id);
+                if (($payment->payable_type && $payment->payable_type !== SalesOrder::class)
+                || ($payment->payable_id && (int) $payment->payable_id !== $order->id)
+                || ($payment->partner_id && $order->partner_id && (int) $payment->partner_id !== (int) $order->partner_id)
+                || in_array($order->status, ['void', 'cancelled'], true)
+                || ($payment->direction ?? 'inbound') !== 'inbound'
+                || ! in_array($payment->transaction_type ?? PaymentTransactionType::CUSTOMER_RECEIPT->value, [PaymentTransactionType::CUSTOMER_RECEIPT->value, PaymentTransactionType::CASH_SALE_RECEIPT->value], true)
+                || round((float) $payment->amount, 2) > round($order->balance, 2)) {
+                    throw ValidationException::withMessages(['amount' => 'Check the order, customer and outstanding balance.']);
+                }
+                $payment->sales_order_id = $order->id;
+                $payment->partner_id = $order->partner_id ?? $payment->partner_id;
+                $payment->payable()->associate($order);
+                $payment->direction = 'inbound';
+                $payment->transaction_type ??= PaymentTransactionType::CUSTOMER_RECEIPT->value;
+            }
             if (! empty($payment->payment_number)) {
                 return;
             }
@@ -201,29 +231,8 @@ class Payment extends Model
     {
         $payable = $this->payable;
 
-        if ($payable instanceof JobOrder) {
-            $allocatedJobOrderIds = DB::table('legacy_job_order_payment_allocations')
-                ->where('payment_id', $this->id)->pluck('job_order_id')->all();
-            $jobOrders = $allocatedJobOrderIds === []
-                ? collect([$payable])
-                : JobOrder::query()->whereIn('id', $allocatedJobOrderIds)->get();
-
-            foreach ($jobOrders as $jobOrder) {
-                $jobOrder->refresh();
-                $advance = ['advance_paid' => $jobOrder->paid_amount > 0];
-                if (! $jobOrder->legacy_job_order_group_id) {
-                    $advance['advance_amount'] = $jobOrder->paid_amount;
-                }
-                $jobOrder->updateQuietly($advance);
-                $jobOrder->syncCompletionStatus();
-            }
-
-            $jobOrder = $payable->refresh();
-            $this->syncInvoicesForDocument($jobOrder);
-        }
-
         if ($payable instanceof SalesOrder) {
-            $salesOrder = $payable->refresh();
+            $salesOrder = SalesOrder::query()->lockForUpdate()->findOrFail($payable->id);
 
             if (
                 $salesOrder->status === SalesOrder::STATUS_SUBMITTED &&
@@ -243,23 +252,13 @@ class Payment extends Model
                 ]);
             }
 
-            $this->syncInvoicesForDocument($salesOrder);
+            $salesOrder->refreshPaymentStatus();
         }
+    }
 
-        if ($payable instanceof PurchaseOrder) {
-            $this->syncInvoicesForDocument($payable->refresh());
-        }
-
-        if ($payable instanceof Invoice) {
-            DB::transaction(function () use ($payable): void {
-                $invoice = Invoice::query()->lockForUpdate()->findOrFail($payable->id);
-                $paidAmount = (float) $invoice->payments()
-                    ->where('direction', $invoice->invoice_type === 'purchase' ? 'outbound' : 'inbound')
-                    ->whereNull('voided_at')
-                    ->sum('amount');
-                $this->syncInvoiceBalance($invoice, $paidAmount);
-            });
-        }
+    public function salesOrder(): BelongsTo
+    {
+        return $this->belongsTo(SalesOrder::class);
     }
 
     public function expenseTrackingLabel(): ?string
@@ -302,38 +301,5 @@ class Payment extends Model
             'cpo' => 'CPO',
             default => 'Cash',
         };
-    }
-
-    private function syncInvoicesForDocument(SalesOrder|JobOrder|PurchaseOrder $document): void
-    {
-        DB::transaction(function () use ($document): void {
-            $invoices = $document->invoices()->orderBy('id')->lockForUpdate()->get();
-            if ($invoices->isEmpty()) {
-                return;
-            }
-
-            $paidAmount = (float) $document->payments()
-                ->where('direction', $document instanceof PurchaseOrder ? 'outbound' : 'inbound')
-                ->whereNull('voided_at')
-                ->sum('amount');
-
-            foreach ($invoices as $invoice) {
-                $this->syncInvoiceBalance($invoice, $paidAmount);
-            }
-        });
-    }
-
-    private function syncInvoiceBalance(Invoice $invoice, float $paidAmount): void
-    {
-        $previousStatus = $invoice->status;
-        $invoice->syncPaymentBalance($paidAmount);
-
-        if ($previousStatus !== $invoice->status && in_array($invoice->status, ['sent', 'paid'], true)) {
-            $recipients = NotificationRecipients::roles(UserRole::Admin, UserRole::Finance, UserRole::Sales, UserRole::Operations);
-
-            if ($recipients->isNotEmpty()) {
-                Notification::send($recipients, new InvoiceStatusChangedNotification($invoice->refresh()));
-            }
-        }
     }
 }

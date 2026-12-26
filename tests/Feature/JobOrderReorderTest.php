@@ -55,11 +55,11 @@ it('duplicates a job order with tasks as a fresh draft reorder', function (): vo
         ->and($duplicate->submission_date->isToday())->toBeTrue()
         ->and($duplicate->due_date)->toBeNull()
         ->and((float) $duplicate->advance_amount)->toBe(0.0)
-        ->and($duplicate->advance_paid)->toBeFalse()
+        ->and($duplicate->toArray())->not->toHaveKey('advance_paid')
         ->and($duplicate->production_started_at)->toBeNull()
         ->and($duplicate->materials_fully_issued_at)->toBeNull()
         ->and($duplicate->notified_late_at)->toBeNull()
-        ->and($duplicate->cost_calc_file)->toBe($jobOrder->cost_calc_file)
+        ->and($duplicate->cost_calc_file)->toBeNull()->and($duplicate->sales_order_id)->toBeNull()
         ->and(collect([$duplicate]))->toHaveCount(1);
 
     $duplicateTask = collect([$duplicate])->first();
@@ -67,7 +67,7 @@ it('duplicates a job order with tasks as a fresh draft reorder', function (): vo
     expect($duplicateTask->id)->toBe($duplicate->id)
         ->and($duplicateTask->name)->toBe('Carton')
         ->and((float) $duplicateTask->quantity)->toBe(100.0)
-        ->and((float) $duplicateTask->subtotal)->toBe(1000.0)
+        ->and($duplicateTask->toArray())->not->toHaveKey('subtotal')->and($duplicateTask->components)->toHaveCount(1)
         ->and($duplicateTask->paper)->toBe([['inventory_item_id' => 5, 'required_quantity' => 20]])
         ->and($duplicateTask->deliverables)->toBe([['label' => 'Dieline', 'type' => 'artwork']])
         ->and($duplicateTask->designer_id)->toBeNull()

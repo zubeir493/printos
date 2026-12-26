@@ -23,7 +23,7 @@ test('cost estimates are available to users who can see costing', function (stri
         ->flatMap(fn ($group) => $group->getItems())
         ->map(fn ($item) => $item->getUrl());
 
-    $canSeeCosting = in_array($role, ['admin', 'finance', 'operations'], true);
+    $canSeeCosting = in_array($role, ['admin', 'finance'], true);
     expect(CostEstimateResource::canAccess())->toBe($canSeeCosting)
         ->and($navigationUrls->contains(fn (?string $url): bool => str_contains($url ?? '', '/cost-estimates')))->toBe($canSeeCosting);
 })->with(['admin', 'design', 'finance', 'hr', 'operations', 'production', 'retail', 'sales', 'typist', 'warehouse']);

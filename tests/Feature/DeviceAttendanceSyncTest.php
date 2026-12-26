@@ -40,7 +40,7 @@ use Livewire\Livewire;
 uses(RefreshDatabase::class);
 
 beforeEach(function (): void {
-    config(['attendance_device.enabled' => true, 'attendance_device.processing_enabled' => true, 'attendance_device.pairing' => 'device', 'attendance_device.sync_from' => null]);
+    config(['attendance_device.network_enabled' => true, 'attendance_device.enabled' => true, 'attendance_device.processing_enabled' => true, 'attendance_device.pairing' => 'device', 'attendance_device.sync_from' => null]);
     $this->travelTo(now()->setDate(2026, 11, 10)->setTime(12, 0));
     $this->shift = Shift::create([
         'name' => 'Normal', 'start_time' => '08:00:00', 'end_time' => '17:00:00',
@@ -191,7 +191,7 @@ it('rolls back a malformed download and keeps the checkpoint unchanged', functio
 });
 
 it('does no network or database synchronization work when disabled', function (): void {
-    config(['attendance_device.enabled' => false]);
+    config(['attendance_device.network_enabled' => true, 'attendance_device.enabled' => false]);
     $this->mock(ReadZktecoAttendance::class)->shouldNotReceive('handle');
     app(SyncDeviceAttendance::class)->handle();
     expect(AttendanceDeviceSync::count())->toBe(0);
@@ -262,7 +262,7 @@ it('queues the synchronization command on the dedicated attendance queue', funct
     Bus::fake();
     $this->artisan('attendance:device-sync')->assertSuccessful();
     Bus::assertDispatched(SyncJob::class, fn (SyncJob $job): bool => $job->queue === 'attendance' && $job->connection === 'database');
-    config(['attendance_device.enabled' => false]);
+    config(['attendance_device.network_enabled' => true, 'attendance_device.enabled' => false]);
     $this->artisan('attendance:device-sync')->assertFailed();
 });
 
@@ -323,7 +323,7 @@ it('compares enrolled device users using AC numbers while keeping the internal e
 it('blocks non-HR roles and disables manual synchronization until enabled', function (): void {
     Filament::setCurrentPanel(Filament::getDefaultPanel());
     $this->actingAs(User::factory()->create(['role' => UserRole::HR]));
-    config(['attendance_device.enabled' => false]);
+    config(['attendance_device.network_enabled' => true, 'attendance_device.enabled' => false]);
     Bus::fake();
     Livewire::test(ManageAttendanceSegments::class)->callAction('syncNow');
     Bus::assertNotDispatched(SyncJob::class);

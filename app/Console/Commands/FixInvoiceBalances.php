@@ -2,7 +2,6 @@
 
 namespace App\Console\Commands;
 
-use App\Filament\Resources\Invoices\InvoiceResource;
 use App\Models\Invoice;
 use App\Models\JobOrder;
 use App\Models\PurchaseOrder;
@@ -44,7 +43,6 @@ class FixInvoiceBalances extends Command
 
                 if (in_array((string) $order->status, [SalesOrder::STATUS_VOID, 'cancelled'], true)) {
                     $invoice->updateQuietly(['status' => 'cancelled', 'balance_due' => 0]);
-                    InvoiceResource::forgetNavigationBadgeCache();
 
                     return;
                 }

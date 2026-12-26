@@ -4,14 +4,13 @@ namespace App\Observers;
 
 use App\Filament\Resources\JobOrders\JobOrderResource;
 use App\Models\JobOrder;
-use App\Models\Setting;
+use App\Models\SalesOrderItem;
 use App\Notifications\DesignerAssignedToTask;
 use App\Notifications\JobOrderCancelledNotification;
 use App\Notifications\JobOrderCompletedNotification;
 use App\Notifications\ProductionTaskCompletedNotification;
 use App\Notifications\TaskSentToProductionNotification;
 use App\Notifications\TypistAssignedToTask;
-use App\Services\Accounting\CreateSalesJournalEntry;
 use App\Support\NotificationRecipients;
 use App\Support\SequentialNumber;
 use App\UserRole;
@@ -33,32 +32,15 @@ class JobOrderObserver
 
     public function saving(JobOrder $jobOrder): void
     {
-        if ($jobOrder->exists && (
-            ($jobOrder->pricingIsLocked() && $jobOrder->isDirty(['subtotal', 'tax_amount']))
-            || (((string) $jobOrder->getRawOriginal('status') !== 'draft' || $jobOrder->proforma_task_id)
-                && $jobOrder->isDirty(['quantity', 'name', 'production_mode', 'job_type', 'partner_id']))
-        )) {
-            throw ValidationException::withMessages(['subtotal' => 'Started jobs and accepted quotation specifications cannot be repriced.']);
+        if ($jobOrder->sales_order_item_id && $jobOrder->isDirty('sales_order_item_id') && ! SalesOrderItem::whereKey($jobOrder->sales_order_item_id)->where('sales_order_id', $jobOrder->sales_order_id)->exists()) {
+            throw ValidationException::withMessages(['sales_order_item_id' => 'The order line must belong to the linked order.']);
         }
-        if ($jobOrder->uses_production_ticket && $jobOrder->isInternal()) {
-            $jobOrder->forceFill([
-                'partner_id' => null, 'due_date' => null, 'subtotal' => 0, 'tax_amount' => 0,
-                'total' => 0, 'advance_amount' => 0, 'advance_paid' => false,
-            ]);
+        if ($jobOrder->exists && ((string) $jobOrder->getRawOriginal('status') !== 'draft' || $jobOrder->proforma_task_id || $jobOrder->sales_order_item_id)
+        && $jobOrder->isDirty(['quantity', 'name', 'production_mode', 'job_type', 'partner_id'])) {
+            throw ValidationException::withMessages(['quantity' => 'Started jobs and linked order specifications are locked.']);
         }
-        if ($jobOrder->uses_production_ticket && $jobOrder->exists && ! $jobOrder->proforma_task_id
-            && $jobOrder->isDirty(['quantity', 'job_type', 'size', 'services', 'paper', 'production_mode', 'partner_id'])) {
-            $jobOrder->forceFill(['cost_reviewed_at' => null, 'cost_reviewed_by' => null]);
-            if ($jobOrder->isDirty(['quantity', 'job_type', 'production_mode', 'partner_id']) && $jobOrder->cost_estimate_id) {
-                $jobOrder->forceFill(['cost_estimate_id' => null, 'estimated_production_costs' => null]);
-            }
-        }
-        if ($jobOrder->isDirty('subtotal') && ! $jobOrder->proforma_task_id && ! $jobOrder->isDirty('tax_amount')) {
-            $settings = Setting::getSettings();
-            $jobOrder->tax_amount = round((float) $jobOrder->subtotal * ($settings->vat_enabled ? (float) $settings->vat_rate / 100 : 0), 2);
-        }
-        if ($jobOrder->isDirty(['subtotal', 'tax_amount'])) {
-            $jobOrder->total = round((float) $jobOrder->subtotal + (float) $jobOrder->tax_amount, 2);
+        if ($jobOrder->isInternal()) {
+            $jobOrder->partner_id = null;
         }
         if ($jobOrder->isDirty('status')) {
             $status = (string) $jobOrder->status;
@@ -81,7 +63,7 @@ class JobOrderObserver
             }
             if ($status === 'completed' && $jobOrder->exists) {
                 if (! $jobOrder->canComplete()) {
-                    throw ValidationException::withMessages(['status' => 'Production and payment requirements are not complete.']);
+                    throw ValidationException::withMessages(['status' => 'Production requirements are not complete.']);
                 }
                 $jobOrder->completed_at ??= now();
             }
@@ -90,6 +72,7 @@ class JobOrderObserver
 
     public function created(JobOrder $jobOrder): void
     {
+        $jobOrder->components()->create(['name' => 'Main', 'net_sheets' => max(0, (int) $jobOrder->quantity)]);
         $this->notifyAssignments($jobOrder, true);
         if ($jobOrder->designer_id || $jobOrder->typist_id) {
             $jobOrder->updateStatus();
@@ -102,9 +85,7 @@ class JobOrderObserver
         $this->notifyAssignments($jobOrder);
         if ($jobOrder->wasChanged('status')) {
             $status = (string) $jobOrder->status;
-            if ($status === 'completed' && $jobOrder->production_mode === 'make_to_order') {
-                app(CreateSalesJournalEntry::class)->handle($jobOrder);
-            }
+
             $notification = match ($status) {
                 'production' => new TaskSentToProductionNotification($jobOrder),
                 'completed' => new JobOrderCompletedNotification($jobOrder),
@@ -135,9 +116,8 @@ class JobOrderObserver
 
     public function deleting(JobOrder $jobOrder): void
     {
-        if ((string) $jobOrder->status !== 'draft' || $jobOrder->proforma_task_id || $jobOrder->payments()->exists()
-            || $jobOrder->invoices()->exists() || $jobOrder->materialMovements()->exists()) {
-            throw ValidationException::withMessages(['job_order' => 'Only manual drafts without financial or stock history can be deleted. Cancel jobs created from quotations.']);
+        if ((string) $jobOrder->status !== 'draft' || $jobOrder->proforma_task_id || $jobOrder->sales_order_item_id || $jobOrder->materialMovements()->exists()) {
+            throw ValidationException::withMessages(['job_order' => 'Only manual drafts without stock history can be deleted. Cancel jobs created from quotations.']);
         }
     }
 

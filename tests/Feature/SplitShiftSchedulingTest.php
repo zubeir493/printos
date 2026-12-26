@@ -152,7 +152,7 @@ it('does not multiply salary when an employee has multiple shifts', function ():
 
 it('synchronizes all four punches into one split workday idempotently', function (): void {
     assignSplitWork($this);
-    config(['attendance_device.enabled' => true, 'attendance_device.processing_enabled' => true, 'attendance_device.pairing' => 'device', 'attendance_device.sync_from' => null]);
+    config(['attendance_device.network_enabled' => true, 'attendance_device.enabled' => true, 'attendance_device.processing_enabled' => true, 'attendance_device.pairing' => 'device', 'attendance_device.sync_from' => null]);
     $rows = collect([['08:00:00', 0], ['12:00:00', 1], ['17:00:00', 0], ['21:00:00', 1]])->map(fn (array $item): array => ['user_id' => '12', 'uid' => 99, 'timestamp' => '2026-11-02 '.$item[0], 'raw_direction' => $item[1], 'raw_verify' => 1])->all();
     $reader = Mockery::mock(ReadZktecoAttendance::class);
     $reader->shouldReceive('handle')->andReturn($rows);
@@ -165,7 +165,7 @@ it('synchronizes all four punches into one split workday idempotently', function
 
 it('keeps late arrival and early departure totals separate across device shift pairs', function (): void {
     assignSplitWork($this);
-    config(['attendance_device.enabled' => true, 'attendance_device.processing_enabled' => true, 'attendance_device.pairing' => 'device', 'attendance_device.sync_from' => null]);
+    config(['attendance_device.network_enabled' => true, 'attendance_device.enabled' => true, 'attendance_device.processing_enabled' => true, 'attendance_device.pairing' => 'device', 'attendance_device.sync_from' => null]);
     $rows = collect([['08:15:00', 0], ['11:45:00', 1], ['17:10:00', 0], ['20:40:00', 1]])->map(fn (array $item): array => ['user_id' => '12', 'uid' => 99, 'timestamp' => '2026-11-02 '.$item[0], 'raw_direction' => $item[1], 'raw_verify' => 1])->all();
     $reader = Mockery::mock(ReadZktecoAttendance::class);
     $reader->shouldReceive('handle')->once()->andReturn($rows);

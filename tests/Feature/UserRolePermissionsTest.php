@@ -301,7 +301,7 @@ it('offers a create link to users who cannot list jobs', function (): void {
     ]);
     $this->actingAs(User::factory()->for($role)->create(['role' => UserRole::Staff]));
 
-    $this->get('/')->assertSuccessful()->assertSee('New job order');
+    $this->get('/')->assertSuccessful()->assertSee('New Job Ticket');
     $this->get('/job-orders/create')->assertSuccessful();
     $this->getJson('/job-orders')->assertForbidden();
 });

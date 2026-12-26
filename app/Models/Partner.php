@@ -134,23 +134,14 @@ class Partner extends Model
         $salesOrderBalance = $this->salesOrders()
             ->whereIn('status', [
                 SalesOrder::STATUS_DEPOSIT_RECEIVED,
-                SalesOrder::STATUS_SUBMITTED,
+                'confirmed', 'in_production', 'ready', 'partially_delivered', SalesOrder::STATUS_SUBMITTED,
                 SalesOrder::STATUS_COMPLETED,
             ])
             ->with(['payments' => fn ($query) => $query->whereNull('voided_at')])
             ->get()
             ->sum(fn (SalesOrder $salesOrder): float => $this->statementDocumentBalance($salesOrder));
 
-        $jobOrderBalance = $this->jobOrders()
-            ->clientReceivables()
-            ->with(['payments' => fn ($query) => $query->whereNull('voided_at')])
-            ->get()
-            ->sum(fn (JobOrder $jobOrder): float => $this->statementDocumentBalance($jobOrder));
-
-        $standaloneInvoiceBalance = $this->standaloneStatementInvoices(['sales', 'service'])
-            ->sum(fn (Invoice $invoice): float => $this->statementInvoiceBalance($invoice));
-
-        return round($salesOrderBalance + $jobOrderBalance + $standaloneInvoiceBalance, 2);
+        return round($salesOrderBalance, 2);
     }
 
     public function payableBalance(): float
@@ -193,7 +184,7 @@ class Partner extends Model
         $salesOrderRows = $this->salesOrders()
             ->whereIn('status', [
                 SalesOrder::STATUS_DEPOSIT_RECEIVED,
-                SalesOrder::STATUS_SUBMITTED,
+                'confirmed', 'in_production', 'ready', 'partially_delivered', SalesOrder::STATUS_SUBMITTED,
                 SalesOrder::STATUS_COMPLETED,
             ])
             ->with(['payments' => fn ($query) => $query->whereNull('voided_at')])
@@ -209,23 +200,6 @@ class Partner extends Model
                 paid: $this->statementDocumentPaidAmount($salesOrder),
                 status: $salesOrder->status,
                 documentKey: 'sales-order-'.$salesOrder->id,
-            ));
-
-        $jobOrderRows = $this->jobOrders()
-            ->clientReceivables()
-            ->with(['payments' => fn ($query) => $query->whereNull('voided_at')])
-            ->latest('submission_date')
-            ->get()
-            ->map(fn (JobOrder $jobOrder): array => $this->documentStatementRow(
-                date: $jobOrder->submission_date,
-                category: 'receivable',
-                type: 'Job Order',
-                reference: $jobOrder->job_order_number,
-                description: 'Production job',
-                total: (float) $jobOrder->total,
-                paid: $this->statementDocumentPaidAmount($jobOrder),
-                status: (string) $jobOrder->status,
-                documentKey: 'job-order-'.$jobOrder->id,
             ));
 
         $purchaseOrderRows = $this->purchaseOrders()
@@ -245,7 +219,7 @@ class Partner extends Model
                 documentKey: 'purchase-order-'.$purchaseOrder->id,
             ));
 
-        $invoiceRows = $this->invoices()
+        $invoiceRows = $this->invoices()->where('invoice_type', 'purchase')
             ->latest('invoice_date')
             ->get()
             ->map(function (Invoice $invoice): array {
@@ -306,7 +280,7 @@ class Partner extends Model
 
         return $invoiceRows
             ->concat($salesOrderRows)
-            ->concat($jobOrderRows)
+
             ->concat($purchaseOrderRows)
             ->concat($paymentRows)
             ->sortByDesc(fn (array $row): string => ($row['date']?->toDateString() ?? '0000-00-00').'|'.$row['reference'])
@@ -322,12 +296,12 @@ class Partner extends Model
         return max(0.0, round((float) $invoice->balance_due, 2));
     }
 
-    private function statementDocumentBalance(SalesOrder|JobOrder|PurchaseOrder $document): float
+    private function statementDocumentBalance(SalesOrder|PurchaseOrder $document): float
     {
         return max(0.0, round((float) $document->total - $this->statementDocumentPaidAmount($document), 2));
     }
 
-    private function statementDocumentPaidAmount(SalesOrder|JobOrder|PurchaseOrder $document): float
+    private function statementDocumentPaidAmount(SalesOrder|PurchaseOrder $document): float
     {
         if ($document->relationLoaded('payments')) {
             return round((float) $document->payments->whereNull('voided_at')->sum('amount'), 2);
@@ -387,7 +361,7 @@ class Partner extends Model
     {
         return match (true) {
             $payable instanceof SalesOrder => $payable->order_number,
-            $payable instanceof JobOrder => $payable->job_order_number,
+
             $payable instanceof PurchaseOrder => $payable->po_number,
             $payable instanceof Invoice => $payable->invoice_number,
             default => class_basename($payable).' #'.$payable->getKey(),

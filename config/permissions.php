@@ -6,7 +6,7 @@ use App\Filament\Design\Widgets\DesignQueueWidget;
 use App\Filament\Design\Widgets\DesignSLAStats;
 use App\Filament\Finance\Widgets\CashflowActivityWidget;
 use App\Filament\Finance\Widgets\FinancePanelStats;
-use App\Filament\Finance\Widgets\InvoiceCollectionRateWidget;
+use App\Filament\Finance\Widgets\OrderCollectionRateWidget;
 use App\Filament\Finance\Widgets\ReceivablesRiskWidget;
 use App\Filament\Hr\Widgets\AttendanceActivityWidget;
 use App\Filament\Hr\Widgets\HrPanelStats;
@@ -57,7 +57,6 @@ use App\Models\ExpenseTrackingItem;
 use App\Models\GoodsReceipt;
 use App\Models\Holiday;
 use App\Models\InventoryItem;
-use App\Models\Invoice;
 use App\Models\JobOrder;
 use App\Models\JournalEntry;
 use App\Models\LeaveRequest;
@@ -110,7 +109,7 @@ return [
         ],
         'finance' => [
             'label' => 'Finance & Accounting',
-            'description' => 'Accounts, banking, cash deposits, invoices, payments, journals, and accounting exports.',
+            'description' => 'Accounts, banking, cash deposits, payments, journals, and accounting exports.',
         ],
         'hr' => [
             'label' => 'HR, Attendance & Payroll',
@@ -147,7 +146,6 @@ return [
         GoodsReceipt::class => 'goods-receipts',
         Holiday::class => 'holidays',
         InventoryItem::class => 'inventory-items',
-        Invoice::class => 'invoices',
         JobOrder::class => 'job-orders',
         JournalEntry::class => 'journal-entries',
         LeaveRequest::class => 'leave-requests',
@@ -653,30 +651,10 @@ return [
                 'exportBulk' => 'Export selected records',
             ],
         ],
-        'invoices' => [
-            'label' => 'Invoices',
-            'module' => 'finance',
-            'description' => 'Review, send, download, or cancel generated sales and supplier invoices.',
-            'roles' => ['finance'],
-            'default_roles' => [
-                'create' => [],
-            ],
-            'sensitive' => ['cancel_invoice'],
-            'abilities' => [
-                'viewAny' => 'See the list',
-                'view' => 'View records',
-                'create' => 'Create records',
-                'update' => 'Edit records',
-                'mark_sent' => 'Mark as sent',
-                'cancel_invoice' => 'Cancel invoice',
-                'download' => 'Download PDF',
-                'email' => 'Send by email',
-            ],
-        ],
         'job-orders' => [
-            'label' => 'Job orders',
+            'label' => 'Job Tickets',
             'module' => 'jobs',
-            'description' => 'Full print job lifecycle: intake, prepress files, production costing, materials, and billing.',
+            'description' => 'Manage technical print specifications, prepress files, materials and production.',
             'roles' => ['design', 'finance', 'operations', 'production', 'typist', 'warehouse'],
             'default_roles' => [
                 'create' => ['operations'],
@@ -696,17 +674,10 @@ return [
                 'generate_po' => ['operations'],
                 'log_production' => ['operations', 'production'],
                 'request_materials' => ['operations', 'production'],
-                'editCostWorksheet' => ['operations', 'finance'],
                 'link_cost_estimate' => ['operations', 'finance'],
-                'record_estimated_costs' => ['operations', 'finance'],
-                'record_actual_costs' => ['operations', 'finance'],
-                'reviewProductionCost' => ['finance'],
                 'approve_production_estimate' => ['finance'],
                 'receive_finished_stock' => ['finance'],
                 'set_product_sales_tax' => ['finance'],
-                'recordPayment' => ['operations', 'finance'],
-                'invoice' => ['operations', 'finance'],
-                'pay' => ['finance'],
                 'manageMaterials' => ['operations', 'warehouse'],
                 'issue_materials' => ['operations', 'warehouse'],
                 'returnMaterials' => ['operations', 'warehouse'],
@@ -719,7 +690,6 @@ return [
                 'artworks_delete' => ['design', 'operations'],
                 'artworks_deleteAny' => ['design', 'operations'],
                 'materialRequests_issue' => ['operations', 'warehouse'],
-                'payments_create' => ['finance'],
                 'textFiles_create' => ['operations', 'typist'],
                 'textFiles_update' => ['operations', 'typist'],
                 'textFiles_approve' => ['operations'],
@@ -732,11 +702,6 @@ return [
                 'forceDelete',
                 'cancel_job_order',
                 'approve_production_estimate',
-                'reviewProductionCost',
-                'editCostWorksheet',
-                'pay',
-                'recordPayment',
-                'payments_create',
                 'artworks_approve',
                 'textFiles_approve',
             ],
@@ -766,19 +731,12 @@ return [
                 'returnMaterials' => 'Return job materials',
                 'generate_po' => 'Generate PO',
                 'create_dispatch' => 'Create dispatch',
-                'invoice' => 'Generate invoice',
-                'pay' => 'Record payment action',
-                'recordPayment' => 'Record job payments',
                 'download' => 'Download files',
                 'import' => 'Import records',
                 'export' => 'Export records',
                 'exportBulk' => 'Export selected records',
                 'createOption' => 'Quick-create linked items',
                 'link_cost_estimate' => 'Link cost estimate',
-                'record_estimated_costs' => 'Record estimated costs',
-                'record_actual_costs' => 'Record actual costs',
-                'editCostWorksheet' => 'Edit cost worksheet',
-                'reviewProductionCost' => 'Review production costs',
                 'approve_production_estimate' => 'Approve production estimate',
                 'receive_finished_stock' => 'Receive finished stock',
                 'set_product_sales_tax' => 'Set product sales tax',
@@ -792,7 +750,6 @@ return [
                 'materialRequests_delete' => 'Material requests - Delete records',
                 'materialRequests_issue' => 'Material requests - Issue',
                 'materialRequests_deleteAny' => 'Material requests - Bulk delete records',
-                'payments_create' => 'Payments - Create records',
                 'textFiles_create' => 'Text files - Create records',
                 'textFiles_update' => 'Text files - Edit records',
                 'textFiles_approve' => 'Text files - Approve',
@@ -1230,14 +1187,13 @@ return [
         'sales-orders' => [
             'label' => 'Sales orders',
             'module' => 'sales',
-            'description' => 'Create retail/counter sales orders, collect payment, invoice, and void orders.',
+            'description' => 'Create print and stock orders, record receipts and void orders.',
             'roles' => ['finance', 'retail', 'sales'],
             'default_roles' => [
                 'pay' => ['finance'],
-                'invoice' => ['finance'],
                 'payments_create' => ['finance'],
             ],
-            'sensitive' => ['pay', 'invoice', 'void', 'delete', 'payments_create'],
+            'sensitive' => ['pay', 'void', 'delete', 'payments_create'],
             'abilities' => [
                 'viewAny' => 'See the list',
                 'view' => 'View records',
@@ -1247,7 +1203,6 @@ return [
                 'complete' => 'Mark as completed',
                 'submit_items' => 'Submit items',
                 'pay' => 'Collect payment',
-                'invoice' => 'Generate invoice',
                 'download' => 'Download PDF',
                 'void' => 'Void order',
                 'import' => 'Import records',
@@ -1480,7 +1435,7 @@ return [
             OverdueCollectionsWidget::class,
             BankBalanceMixWidget::class,
             ReceivablesRiskWidget::class,
-            InvoiceCollectionRateWidget::class,
+            OrderCollectionRateWidget::class,
             CashflowActivityWidget::class,
         ],
         'hr' => [

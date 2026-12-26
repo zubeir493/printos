@@ -30,14 +30,15 @@ test('receivables agree across customer balances dashboard and aging and ignore 
         'order_number' => 'SO-AUDIT', 'warehouse_id' => $warehouse->id, 'partner_id' => $partner->id,
         'order_date' => '2026-01-01', 'due_date' => '2026-02-01', 'total' => 100, 'status' => 'submitted',
     ]));
-    $job = JobOrder::factory()->create(['partner_id' => $partner->id, 'submission_date' => '2026-01-01', 'status' => 'design', 'subtotal' => 200, 'tax_amount' => 0, 'total' => 200]);
+    $job = SalesOrder::create(['order_number' => 'SO-AUDIT-PRINT', 'warehouse_id' => $warehouse->id, 'partner_id' => $partner->id, 'order_date' => '2026-01-01', 'status' => 'confirmed', 'subtotal' => 200, 'total' => 200]);
+    JobOrder::factory()->create(['partner_id' => $partner->id, 'sales_order_id' => $job->id, 'status' => 'design']);
     JobOrder::factory()->create(['partner_id' => $partner->id, 'status' => 'draft', 'total' => 1000]);
     JobOrder::factory()->create(['partner_id' => $partner->id, 'production_mode' => 'make_to_stock', 'status' => 'production', 'total' => 1000]);
     $voidSale = $sale->replicate()->fill(['order_number' => 'SO-VOID', 'status' => 'void']);
     SalesOrder::withoutEvents(fn () => $voidSale->save());
     foreach ([[$sale, 25, null, null], [$job, 50, null, null], [$job, 40, '2026-02-01', null], [$job, 30, null, '2026-01-12']] as [$document, $amount, $voidedAt, $deletedAt]) {
         Payment::withoutEvents(fn () => Payment::factory()->create(['partner_id' => $partner->id, 'payable_type' => $document::class,
-            'payable_id' => $document->id, 'amount' => $amount, 'direction' => 'inbound', 'method' => 'cash',
+            'sales_order_id' => $document->id, 'payable_id' => $document->id, 'amount' => $amount, 'direction' => 'inbound', 'method' => 'cash',
             'payment_date' => '2026-01-10', 'voided_at' => $voidedAt, 'deleted_at' => $deletedAt]));
     }
     $query = app(ReceivablesQuery::class);
@@ -70,7 +71,7 @@ test('finance cash flow excludes void payments and withholding', function (): vo
     expect($widget->stats()[0]->getValue())->toBe(Money::abbreviate(80, precision: 2));
 });
 
-test('job payment totals are loaded once and do not query while rendering row values', function (): void {
+test('production rows have no payment data or queries', function (): void {
     Filament::setCurrentPanel(Filament::getPanel('admin'));
     $this->actingAs(User::factory()->create(['role' => UserRole::Admin]));
     JobOrder::factory()->count(20)->create();
@@ -78,9 +79,7 @@ test('job payment totals are loaded once and do not query while rendering row va
     DB::enableQueryLog();
     DB::flushQueryLog();
     foreach ($jobs as $job) {
-        expect($job->paid_amount)->toBe(0.0)->and($job->balance)->toBe((float) $job->total);
-        $job->paid_amount;
-        $job->balance;
+        expect($job->toArray())->not->toHaveKeys(['subtotal', 'total', 'paid_amount', 'balance', 'payments_sum_amount']);
     }
     expect(DB::getQueryLog())->toBe([]);
     DB::disableQueryLog();

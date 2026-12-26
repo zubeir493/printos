@@ -2,8 +2,10 @@
 
 use App\Console\Commands\BackupDatabase;
 use App\Models\Invoice;
-use App\Models\JobOrder;
+use App\Models\Partner;
 use App\Models\Payment;
+use App\Models\SalesOrder;
+use App\Models\Warehouse;
 use App\Services\InvoiceGeneratorService;
 use App\Support\RequiredStorage;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -88,7 +90,12 @@ test('backup uses the resolved connection URL and configured storage disk', func
 
 test('failed invoice storage does not create a successful invoice record', function (): void {
     config()->set('filesystems.private_disk', 's3');
-    $job = JobOrder::factory()->create();
+    $order = SalesOrder::create([
+        'partner_id' => Partner::factory()->customer()->create()->id,
+        'warehouse_id' => Warehouse::factory()->create()->id,
+        'order_date' => today(), 'payment_mode' => 'credit', 'status' => 'draft',
+        'subtotal' => 100, 'total' => 100,
+    ]);
     $pdf = Mockery::mock(Barryvdh\DomPDF\PDF::class);
     $pdf->shouldReceive('setPaper', 'setOption')->andReturnSelf();
     $pdf->shouldReceive('output')->andReturn('pdf-content');
@@ -96,7 +103,7 @@ test('failed invoice storage does not create a successful invoice record', funct
     $disk = Mockery::mock(FilesystemAdapter::class);
     $disk->shouldReceive('put')->once()->andReturn(false);
     Storage::shouldReceive('disk')->with('s3')->andReturn($disk);
-    expect(fn () => app(InvoiceGeneratorService::class)->generateFromJobOrder($job))->toThrow(RuntimeException::class, 'Could not store');
+    expect(fn () => app(InvoiceGeneratorService::class)->generateFromSalesOrder($order))->toThrow(RuntimeException::class, 'Could not store');
     expect(Invoice::count())->toBe(0);
 });
 

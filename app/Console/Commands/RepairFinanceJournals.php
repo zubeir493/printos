@@ -4,7 +4,6 @@ namespace App\Console\Commands;
 
 use App\Enums\PaymentTransactionType;
 use App\Models\Account;
-use App\Models\JobOrder;
 use App\Models\JournalEntry;
 use App\Models\JournalItem;
 use App\Models\Payment;
@@ -56,7 +55,7 @@ class RepairFinanceJournals extends Command
                 });
 
             SalesOrder::query()
-                ->whereIn('status', [SalesOrder::STATUS_SUBMITTED, SalesOrder::STATUS_COMPLETED])
+                ->whereIn('status', ['confirmed', 'in_production', 'ready', 'partially_delivered', SalesOrder::STATUS_SUBMITTED, SalesOrder::STATUS_COMPLETED])
                 ->whereNotExists($this->journalExistsSubquery(SalesOrder::class, 'sales_orders.id'))
                 ->orderBy('id')
                 ->get()
@@ -65,19 +64,6 @@ class RepairFinanceJournals extends Command
 
                     if (! $dryRun) {
                         $salesJournalEntry->handle($salesOrder);
-                    }
-                });
-
-            JobOrder::query()->where('production_mode', 'make_to_order')
-                ->where('status', 'completed')
-                ->whereNotExists($this->journalExistsSubquery(JobOrder::class, 'job_orders.id'))
-                ->orderBy('id')
-                ->get()
-                ->each(function (JobOrder $jobOrder) use ($dryRun, $salesJournalEntry, &$counts): void {
-                    $counts['job_orders']++;
-
-                    if (! $dryRun) {
-                        $salesJournalEntry->handle($jobOrder);
                     }
                 });
 

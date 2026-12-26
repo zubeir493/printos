@@ -32,7 +32,7 @@ class JobOrderWorkflow
                 throw ValidationException::withMessages(['status' => $issues]);
             }
             if ($status === 'completed' && ! $locked->canComplete()) {
-                throw ValidationException::withMessages(['status' => 'Finish production and settle the client job balance before completion.']);
+                throw ValidationException::withMessages(['status' => 'Finish production before completion.']);
             }
             $locked->status->transitionTo($status);
         });

@@ -24,23 +24,8 @@ it('summarizes a customer only partner statement', function (): void {
         'is_supplier' => false,
     ]);
 
-    Invoice::create([
-        'invoice_number' => 'INV-CUST-001',
-        'invoice_type' => 'sales',
-        'order_type' => 'sales_order',
-        'partner_id' => $partner->id,
-        'invoice_date' => now()->subDays(2),
-        'due_date' => now()->addDays(28),
-        'subtotal' => 1000,
-        'tax_amount' => 0,
-        'total_amount' => 1000,
-        'balance_due' => 600,
-        'status' => 'partial',
-        'filename' => 'invoice.pdf',
-        'file_path' => 'invoices/invoice.pdf',
-    ]);
-
-    Payment::factory()->create([
+    $order = SalesOrder::create(['order_number' => 'SO-CUSTOMER-001', 'partner_id' => $partner->id, 'order_date' => today()->subDay()->subDay(), 'status' => 'confirmed', 'warehouse_id' => Warehouse::factory()->create()->id, 'payment_mode' => 'credit', 'subtotal' => 1000, 'total' => 1000]);
+    Payment::factory()->create(['sales_order_id' => $order->id, 'transaction_type' => 'customer_receipt',
         'partner_id' => $partner->id,
         'payment_date' => now()->subDay(),
         'amount' => 400,
@@ -99,8 +84,7 @@ it('does not count paid invoices as open receivables even if balance due is stal
 
     expect($summary['receivable_total'])->toBe(0.0)
         ->and($summary['net_balance'])->toBe(0.0)
-        ->and($row['description'])->toBe('Standalone invoice settled')
-        ->and($row['balance_impact'])->toBe(0.0);
+        ->and($row)->toBeNull();
 });
 
 it('uses sales order payment status as the receivable source of truth', function (): void {
@@ -142,7 +126,7 @@ it('uses sales order payment status as the receivable source of truth', function
 
     Payment::factory()->create([
         'partner_id' => $partner->id,
-        'payable_type' => SalesOrder::class,
+        'payable_type' => SalesOrder::class, 'transaction_type' => 'customer_receipt',
         'payable_id' => $salesOrder->id,
         'payment_date' => now(),
         'amount' => 1000,
@@ -156,12 +140,10 @@ it('uses sales order payment status as the receivable source of truth', function
     $invoiceRow = $partner->statementRows()->firstWhere('reference', 'INV-STMT-ORDER');
 
     expect($summary['receivable_total'])->toBe(0.0)
-        ->and($salesOrderRow['open_balance'])->toBe(0.0)
-        ->and($invoiceRow['open_balance'])->toBe(0.0)
-        ->and($invoiceRow['description'])->toBe('Invoice issued for related document');
+        ->and($salesOrderRow['open_balance'])->toBe(0.0)->and($invoiceRow)->toBeNull();
 });
 
-it('syncs related invoices when document payments are created and voided', function (): void {
+it('recalculates commercial order status when payments are recorded and voided', function (): void {
     $partner = Partner::factory()->create([
         'is_customer' => true,
     ]);
@@ -200,7 +182,7 @@ it('syncs related invoices when document payments are created and voided', funct
 
     $payment = Payment::factory()->create([
         'partner_id' => $partner->id,
-        'payable_type' => SalesOrder::class,
+        'payable_type' => SalesOrder::class, 'transaction_type' => 'customer_receipt',
         'payable_id' => $salesOrder->id,
         'payment_date' => now(),
         'amount' => 1000,
@@ -209,30 +191,23 @@ it('syncs related invoices when document payments are created and voided', funct
         'bank_id' => Bank::factory()->create()->id,
     ]);
 
-    expect($invoice->refresh()->balance_due)->toBe('0.00')
-        ->and($invoice->status)->toBe('paid');
+    expect($salesOrder->refresh()->payment_status)->toBe('paid')
+        ->and($salesOrder->balance)->toEqual(0);
 
     app(VoidPaymentJournalEntry::class)->handle($payment, 'Statement sync regression');
 
-    expect($invoice->refresh()->balance_due)->toBe('1000.00')
-        ->and($invoice->status)->toBe('sent');
+    expect($salesOrder->refresh()->payment_status)->toBe('unpaid')
+        ->and($salesOrder->balance)->toEqual(1000);
 });
 
-it('uses job orders and purchase orders as statement balance sources', function (): void {
+it('uses sales orders and purchase orders as statement balance sources', function (): void {
     $partner = Partner::factory()->create([
         'is_customer' => true,
         'is_supplier' => true,
     ]);
 
-    $jobOrder = JobOrder::factory()->create([
-        'partner_id' => $partner->id,
-        'job_order_number' => 'JO-STMT-001',
-        'submission_date' => now()->subDays(3),
-        'subtotal' => 500,
-        'tax_amount' => 0,
-        'total' => 500,
-        'status' => 'design',
-    ]);
+    $jobOrder = SalesOrder::create(['order_number' => 'SO-STMT-PRINT', 'order_date' => today()->subDays(3), 'partner_id' => $partner->id, 'warehouse_id' => Warehouse::factory()->create()->id, 'total' => 500, 'subtotal' => 500, 'status' => 'confirmed', 'payment_mode' => 'credit']);
+    JobOrder::factory()->create(['partner_id' => $partner->id, 'sales_order_id' => $jobOrder->id]);
 
     $purchaseOrder = PurchaseOrder::factory()->create([
         'partner_id' => $partner->id,
@@ -246,7 +221,7 @@ it('uses job orders and purchase orders as statement balance sources', function 
 
     Payment::factory()->create([
         'partner_id' => $partner->id,
-        'payable_type' => JobOrder::class,
+        'payable_type' => SalesOrder::class, 'transaction_type' => 'customer_receipt',
         'payable_id' => $jobOrder->id,
         'amount' => 200,
         'direction' => 'inbound',
@@ -267,7 +242,7 @@ it('uses job orders and purchase orders as statement balance sources', function 
     expect($summary['receivable_total'])->toBe(300.0)
         ->and($summary['payable_total'])->toBe(200.0)
         ->and($summary['net_balance'])->toBe(100.0)
-        ->and($partner->statementRows()->firstWhere('reference', 'JO-STMT-001')['open_balance'])->toBe(300.0)
+        ->and($partner->statementRows()->firstWhere('reference', 'SO-STMT-PRINT')['open_balance'])->toBe(300.0)
         ->and($partner->statementRows()->firstWhere('reference', 'PO-STMT-001')['open_balance'])->toBe(200.0);
 });
 
@@ -316,21 +291,7 @@ it('summarizes a partner that is both customer and supplier', function (): void 
         'is_supplier' => true,
     ]);
 
-    Invoice::create([
-        'invoice_number' => 'INV-BOTH-001',
-        'invoice_type' => 'sales',
-        'order_type' => 'sales_order',
-        'partner_id' => $partner->id,
-        'invoice_date' => now()->subDays(4),
-        'due_date' => now()->addDays(10),
-        'subtotal' => 900,
-        'tax_amount' => 0,
-        'total_amount' => 900,
-        'balance_due' => 900,
-        'status' => 'sent',
-        'filename' => 'sales.pdf',
-        'file_path' => 'invoices/sales.pdf',
-    ]);
+    SalesOrder::create(['order_number' => 'SO-BOTH-001', 'partner_id' => $partner->id, 'warehouse_id' => Warehouse::factory()->create()->id, 'order_date' => today(), 'status' => 'confirmed', 'subtotal' => 900, 'total' => 900]);
 
     Invoice::create([
         'invoice_number' => 'PI-BOTH-001',
@@ -367,27 +328,13 @@ it('renders the partner statement page', function (): void {
         'is_customer' => true,
     ]);
 
-    Invoice::create([
-        'invoice_number' => 'INV-PAGE-001',
-        'invoice_type' => 'sales',
-        'order_type' => 'sales_order',
-        'partner_id' => $partner->id,
-        'invoice_date' => now(),
-        'due_date' => now()->addDays(30),
-        'subtotal' => 100,
-        'tax_amount' => 0,
-        'total_amount' => 100,
-        'balance_due' => 100,
-        'status' => 'sent',
-        'filename' => 'statement.pdf',
-        'file_path' => 'invoices/statement.pdf',
-    ]);
+    SalesOrder::create(['order_number' => 'SO-PAGE-001', 'partner_id' => $partner->id, 'warehouse_id' => Warehouse::factory()->create()->id, 'order_date' => today(), 'status' => 'confirmed', 'subtotal' => 100, 'total' => 100]);
 
     Livewire::test(PartnerStatement::class, ['record' => $partner->id])
         ->assertOk()
         ->assertSee('Receivables Outstanding')
         ->assertSee('Total')
-        ->assertSee('INV-PAGE-001');
+        ->assertSee('SO-PAGE-001');
 });
 
 it('shows document balances by default and payment history only when requested', function (): void {
@@ -419,7 +366,7 @@ it('shows document balances by default and payment history only when requested',
     Payment::factory()->create([
         'payment_number' => 'PAY-FILTER-001',
         'partner_id' => $partner->id,
-        'payable_type' => SalesOrder::class,
+        'payable_type' => SalesOrder::class, 'transaction_type' => 'customer_receipt',
         'payable_id' => $salesOrder->id,
         'payment_date' => now(),
         'amount' => 250,

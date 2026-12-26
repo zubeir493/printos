@@ -20,6 +20,8 @@ use Illuminate\Database\Eloquent\Builder;
 
 class DispatchResource extends PermissionResource
 {
+    protected static ?string $navigationLabel = 'Dispatch';
+
     protected static ?string $model = Dispatch::class;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedTruck;

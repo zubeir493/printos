@@ -5,7 +5,6 @@ namespace App\Services;
 use App\Mail\InvoiceGenerated;
 use App\Models\EmailLog;
 use App\Models\Invoice;
-use App\Models\JobOrder;
 use App\Models\Payment;
 use App\Models\PurchaseOrder;
 use App\Models\SalesOrder;
@@ -24,7 +23,6 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Validation\ValidationException;
 use Throwable;
 
 class InvoiceGeneratorService
@@ -237,128 +235,6 @@ class InvoiceGeneratorService
         );
     }
 
-    /**
-     * Generate invoice from JobOrder
-     */
-    public function generateFromJobOrder(JobOrder $order, array $options = []): array
-    {
-        if ($order->isInternal()) {
-            throw ValidationException::withMessages(['order' => 'Customer invoices are only generated for client jobs.']);
-        }
-
-        return $this->createOrderInvoice(
-            orderType: 'job_order',
-            orderId: $order->id,
-            lockOrder: function (int $id): JobOrder {
-                $lockedOrder = JobOrder::query()
-                    ->with(['payments', 'partner'])
-                    ->lockForUpdate()
-                    ->findOrFail($id);
-
-                if ($lockedOrder->isInternal()) {
-                    throw ValidationException::withMessages(['order' => 'Customer invoices are only generated for client jobs.']);
-                }
-
-                return $lockedOrder;
-            },
-            buildPayload: function (JobOrder $lockedOrder) use ($options): array {
-                $invoiceNumber = $this->generateInvoiceNumber('SERVICE');
-                $settings = Setting::getSettings();
-
-                $items = collect([$lockedOrder])->map(function (JobOrder $task) use ($lockedOrder): array {
-                    $taskCost = $this->decimal($task->subtotal);
-                    $quantity = max(1, (int) $task->quantity);
-                    $unitPrice = $taskCost->dividedBy($quantity, 2, RoundingMode::HALF_UP);
-
-                    return [
-                        'job_order_number' => $lockedOrder->job_order_number,
-                        'service_name' => $task->name,
-                        'quantity' => $task->quantity ?: 1,
-                        'unit_price' => (string) $unitPrice,
-                        'total' => (string) $taskCost,
-                    ];
-                })->all();
-
-                $actualSubtotal = $this->decimal($lockedOrder->subtotal);
-                $taxAmount = $this->decimal($lockedOrder->tax_amount);
-                $invoiceTotal = $this->decimal($lockedOrder->total);
-                $paidAmount = $this->decimal($lockedOrder->paid_amount);
-                $balanceDue = $invoiceTotal->minus($paidAmount)->toScale(2, RoundingMode::HALF_UP);
-                if ($balanceDue->isNegative()) {
-                    $balanceDue = BigDecimal::zero()->toScale(2, RoundingMode::HALF_UP);
-                }
-
-                $taxCalculations = [
-                    'total_tax' => (string) $taxAmount,
-                    'breakdown' => $taxAmount->isPositive() ? ['VAT' => (string) $taxAmount] : [],
-                ];
-
-                $invoiceData = [
-                    'invoice_number' => $invoiceNumber,
-                    'invoice_date' => Carbon::now()->format('Y-m-d'),
-                    'due_date' => $lockedOrder->due_date
-                        ? $lockedOrder->due_date->format('Y-m-d')
-                        : Carbon::now()->addDays($settings->invoice_due_days ?? 15)->format('Y-m-d'),
-                    'order' => $lockedOrder,
-                    'items' => $items,
-                    'payments' => $lockedOrder->payments,
-                    'company_info' => $this->loadCompanyInformation(),
-                    'customer_info' => [
-                        'name' => $lockedOrder->partner?->name ?? 'Internal Job',
-                        'address' => $lockedOrder->partner?->address ?? '',
-                        'phone' => $lockedOrder->partner?->phone ?? '',
-                        'email' => $lockedOrder->partner?->email ?? '',
-                    ],
-                    'tax_calculations' => $taxCalculations,
-                    'subtotal' => (string) $actualSubtotal,
-                    'tax_amount' => (string) $taxAmount,
-                    'total_amount' => (string) $invoiceTotal,
-                    'balance_due' => (string) $balanceDue,
-                    'status' => $this->getInvoiceStatus($lockedOrder),
-                    'notes' => $lockedOrder->remarks ?? null,
-                    'terms' => $settings->invoice_terms,
-                    'currency_code' => Money::currencyCode(),
-                    'currency_symbol' => Money::suffix(),
-                    'options' => array_merge([
-                        'show_service_details' => true,
-                        'show_tax_breakdown' => true,
-                    ], $options),
-                ];
-
-                $filename = "service-invoice-{$invoiceNumber}.pdf";
-                $path = "invoices/{$filename}";
-
-                return [
-                    'filename' => $filename,
-                    'path' => $path,
-                    'invoice_data' => $invoiceData,
-                    'attributes' => [
-                        'invoice_number' => $invoiceNumber,
-                        'invoice_type' => 'service',
-                        'order_id' => $lockedOrder->id,
-                        'order_type' => 'job_order',
-                        'partner_id' => $lockedOrder->partner_id,
-                        'invoice_date' => Carbon::now(),
-                        'due_date' => $lockedOrder->due_date ?: Carbon::now()->addDays($settings->invoice_due_days ?? 15),
-                        'subtotal' => (string) $actualSubtotal,
-                        'tax_amount' => (string) $taxAmount,
-                        'total_amount' => (string) $invoiceTotal,
-                        'balance_due' => (string) $balanceDue,
-                        'status' => $this->getInvoiceStatus($lockedOrder),
-                        'filename' => $filename,
-                        'file_path' => $path,
-                        'tax_calculations' => $taxCalculations,
-                        'options' => $options,
-                    ],
-                ];
-            },
-            view: 'invoices.job-order',
-        );
-    }
-
-    /**
-     * Generate batch invoice for multiple orders
-     */
     public function generateBatchInvoice(array $orders, array $options = []): array
     {
         $invoiceNumber = $this->generateInvoiceNumber('BATCH');
@@ -701,6 +577,10 @@ class InvoiceGeneratorService
      */
     public function regeneratePdf(Invoice $invoice): bool
     {
+        if ($invoice->order_type === 'job_order') {
+            return false;
+        }
+
         $order = $invoice->order;
         if (! $order) {
             return false;
@@ -722,20 +602,6 @@ class InvoiceGeneratorService
         $items = [];
         if ($invoice->order_type === 'sales_order') {
             $items = $order->salesOrderItems;
-        } elseif ($invoice->order_type === 'job_order') {
-            $items = collect([$order])->map(function ($task) use ($order): array {
-                $taskCost = $this->decimal($task->subtotal);
-                $quantity = max(1, (int) $task->quantity);
-                $unitPrice = $taskCost->dividedBy($quantity, 2, RoundingMode::HALF_UP);
-
-                return [
-                    'job_order_number' => $order->job_order_number,
-                    'service_name' => $task->name,
-                    'quantity' => $task->quantity ?: 1,
-                    'unit_price' => (string) $unitPrice,
-                    'total' => (string) $taskCost,
-                ];
-            });
         }
 
         return [
@@ -769,7 +635,6 @@ class InvoiceGeneratorService
         return match ($orderType) {
             'sales_order' => 'invoices.sales-order',
             'purchase_order' => 'invoices.purchase-order',
-            'job_order' => 'invoices.job-order',
             default => 'invoices.sales-order',
         };
     }

@@ -52,9 +52,9 @@ it('takes an internal book from a short draft to reviewed stock without client b
     ])->assertFormFieldDoesNotExist('production_warehouse_id')->call('create')->assertHasNoFormErrors();
     $job = JobOrder::query()->sole();
     expect($job->isInternal())->toBeTrue()
-        ->and($job->partner_id)->toBeNull()->and($job->cost_calc_file)->toBeNull()
+        ->and($job->partner_id)->toBeNull()->and($job->toArray())->not->toHaveKey('cost_calc_file')
         ->and($job->production_warehouse_id)->toBeNull()
-        ->and((float) $job->total)->toBe(0.0);
+        ->and($job->toArray())->not->toHaveKey('total');
     Livewire::test(ViewJobOrder::class, ['record' => $job->id])->assertSee('Internal job')
         ->assertSee('Enter the page count and binding type')->assertDontSee('Client billing');
 
@@ -81,7 +81,7 @@ it('takes an internal book from a short draft to reviewed stock without client b
     $this->actingAs(User::factory()->create(['role' => UserRole::Production]));
     Filament::setCurrentPanel(Filament::getDefaultPanel());
     Livewire::test(ViewJobOrder::class, ['record' => $job->id])->assertDontSee('Production costing')
-        ->assertActionHidden('receive_finished_stock')->assertActionVisible('log_production');
+        ->assertActionDoesNotExist('receive_finished_stock')->assertActionVisible('log_production');
     $this->actingAs($operator);
     Filament::setCurrentPanel(Filament::getDefaultPanel());
     Livewire::test(ViewJobOrder::class, ['record' => $job->id])->callAction('log_production', ['quantity' => 4])
@@ -96,23 +96,19 @@ it('takes an internal book from a short draft to reviewed stock without client b
     $finance = User::factory()->create(['role' => UserRole::Finance]);
     $this->actingAs($finance);
     Filament::setCurrentPanel(Filament::getDefaultPanel());
-    Livewire::test(ViewJobOrder::class, ['record' => $job->id])
-        ->callAction('receive_finished_stock', ['warehouse_id' => null, 'sales_tax_code' => 'exempt'])
-        ->assertHasFormErrors(['warehouse_id' => 'required']);
-    Livewire::test(ViewJobOrder::class, ['record' => $job->id])->assertSee('Production costing')
-        ->callAction('receive_finished_stock', ['warehouse_id' => $warehouse->id, 'sales_tax_code' => 'exempt'])
-        ->assertNotified('Finished stock received');
+    Livewire::test(ViewJobOrder::class, ['record' => $job->id])->assertDontSee('Production costing')->assertActionDoesNotExist('receive_finished_stock');
+    expect(fn () => $costing->receiveFinishedStock($job, $warehouse->id, null, 'unknown'))->toThrow(ValidationException::class);
     $costing->receiveFinishedStock($job->refresh(), $warehouse->id, null, 'exempt');
     $movement = $job->productionMovements()->sole();
     $journal = JournalEntry::query()->where('source_type', JobOrder::class)->where('source_id', $job->id)->sole();
 
-    expect((string) $job->status)->toBe('completed')->and($job->cost_reviewed_by)->toBe($finance->id)
+    expect((string) $job->status)->toBe('completed')->and(DB::table('job_orders')->where('id', $job->id)->value('cost_reviewed_by'))->toBe($finance->id)
         ->and($job->production_warehouse_id)->toBe($warehouse->id)
         ->and((float) $movement->total_cost)->toBe(40.0)->and((float) $movement->unit_cost)->toBe(4.0)
         ->and((float) $job->outputInventoryItem->average_cost)->toBe(4.0)->and($job->outputInventoryItem->stockOnHand())->toBe(10.0)
         ->and($job->outputInventoryItem->sales_tax_code)->toBe('exempt')
         ->and((float) $journal->journalItems()->sum('debit'))->toBe((float) $journal->journalItems()->sum('credit'))
-        ->and($job->invoices()->count())->toBe(0)->and($job->payments()->count())->toBe(0);
+        ->and(method_exists($job, 'invoices'))->toBeFalse()->and(method_exists($job, 'payments'))->toBeFalse();
     expect(fn () => $movement->delete())->toThrow(ValidationException::class);
     $wip = Account::query()->where('code', '1510')->sole()->journalItems();
     expect((float) (clone $wip)->sum('debit'))->toBe((float) $wip->sum('credit'));
@@ -122,7 +118,7 @@ it('takes an internal book from a short draft to reviewed stock without client b
         ->and($reorder->produced_quantity)->toBe(0.0)->and($reorder->actual_production_costs)->toBeNull();
 });
 
-it('requires approved costs and proofs for a manual client production release', function (): void {
+it('requires a proof and technical details before manual production release', function (): void {
     $customer = Partner::factory()->create(['is_customer' => true]);
     $job = JobOrder::factory()->create([
         'uses_production_ticket' => true, 'production_mode' => 'make_to_order', 'partner_id' => $customer->id,
@@ -134,19 +130,12 @@ it('requires approved costs and proofs for a manual client production release', 
     ]);
     $estimate->lines()->create(['category' => 'Machine', 'label' => 'Press', 'quantity' => 1, 'unit_cost' => 30, 'total' => 30, 'unit' => 'hour']);
     $this->actingAs(User::factory()->create(['role' => UserRole::Operations]));
-    $costing = app(JobProductionCosting::class);
     $workflow = app(JobOrderWorkflow::class);
-    $costing->useEstimate($job, $estimate->id);
+    expect(fn () => $workflow->transition($job, 'production'))->toThrow(ValidationException::class);
     Artwork::create(['job_order_id' => $job->id, 'deliverable' => 'Proof', 'filename' => 'proof.pdf', 'is_approved' => true]);
-    expect(fn () => $workflow->transition($job, 'production'))->toThrow(ValidationException::class, 'approve the estimated');
-    expect(fn () => $costing->approveEstimate($job))->toThrow(AuthorizationException::class);
-    $this->actingAs(User::factory()->create(['role' => UserRole::Finance]));
-    $costing->approveEstimate($job);
-    expect($job->estimated_production_costs['press'])->toEqual(30)
-        ->and((string) $job->status)->toBe('design')->and($job->productionReleaseIssues())->toBe([]);
-    $this->actingAs(User::factory()->create(['role' => UserRole::Operations]));
+    expect($job->fresh()->productionReleaseIssues())->toBe([]);
     $workflow->transition($job, 'production');
-    expect((string) $job->status)->toBe('production')->and((float) $job->tax_amount)->toBe(75.0);
+    expect((string) $job->status)->toBe('production')->and($job->toArray())->not->toHaveKey('tax_amount');
 });
 
 it('uses the sold product tax code and posts and reverses the actual cost of sold copies', function (): void {

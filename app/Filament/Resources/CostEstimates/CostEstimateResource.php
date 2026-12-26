@@ -19,6 +19,8 @@ use Illuminate\Database\Eloquent\Builder;
 
 class CostEstimateResource extends PermissionResource
 {
+    protected static ?string $navigationLabel = 'Estimator';
+
     protected static ?string $model = CostEstimate::class;
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-calculator';

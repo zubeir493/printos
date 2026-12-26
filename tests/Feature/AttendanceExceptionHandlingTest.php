@@ -23,7 +23,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 uses(RefreshDatabase::class);
 
 beforeEach(function (): void {
-    config(['attendance_device.enabled' => true, 'attendance_device.processing_enabled' => true, 'attendance_device.pairing' => 'device', 'attendance_device.sync_from' => null]);
+    config(['attendance_device.network_enabled' => true, 'attendance_device.enabled' => true, 'attendance_device.processing_enabled' => true, 'attendance_device.pairing' => 'device', 'attendance_device.sync_from' => null]);
     $this->travelTo(now()->setDate(2026, 11, 10)->setTime(12, 0));
     $this->employee = Employee::factory()->create(['attendance_device_id' => '12']);
     $this->shift = Shift::factory()->create(['start_time' => '08:00:00', 'end_time' => '17:00:00', 'break_start' => null, 'break_end' => null, 'break_minutes' => 0, 'capture_after_minutes' => 240]);

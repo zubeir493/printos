@@ -75,7 +75,7 @@ it('assigns full weekdays a half saturday and a sunday rest without a schedule s
 
 it('shows compact sync status on attendance and queues the read only sync', function (): void {
     Bus::fake();
-    config(['attendance_device.enabled' => true]);
+    config(['attendance_device.network_enabled' => true, 'attendance_device.enabled' => true]);
     AttendanceDeviceSync::factory()->create(['device_id' => config('attendance_device.id'), 'status' => 'failed', 'last_error' => 'Connection timed out']);
     $component = Livewire::test(ManageAttendanceSegments::class)->mountAction('syncNow');
     expect($component->instance()->getMountedAction()->getModalHeading())->toBe('Attendance sync');
@@ -86,7 +86,7 @@ it('shows compact sync status on attendance and queues the read only sync', func
 
 it('does not queue sync when collection is disabled', function (): void {
     Bus::fake();
-    config(['attendance_device.enabled' => false]);
+    config(['attendance_device.network_enabled' => true, 'attendance_device.enabled' => false]);
     Livewire::test(ManageAttendanceSegments::class)->callAction('syncNow');
     Bus::assertNotDispatched(SyncDeviceAttendance::class);
 });

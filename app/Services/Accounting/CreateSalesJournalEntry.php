@@ -3,7 +3,6 @@
 namespace App\Services\Accounting;
 
 use App\Models\Account;
-use App\Models\JobOrder;
 use App\Models\JournalEntry;
 use App\Models\SalesOrder;
 use App\Models\StockMovement;
@@ -15,25 +14,10 @@ use RuntimeException;
 
 class CreateSalesJournalEntry
 {
-    public function handle(SalesOrder|JobOrder $sale): void
+    public function handle(SalesOrder $sale): void
     {
-        if ($sale instanceof JobOrder && $sale->production_mode === 'make_to_stock') {
-            return;
-        }
-
         DB::transaction(function () use ($sale): void {
-            $lockedSale = $sale instanceof SalesOrder
-                ? SalesOrder::query()->with('salesOrderItems')->lockForUpdate()->find($sale->id)
-                : JobOrder::query()->lockForUpdate()->find($sale->id);
-
-            if (! $lockedSale) {
-                return;
-            }
-
-            if ($lockedSale instanceof JobOrder && $lockedSale->production_mode === 'make_to_stock') {
-                return;
-            }
-
+            $lockedSale = SalesOrder::query()->with('salesOrderItems')->lockForUpdate()->findOrFail($sale->id);
             $sourceType = $lockedSale::class;
             $existingEntry = JournalEntry::query()
                 ->where('source_type', $sourceType)
@@ -45,7 +29,7 @@ class CreateSalesJournalEntry
                 return;
             }
 
-            $subtotal = PostBalancedJournalEntry::decimal($lockedSale->subtotal);
+            $subtotal = PostBalancedJournalEntry::decimal($lockedSale->subtotal)->minus(PostBalancedJournalEntry::decimal($lockedSale->discount_amount));
             $taxAmount = PostBalancedJournalEntry::decimal($lockedSale->tax_amount);
             $total = PostBalancedJournalEntry::decimal($lockedSale->total);
 
@@ -53,7 +37,7 @@ class CreateSalesJournalEntry
                 throw new RuntimeException('Sale journal amounts cannot be negative.');
             }
 
-            if ($total->isZero() && $lockedSale instanceof SalesOrder) {
+            if ($total->isZero() && ! (float) $lockedSale->discount_amount) {
                 $rawSubtotal = BigDecimal::zero();
                 foreach ($lockedSale->salesOrderItems as $item) {
                     $lineTotal = PostBalancedJournalEntry::decimal($item->quantity, 4)
@@ -66,7 +50,7 @@ class CreateSalesJournalEntry
             }
 
             $costOfGoods = BigDecimal::zero()->toScale(2, RoundingMode::HALF_UP);
-            if ($lockedSale instanceof SalesOrder) {
+            if ($lockedSale->salesOrderItems->whereNotNull('inventory_item_id')->isNotEmpty()) {
                 $movementCosts = StockMovement::query()
                     ->where('reference_type', SalesOrder::class)
                     ->where('reference_id', $lockedSale->id)
@@ -89,8 +73,8 @@ class CreateSalesJournalEntry
                 return;
             }
 
-            $referenceNumber = $lockedSale instanceof SalesOrder ? $lockedSale->order_number : $lockedSale->job_order_number;
-            $debitAccount = $lockedSale instanceof JobOrder || ($lockedSale instanceof SalesOrder && $lockedSale->payment_mode === 'credit')
+            $referenceNumber = $lockedSale->order_number;
+            $debitAccount = ($lockedSale->payment_mode === 'credit')
                 ? Account::getSystemAccount(Account::CODE_AR, 'Accounts Receivable', 'Asset')
                 : $this->resolveImmediateSaleAccount($lockedSale);
             $revenueAccount = Account::getSystemAccount('4000', 'Sales Revenue', 'Revenue');
@@ -138,7 +122,7 @@ class CreateSalesJournalEntry
             }
 
             app(PostBalancedJournalEntry::class)->post([
-                'date' => $lockedSale instanceof SalesOrder ? ($lockedSale->order_date ?? now()) : ($lockedSale->submission_date ?? now()),
+                'date' => $lockedSale->order_date ?? now(),
                 'reference' => 'Sale #'.$referenceNumber,
                 'source_type' => $sourceType,
                 'source_id' => $lockedSale->id,
@@ -147,7 +131,7 @@ class CreateSalesJournalEntry
         }, attempts: 3);
     }
 
-    private function resolveImmediateSaleAccount(SalesOrder|JobOrder $sale): Account
+    private function resolveImmediateSaleAccount(SalesOrder $sale): Account
     {
         if ($sale instanceof SalesOrder && PaymentMethod::requiresBank($sale->payment_method)) {
             return Account::getSystemAccount(Account::CODE_BANK, 'Bank Current Account', 'Asset');

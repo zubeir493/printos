@@ -40,7 +40,7 @@ class Dashboard extends BaseDashboard
                 ->visible(fn (): bool => PaymentResource::canCreate())
                 ->url(fn (): string => PaymentResource::getUrl('create')),
             Action::make('newJob')
-                ->label('New job order')
+                ->label('New Job Ticket')
                 ->icon(Heroicon::Plus)
                 ->visible(fn (): bool => JobOrderResource::canCreate())
                 ->url(fn (): string => JobOrderResource::getUrl('create')),

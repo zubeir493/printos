@@ -19,7 +19,7 @@ function blueprintPointKey(float $x, float $y): string
 it('registers distinct packaging additions alongside the seven existing constructions', function (): void {
     $types = (new DielineTemplateRegistry)->fallbackTypes();
 
-    expect($types)->toHaveCount(21)
+    expect($types)->toHaveCount(28)
         ->and(array_values($types))->toHaveCount(count(array_unique($types)));
 
     $names = array_map(fn (string $class): string => (new $class)->name(), $types);

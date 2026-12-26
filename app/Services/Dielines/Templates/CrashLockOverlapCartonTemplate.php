@@ -11,7 +11,7 @@ class CrashLockOverlapCartonTemplate extends CrashLockCartonTemplate
 
     public function name(): string
     {
-        return 'Crash Lock Full Overlap Carton';
+        return 'Crash-Lock Overlap Carton';
     }
 
     public function description(): string

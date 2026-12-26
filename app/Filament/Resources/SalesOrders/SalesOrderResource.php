@@ -9,8 +9,8 @@ use App\Filament\Resources\SalesOrders\Pages\ViewSalesOrder;
 use App\Filament\Resources\SalesOrders\RelationManagers\PaymentsRelationManager;
 use App\Filament\Resources\SalesOrders\Schemas\SalesOrderForm;
 use App\Filament\Resources\SalesOrders\Tables\SalesOrdersTable;
-use App\Filament\Support\PanelAccess;
 use App\Filament\Support\PermissionResource;
+use App\Models\Payment;
 use App\Models\SalesOrder;
 use BackedEnum;
 use Filament\GlobalSearch\Actions\Action;
@@ -24,9 +24,28 @@ class SalesOrderResource extends PermissionResource
 {
     protected static ?string $model = SalesOrder::class;
 
+    protected static ?string $navigationLabel = 'Orders';
+
+    protected static ?string $modelLabel = 'Order';
+
+    protected static function allowsViewAny(): bool
+    {
+        return auth()->user()?->can('viewAny', SalesOrder::class) ?? false;
+    }
+
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedShoppingCart;
 
     protected static ?int $navigationSort = 30;
+
+    public static function getNavigationBadge(): ?string
+    {
+        if (! static::canViewAny()) {
+            return null;
+        }
+        $count = SalesOrder::query()->overdue()->count();
+
+        return $count ? (string) $count : null;
+    }
 
     public static function getGlobalSearchActions(Model $record): array
     {
@@ -42,12 +61,12 @@ class SalesOrderResource extends PermissionResource
 
     protected static function allowsCreate(): bool
     {
-        return static::permits('create', PanelAccess::canManageSalesOrders());
+        return auth()->user()?->can('create', SalesOrder::class) ?? false;
     }
 
     protected static function allowsEdit($record): bool
     {
-        return static::permits('update', PanelAccess::canManageSalesOrders());
+        return auth()->user()?->can('update', $record) && ! $record->hasSubmittedItems();
     }
 
     public static function form(Schema $schema): Schema
@@ -65,14 +84,15 @@ class SalesOrderResource extends PermissionResource
     {
         return parent::getEloquentQuery()
             ->with(['partner', 'bank'])
-            ->withCount('payments');
+            ->withCount(['payments' => fn ($query) => $query->whereNull('voided_at')])
+            ->withSum(['payments' => fn ($query) => $query->whereNull('voided_at')], 'amount');
     }
 
     public static function getRelations(): array
     {
-        $relations = [];
+        $relations = [RelationManagers\SalesOrderItemsRelationManager::class, RelationManagers\JobOrdersRelationManager::class];
 
-        if (PanelAccess::canAccessFinanceSection()) {
+        if (auth()->user()?->can('viewAny', Payment::class)) {
             $relations[] = PaymentsRelationManager::class;
         }
 

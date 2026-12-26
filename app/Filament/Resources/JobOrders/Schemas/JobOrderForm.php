@@ -3,49 +3,43 @@
 namespace App\Filament\Resources\JobOrders\Schemas;
 
 use App\Filament\Forms\Components\MinimalRepeater;
-use App\Filament\Support\PanelAccess;
+use App\Models\Dieline;
 use App\Models\InventoryItem;
 use App\Models\JobOrder;
-use App\Models\Setting;
-use App\Services\JobOrders\JobProductionCosting;
-use App\Support\Money;
-use App\Support\PrivateStorage;
-use Carbon\CarbonInterface;
+use App\Services\JobOrderPrintPdf;
 use Filament\Forms\Components\Checkbox;
 use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Hidden;
-use Filament\Forms\Components\Placeholder;
+use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Repeater\TableColumn;
 use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TagsInput;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\ToggleButtons;
 use Filament\Infolists\Components\RepeatableEntry;
 use Filament\Infolists\Components\RepeatableEntry\TableColumn as EntryColumn;
 use Filament\Infolists\Components\TextEntry;
+use Filament\Schemas\Components\Component;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Group;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get as UtilitiesGet;
-use Filament\Schemas\Components\Utilities\Set as UtilitiesSet;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
-use Illuminate\Support\HtmlString;
-use Illuminate\Support\Number;
 
 class JobOrderForm
 {
     public static function configure(Schema $schema): Schema
     {
         $viewing = $schema->getOperation() === 'view';
-        $showCosting = ! $viewing || PanelAccess::canSeeMoneyValues();
 
         return $schema->components([
             Group::make()->schema([
                 Section::make('Job details')->icon(Heroicon::OutlinedBriefcase)->compact()->columns(2)->schema([
                     TextInput::make('name')->label('Job name')->required()->maxLength(255)
-                        ->disabled(fn (?JobOrder $record): bool => self::pricingLocked($record))->columnSpanFull(),
+                        ->disabled(fn (?JobOrder $record): bool => self::specLocked($record))->columnSpanFull(),
                     Select::make('production_mode')
                         ->label('Job source')
                         ->options([
@@ -54,8 +48,7 @@ class JobOrderForm
                         ])
                         ->default('make_to_order')
                         ->live()
-                        ->afterStateUpdated(fn (UtilitiesSet $set) => $set('cost_estimate_id', null))
-                        ->disabled(fn (?JobOrder $record): bool => self::pricingLocked($record))
+                        ->disabled(fn (?JobOrder $record): bool => self::specLocked($record))
                         ->required(),
                     Select::make('partner_id')
                         ->label('Customer')
@@ -72,8 +65,7 @@ class JobOrderForm
                         ])
                         ->searchable()
                         ->live()
-                        ->afterStateUpdated(fn (UtilitiesSet $set) => $set('cost_estimate_id', null))
-                        ->disabled(fn (?JobOrder $record): bool => self::pricingLocked($record))
+                        ->disabled(fn (?JobOrder $record): bool => self::specLocked($record))
                         ->required(fn (UtilitiesGet $get) => $get('production_mode') !== 'make_to_stock')
                         ->hidden(fn (UtilitiesGet $get) => $get('production_mode') === 'make_to_stock')
                         ->dehydratedWhenHidden()
@@ -96,20 +88,15 @@ class JobOrderForm
                         ->fullWidth()
                         ->columnSpanFull()
                         ->live()
-                        ->afterStateUpdated(fn (UtilitiesSet $set) => $set('cost_estimate_id', null))
                         ->default('packages')
-                        ->disabled(fn (?JobOrder $record): bool => self::pricingLocked($record))
+                        ->disabled(fn (?JobOrder $record): bool => self::specLocked($record))
                         ->required(),
                     ...($viewing ? self::productionDetails() : []),
                 ]),
                 Section::make('Specifications')->icon(Heroicon::OutlinedAdjustmentsHorizontal)->compact()->columns(2)->schema([
                     TextInput::make('quantity')->label('Run quantity')->integer()->minValue(1)->maxValue(4294967295)->required()->default(1)
-                        ->disabled(fn (?JobOrder $record): bool => self::pricingLocked($record))
-                        ->live(onBlur: true)
-                        ->afterStateUpdated(function (UtilitiesGet $get, UtilitiesSet $set): void {
-                            self::updatePricing($get, $set);
-                            $set('cost_estimate_id', null);
-                        }),
+                        ->disabled(fn (?JobOrder $record): bool => self::specLocked($record))
+                        ->live(onBlur: true),
                     TextInput::make('size')->label('Finished size')->placeholder('e.g. 210 x 297 mm')->maxLength(255),
                     self::bookSpecifications(),
                     self::printSpecifications(),
@@ -155,9 +142,8 @@ class JobOrderForm
                     Textarea::make('instructions')->label('Production instructions')->rows(3),
                     Textarea::make('remarks')->rows(3),
                 ]),
-                ...($viewing && $showCosting ? [self::productionCosting()] : []),
             ])->columnSpan(['default' => 1, 'xl' => 2]),
-            Section::make('Dates and costing')->icon(Heroicon::OutlinedCalendarDays)->schema([
+            Section::make('Schedule and proof')->icon(Heroicon::OutlinedCalendarDays)->schema([
                 Grid::make(['default' => 1, 'sm' => 2, 'xl' => 1])->schema([
                     DatePicker::make('submission_date')->label('Job received')->default(now())->required(),
                     DatePicker::make('proof_due_date')->label('Proof due date')->beforeOrEqual('production_due_date'),
@@ -165,78 +151,52 @@ class JobOrderForm
                         ->label('Production due date')
                         ->default(fn () => today()->addWeek())
                         ->required(fn (?JobOrder $record): bool => ! $record || $record->uses_production_ticket),
-                    DatePicker::make('due_date')
-                        ->label('Payment due date')
-                        ->hidden(fn (UtilitiesGet $get): bool => ! $showCosting || $get('production_mode') === 'make_to_stock')
-                        ->dehydratedWhenHidden()
-                        ->dehydrateStateUsing(fn (mixed $state, UtilitiesGet $get): mixed => $get('production_mode') === 'make_to_stock' ? null : $state),
+                    Select::make('priority')->options(['low' => 'Low', 'normal' => 'Normal', 'high' => 'High', 'urgent' => 'Urgent'])->default('normal')->required(),
+                    Select::make('proof_status')->options(['not_required' => 'Not required', 'pending' => 'Pending', 'sent' => 'Sent', 'approved' => 'Approved'])->default('not_required')->required(),
+                    TagsInput::make('finishing_summary')->label('Binding and assembly'),
                 ]),
-                Select::make('cost_estimate_id')
-                    ->label('Cost estimate')
-                    ->placeholder($viewing ? 'No estimate linked' : 'Select a finalized estimate')
-                    ->options(function (UtilitiesGet $get, ?JobOrder $record) use ($viewing, $showCosting): array {
-                        if ($viewing) {
-                            return $showCosting && $record?->costEstimate
-                                ? [$record->cost_estimate_id => $record->costEstimate->estimate_number]
-                                : [];
-                        }
-
-                        return app(JobProductionCosting::class)
-                            ->eligibleEstimates((string) $get('job_type'), (int) $get('quantity'), $get('production_mode') === 'make_to_stock' ? null : ($get('partner_id') ?: null))
-                            ->pluck('estimate_number', 'id')->all();
-                    })
-                    ->searchable()
-                    ->visible(fn (?JobOrder $record): bool => $showCosting && (! $record || $record->uses_production_ticket))
-                    ->disabled(fn (?JobOrder $record): bool => filled($record?->proforma_task_id) || ($record && ! in_array((string) $record->status, ['draft', 'design'], true))),
-                TextInput::make('unit_price')->label('Customer unit price')->numeric()->minValue(0)
-                    ->suffix(fn (): string => Money::suffix())
-                    ->formatStateUsing(fn (mixed $state, ?JobOrder $record): ?float => $showCosting
-                        ? (float) ($state ?? (($record?->subtotal ?? 0) / max(1, (int) $record?->quantity)))
-                        : null)
-                    ->live(onBlur: true)
-                    ->dehydrated(false)
-                    ->disabled(fn (?JobOrder $record): bool => $record?->pricingIsLocked() ?? false)
-                    ->afterStateUpdated(fn (UtilitiesGet $get, UtilitiesSet $set) => self::updatePricing($get, $set))
-                    ->visible(fn (UtilitiesGet $get): bool => PanelAccess::canSeeMoneyValues() && $get('production_mode') === 'make_to_order'),
-
-                Hidden::make('subtotal')
-                    ->default(0)
-                    ->dehydrated(fn (?JobOrder $record): bool => ! $record?->pricingIsLocked())
-                    ->dehydrateStateUsing(fn (UtilitiesGet $get): float => self::subtotalFromUnitPrice($get)),
-                Hidden::make('tax_amount')
-                    ->default(0)
-                    ->dehydrated(fn (?JobOrder $record): bool => ! $record?->pricingIsLocked())
-                    ->dehydrateStateUsing(fn (UtilitiesGet $get): float => self::pricing($get)['tax_amount']),
-                Hidden::make('total')
-                    ->default(0)
-                    ->dehydrated(fn (?JobOrder $record): bool => ! $record?->pricingIsLocked())
-                    ->dehydrateStateUsing(fn (UtilitiesGet $get): float => self::pricing($get)['total']),
-                Group::make([
-                    Placeholder::make('summary_subtotal')
-                        ->label('Subtotal')
-                        ->content(fn (UtilitiesGet $get): HtmlString => self::summaryValue($get('subtotal')))
-                        ->extraAttributes(['class' => 'cost-summary-metric']),
-                    Placeholder::make('summary_tax_amount')
-                        ->label('Tax (VAT)')
-                        ->content(fn (UtilitiesGet $get): HtmlString => self::summaryValue($get('tax_amount')))
-                        ->extraAttributes(['class' => 'cost-summary-metric']),
-                    Placeholder::make('summary_total')
-                        ->label('Total')
-                        ->content(fn (UtilitiesGet $get): HtmlString => self::summaryValue($get('total'), isPrimary: true))
-                        ->extraAttributes(['class' => 'cost-summary-metric cost-summary-total']),
-                    Placeholder::make('summary_paid')->label('Paid')->visibleOn('view')
-                        ->content(fn (JobOrder $record): HtmlString => self::summaryValue($record->paid_amount))
-                        ->extraAttributes(['class' => 'cost-summary-metric']),
-                    Placeholder::make('summary_balance')->label('Balance')->visibleOn('view')
-                        ->content(fn (JobOrder $record): HtmlString => self::summaryValue($record->balance, isPrimary: true))
-                        ->extraAttributes(['class' => 'cost-summary-metric cost-summary-total']),
-                ])->extraAttributes(['class' => 'orderSummary'])
-                    ->visible(fn (UtilitiesGet $get): bool => PanelAccess::canSeeMoneyValues() && $get('production_mode') === 'make_to_order'),
             ])->compact(),
+            Section::make('Material and press specifications')->columnSpanFull()->compact()->schema([
+                $viewing ? RepeatableEntry::make('press_components')
+                    ->hiddenLabel()
+                    ->state(fn (JobOrder $record): array => JobOrderPrintPdf::componentRows($record))
+                    ->table([
+                        EntryColumn::make('Part'), EntryColumn::make('Stock'), EntryColumn::make('Size'),
+                        EntryColumn::make('Ups'), EntryColumn::make('Pages'), EntryColumn::make('Net + waste'),
+                        EntryColumn::make('Colors F/B'), EntryColumn::make('Finishing'), EntryColumn::make('Plate / die'),
+                    ])
+                    ->schema([
+                        TextEntry::make('name')->weight('bold'), TextEntry::make('stock'), TextEntry::make('size'),
+                        TextEntry::make('ups'), TextEntry::make('pages'), TextEntry::make('sheets'),
+                        TextEntry::make('colors'), TextEntry::make('finishing'), TextEntry::make('tooling'),
+                    ])
+                    : Repeater::make('components')->relationship()->orderColumn('sort')->itemLabel(fn (array $state): string => $state['name'] ?? 'Component')->mutateRelationshipDataBeforeCreateUsing(fn (array $data): array => [...$data, 'net_sheets' => $data['net_sheets'] ?? 1])
+                        ->hiddenLabel()->defaultItems(1)->minItems(1)->required()->addActionLabel('Add component')
+                        ->columns(6)->compact()->schema(self::componentFields()),
+            ]),
         ])->columns(['default' => 1, 'xl' => 3]);
     }
 
-    /** @return list<TextEntry> */
+    /** @return list<Component> */
+    public static function componentFields(): array
+    {
+        return [
+            TextInput::make('name')->default('Main')->required()->maxLength(80),
+            Select::make('inventory_item_id')->label('Stock')->getSearchResultsUsing(fn (string $search): array => InventoryItem::query()->where('name', 'like', $search.'%')->limit(40)->pluck('name', 'id')->all())->getOptionLabelUsing(fn ($value): ?string => InventoryItem::find($value)?->name)->searchable()->columnSpan(2),
+            TextInput::make('flat_width')->label('Width (mm)')->numeric()->minValue(0.01),
+            TextInput::make('flat_height')->label('Height (mm)')->numeric()->minValue(0.01),
+            TextInput::make('pages')->integer()->minValue(1)->maxValue(65535),
+            TextInput::make('ups')->integer()->minValue(1)->default(1)->required(),
+            TextInput::make('net_sheets')->integer()->minValue(1)->default(fn (UtilitiesGet $get): int => max(1, (int) $get('../../quantity')))->required(),
+            TextInput::make('waste_sheets')->integer()->minValue(0)->default(0)->required(),
+            TextInput::make('colors_front')->integer()->minValue(0)->maxValue(255)->default(0)->required(),
+            TextInput::make('colors_back')->integer()->minValue(0)->maxValue(255)->default(0)->required(),
+            TextInput::make('plate_reference')->maxLength(80),
+            Select::make('dieline_id')->label('Die')->getSearchResultsUsing(fn (string $search): array => Dieline::query()->where('name', 'like', $search.'%')->limit(40)->pluck('name', 'id')->all())->getOptionLabelUsing(fn ($value): ?string => Dieline::find($value)?->name)->searchable()->columnSpan(2),
+            TagsInput::make('finishing_steps')->columnSpan(4),
+        ];
+    }
+
     private static function productionDetails(): array
     {
         return [
@@ -245,9 +205,6 @@ class JobOrderForm
             TextEntry::make('typist_name')->label('Typist')
                 ->visible(fn (JobOrder $record): bool => $record->job_type === 'books')
                 ->state(fn (JobOrder $record): ?string => $record->typist?->name)->placeholder('Unassigned'),
-            TextEntry::make('quotation')->label('Approved quotation')
-                ->visible(fn (JobOrder $record): bool => filled($record->proforma_id))
-                ->state(fn (JobOrder $record): ?string => $record->proforma?->proforma_number),
             TextEntry::make('finished_product')->visible(fn (JobOrder $record): bool => $record->isInternal())
                 ->state(fn (JobOrder $record): ?string => $record->outputInventoryItem?->name)->placeholder('Pending'),
             TextEntry::make('warehouse')->label('Finished-goods warehouse')
@@ -281,47 +238,6 @@ class JobOrderForm
             ]);
     }
 
-    private static function productionCosting(): Section
-    {
-        return Section::make('Production costing')->icon(Heroicon::OutlinedCalculator)->compact()->collapsed()
-            ->visible(fn (JobOrder $record): bool => $record->uses_production_ticket)->columns(2)->schema([
-                TextEntry::make('cost_calc_file')->label('Cost calculation file')->state(fn (JobOrder $record): ?string => $record->cost_calc_file)->formatStateUsing(fn (): string => 'Download document')
-                    ->url(fn (JobOrder $record): ?string => filled($record->cost_calc_file) ? PrivateStorage::downloadUrl($record->cost_calc_file) : null)
-                    ->visible(fn (JobOrder $record): bool => filled($record->cost_calc_file) && $record->cost_calc_file !== 'legacy-cost-calculation'),
-                TextEntry::make('cost_reviewed_at')->label('Cost reviewed')
-                    ->state(fn (JobOrder $record): ?CarbonInterface => $record->cost_reviewed_at)->dateTime()->placeholder('Pending'),
-                RepeatableEntry::make('worksheet')->hiddenLabel()->columnSpanFull()
-                    ->table([EntryColumn::make('Production cost'), EntryColumn::make('Estimated'), EntryColumn::make('Actual')])->state(fn (JobOrder $record): array => self::worksheet($record))
-                    ->schema([
-                        TextEntry::make('category')->label('Production cost'),
-                        TextEntry::make('estimated')->formatStateUsing(fn ($state): string => Money::format((float) $state))->placeholder('—'),
-                        TextEntry::make('actual')->formatStateUsing(fn ($state): string => Money::format((float) $state))->placeholder('—'),
-                    ]),
-            ]);
-    }
-
-    /** @return list<array{category: string, estimated: ?float, actual: ?float}> */
-    private static function worksheet(JobOrder $job): array
-    {
-        $actual = $job->actual_production_costs ?? [];
-        if (! $job->stock_received_at && in_array((string) $job->status, ['production', 'completed'], true)) {
-            $actual['materials'] = app(JobProductionCosting::class)->issuedMaterialCost($job);
-        }
-        $rows = [];
-        foreach (JobProductionCosting::CATEGORIES as $key => $label) {
-            $rows[] = [
-                'category' => $label, 'estimated' => $job->estimated_production_costs[$key] ?? null,
-                'actual' => $actual[$key] ?? null,
-            ];
-        }
-        $rows[] = [
-            'category' => 'Total', 'estimated' => $job->estimated_production_costs === null ? null : array_sum($job->estimated_production_costs),
-            'actual' => $actual === [] ? null : array_sum($actual),
-        ];
-
-        return $rows;
-    }
-
     private static function bookSpecifications(): Group
     {
         return Group::make([
@@ -344,7 +260,6 @@ class JobOrderForm
                 Checkbox::make('services.typing')->label('Typing'),
                 Checkbox::make('services.layout_design')->label('Layout design'),
                 Checkbox::make('services.cover_design')->label('Cover design'),
-                Checkbox::make('services.selling_price')->label('Selling price on cover'),
                 Checkbox::make('services.spine_has_text')->label('Spine has text'),
                 Checkbox::make('services.cover_inner_printing')->label('Cover inner printing'),
                 Checkbox::make('services.dont_insert_printer_name')->label('Omit printer name'),
@@ -387,40 +302,8 @@ class JobOrderForm
             ->columns(['sm' => 2, 'lg' => 4])->columnSpanFull();
     }
 
-    private static function pricingLocked(?JobOrder $record): bool
+    private static function specLocked(?JobOrder $record): bool
     {
-        return $record && (filled($record->proforma_task_id) || (string) $record->status !== 'draft');
-    }
-
-    private static function subtotalFromUnitPrice(UtilitiesGet $get): float
-    {
-        return $get('production_mode') === 'make_to_stock' ? 0.0 : round((float) $get('quantity') * (float) $get('unit_price'), 2);
-    }
-
-    /** @return array{subtotal: float, tax_amount: float, total: float} */
-    private static function pricing(UtilitiesGet $get): array
-    {
-        $subtotal = self::subtotalFromUnitPrice($get);
-        $settings = Setting::getSettings();
-        $tax = round($subtotal * ($settings->vat_enabled ? (float) $settings->vat_rate / 100 : 0), 2);
-
-        return ['subtotal' => $subtotal, 'tax_amount' => $tax, 'total' => round($subtotal + $tax, 2)];
-    }
-
-    private static function updatePricing(UtilitiesGet $get, UtilitiesSet $set): void
-    {
-        foreach (self::pricing($get) as $field => $value) {
-            $set($field, $value);
-        }
-    }
-
-    private static function summaryValue(mixed $amount, bool $isPrimary = false): HtmlString
-    {
-        return new HtmlString(sprintf(
-            '<span class="cost-summary-value%s">%s %s</span>',
-            $isPrimary ? ' cost-summary-value-primary' : '',
-            e(Number::format((float) ($amount ?? 0), precision: 2)),
-            e(Money::suffix()),
-        ));
+        return $record && (filled($record->sales_order_item_id) || filled($record->proforma_task_id) || (string) $record->status !== 'draft');
     }
 }

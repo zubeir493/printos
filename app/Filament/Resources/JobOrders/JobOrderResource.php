@@ -5,13 +5,10 @@ namespace App\Filament\Resources\JobOrders;
 use App\Filament\Resources\JobOrders\Pages\CreateJobOrder;
 use App\Filament\Resources\JobOrders\Pages\EditJobOrder;
 use App\Filament\Resources\JobOrders\Pages\ListJobOrders;
-use App\Filament\Resources\JobOrders\RelationManagers\PaymentsRelationManager;
 use App\Filament\Resources\JobOrders\Schemas\JobOrderForm;
 use App\Filament\Resources\JobOrders\Tables\JobOrdersTable;
-use App\Filament\Support\PanelAccess;
 use App\Filament\Support\PermissionResource;
 use App\Models\JobOrder;
-use App\Support\Money;
 use App\UserRole;
 use BackedEnum;
 use Filament\GlobalSearch\Actions\Action;
@@ -25,6 +22,10 @@ use Illuminate\Support\Facades\Cache;
 class JobOrderResource extends PermissionResource
 {
     protected static ?string $model = JobOrder::class;
+
+    protected static ?string $navigationLabel = 'Job Tickets';
+
+    protected static ?string $modelLabel = 'Job Ticket';
 
     protected static bool $canCreateAnother = false;
 
@@ -129,10 +130,6 @@ class JobOrderResource extends PermissionResource
             $relations[] = RelationManagers\MaterialRequestsRelationManager::class;
         }
 
-        if (PanelAccess::canAccessFinanceSection()) {
-            $relations[] = PaymentsRelationManager::class;
-        }
-
         return $relations;
     }
 
@@ -161,13 +158,12 @@ class JobOrderResource extends PermissionResource
         return array_filter([
             'Customer' => $record->partner?->name,
             'Status' => ucfirst((string) $record->status),
-            'Total' => $record->isInternal() || ! PanelAccess::canSeeMoneyValues() ? null : Money::format($record->total),
         ]);
     }
 
     public static function getEloquentQuery(): Builder
     {
-        $query = parent::getEloquentQuery()->with(['partner', 'designer', 'typist', 'proforma', 'costEstimate', 'outputInventoryItem', 'productionWarehouse'])->withSum('productionMovements', 'quantity')->withSum(['payments' => fn ($query) => $query->whereNull('voided_at')], 'amount');
+        $query = parent::getEloquentQuery()->with(['components.inventoryItem:id,name', 'partner:id,name', 'designer:id,name', 'typist:id,name', 'outputInventoryItem:id,name', 'productionWarehouse:id,name'])->withSum('productionMovements', 'quantity');
         $user = auth()->user();
         if ($user?->hasOperationalRole(UserRole::Design)) {
             $query->where('designer_id', auth()->id())->whereNotIn('status', ['draft', 'cancelled']);
@@ -189,6 +185,6 @@ class JobOrderResource extends PermissionResource
         }
 
         return parent::getGlobalSearchEloquentQuery()
-            ->with(['partner']);
+            ->with(['partner:id,name']);
     }
 }

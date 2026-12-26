@@ -38,6 +38,7 @@ class PaymentForm
                                 $transactionType = PaymentTransactionType::tryFrom((string) $state);
 
                                 $set('partner_id', null);
+                                $set('sales_order_id', null);
 
                                 if ($transactionType === PaymentTransactionType::PETTY_CASH_EXPENSE) {
                                     $set('method', 'petty_cash');
@@ -55,6 +56,8 @@ class PaymentForm
                             ->hidden()
                             ->content('Auto-generated on save'),
                         Select::make('partner_id')
+                            ->live()
+                            ->afterStateUpdated(fn (Set $set) => $set('sales_order_id', null))
                             ->label(function (Get $get): string {
                                 return PaymentTransactionType::tryFrom(
                                     $get('transaction_type') ?? PaymentTransactionType::CUSTOMER_RECEIPT->value
@@ -91,6 +94,18 @@ class PaymentForm
                                     TextInput::make('address'),
                                     Hidden::make('is_customer')->default(true),
                                 ]),
+                        Select::make('sales_order_id')
+                            ->label('Order')
+                            ->visible(fn (Get $get): bool => $get('transaction_type') === PaymentTransactionType::CUSTOMER_RECEIPT->value)
+                            ->disabled(fn (Get $get): bool => blank($get('partner_id')))
+                            ->relationship('salesOrder', 'order_number', modifyQueryUsing: fn ($query, Get $get) => $query
+                                ->where('partner_id', $get('partner_id'))
+                                ->where('payment_mode', 'credit')
+                                ->whereNotIn('status', ['void', 'cancelled'])
+                                ->where('payment_status', '!=', 'paid'))
+                            ->searchable()
+                            ->preload()
+                            ->helperText('Choose an order to apply this receipt to its balance.'),
                         TextInput::make('amount')
                             ->required()
                             ->numeric()

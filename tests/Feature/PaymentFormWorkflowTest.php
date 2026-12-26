@@ -141,10 +141,9 @@ test('payment entry forms expose withholding where receipts and supplier payment
         ->assertFormFieldIsVisible('withholding_amount');
 
     foreach ([
-        app_path('Filament/Resources/JobOrders/Actions/JobOrderActions.php'),
+        app_path('Filament/Resources/SalesOrders/RelationManagers/PaymentsRelationManager.php'),
         app_path('Filament/Resources/PurchaseOrders/Actions/PurchaseOrderActions.php'),
         app_path('Filament/Resources/SalesOrders/Actions/SalesOrderActions.php'),
-        app_path('Filament/Resources/JobOrders/RelationManagers/PaymentsRelationManager.php'),
         app_path('Filament/Resources/PurchaseOrders/RelationManagers/PaymentsRelationManager.php'),
         app_path('Filament/Resources/SalesOrders/RelationManagers/PaymentsRelationManager.php'),
     ] as $path) {

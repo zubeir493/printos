@@ -27,7 +27,7 @@ class ListJobOrders extends ListRecords
                 ImportAction::make()
                     ->importer(JobOrderImporter::class)->visible(fn (): bool => Permissions::allows('job-orders', 'import', PanelAccess::legacyRoleIs('admin', 'operations'))),
                 ExportAction::make()
-                    ->exporter(JobOrderExporter::class)->visible(fn (): bool => Permissions::allows('job-orders', 'export', PanelAccess::canSeeMoneyValues())),
+                    ->exporter(JobOrderExporter::class)->visible(fn (): bool => Permissions::allows('job-orders', 'export', PanelAccess::legacyRoleIs('admin', 'operations'))),
             ]),
         ];
     }

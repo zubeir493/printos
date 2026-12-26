@@ -24,7 +24,7 @@ uses(RefreshDatabase::class);
 beforeEach(function (): void {
     $this->actingAs(User::factory()->create(['role' => UserRole::Admin]));
     Filament::setCurrentPanel(Filament::getPanel('admin'));
-    config(['attendance_device.enabled' => false, 'attendance_device.processing_enabled' => false]);
+    config(['attendance_device.network_enabled' => true, 'attendance_device.enabled' => false, 'attendance_device.processing_enabled' => false]);
 });
 
 it('pauses device network access while retaining the stored synchronization preference', function (): void {

@@ -4,7 +4,6 @@ namespace App\Filament\Resources\GoodsReceipts;
 
 use App\Filament\Exports\GoodsReceiptExporter;
 use App\Filament\Resources\GoodsReceipts\Pages\ListGoodsReceipts;
-use App\Filament\Resources\Invoices\InvoiceResource;
 use App\Filament\Support\PanelAccess;
 use App\Filament\Support\PermissionResource;
 use App\Filament\Tables\Filters\DateRangeFilter;
@@ -108,10 +107,7 @@ class GoodsReceiptResource extends PermissionResource
                 ->modalSubmitAction(false)->modalCancelActionLabel('Close')
                 ->schema([
                     TextEntry::make('reversal_reason')->visible(fn (GoodsReceipt $record): bool => filled($record->reversed_at)),
-                    TextEntry::make('supplierBill.invoice_number')->label('Matched bill')
-                        ->visible(fn (GoodsReceipt $record): bool => PanelAccess::canAccessFinanceSection() && $record->supplierBill !== null)
-                        ->url(fn (GoodsReceipt $record): ?string => $record->supplierBill
-                            ? InvoiceResource::getUrl('view', ['record' => $record->supplierBill]) : null),
+                    TextEntry::make('supplierBill.invoice_number')->label('Matched bill'),
                     RepeatableEntry::make('items')->label('Received items')
                         ->state(fn (GoodsReceipt $record): array => $record->items()->with(['inventoryItem', 'purchaseOrderItem.inventoryItem'])->get()
                             ->map(fn (GoodsReceiptItem $line): array => [

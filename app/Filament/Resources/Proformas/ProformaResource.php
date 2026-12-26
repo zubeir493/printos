@@ -19,6 +19,8 @@ use Illuminate\Database\Eloquent\Builder;
 
 class ProformaResource extends PermissionResource
 {
+    protected static ?string $navigationLabel = 'Proformas';
+
     protected static ?string $model = Proforma::class;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedDocumentText;

@@ -5,12 +5,12 @@ namespace App\Services\Accounting;
 use App\Enums\PaymentTransactionType;
 use App\Models\EmployeeLoan;
 use App\Models\EmployeeLoanInstallment;
-use App\Models\JobOrder;
 use App\Models\JournalEntry;
 use App\Models\JournalItem;
 use App\Models\Payment;
 use App\Models\PayrollRun;
 use App\Models\PayrollRunEmployee;
+use App\Models\SalesOrder;
 use App\Models\User;
 use App\Support\PaymentMethod;
 use Illuminate\Support\Facades\DB;
@@ -21,6 +21,9 @@ class VoidPaymentJournalEntry
     public function handle(Payment $payment, string $reason, ?User $user = null): JournalEntry
     {
         return DB::transaction(function () use ($payment, $reason, $user): JournalEntry {
+            if ($payment->sales_order_id) {
+                SalesOrder::query()->whereKey($payment->sales_order_id)->lockForUpdate()->firstOrFail();
+            }
             $payment = Payment::query()->lockForUpdate()->findOrFail($payment->id);
             if ($payment->voided_at) {
                 throw new RuntimeException('This payment has already been voided.');
@@ -73,26 +76,7 @@ class VoidPaymentJournalEntry
                 'void_reason' => $reason,
             ]);
 
-            $payment->refresh()->syncRelatedDocumentPaymentState();
             $this->restoreRelatedDocuments($payment);
-
-            if ($payment->payable instanceof JobOrder) {
-                $allocatedJobOrderIds = DB::table('legacy_job_order_payment_allocations')
-                    ->where('payment_id', $payment->id)->pluck('job_order_id')->all();
-                $jobOrders = $allocatedJobOrderIds === []
-                    ? collect([$payment->payable])
-                    : JobOrder::query()->whereIn('id', $allocatedJobOrderIds)->get();
-
-                foreach ($jobOrders as $jobOrder) {
-                    $jobOrder->refresh();
-                    $advance = ['advance_paid' => $jobOrder->paid_amount > 0];
-                    if (! $jobOrder->legacy_job_order_group_id) {
-                        $advance['advance_amount'] = $jobOrder->paid_amount;
-                    }
-                    $jobOrder->updateQuietly($advance);
-                    $jobOrder->syncCompletionStatus();
-                }
-            }
 
             if ($payment->bank_id && PaymentMethod::requiresBank($payment->method)) {
                 $cashAmount = max(0, round((float) $payment->amount - (float) $payment->withholding_amount, 2));

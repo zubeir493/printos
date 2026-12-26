@@ -237,7 +237,7 @@ test('receivables aging reconstructs payments and posted sales voided after its 
     Payment::withoutEvents(fn () => Payment::factory()->create([
         'partner_id' => $sale->partner_id,
         'payable_type' => SalesOrder::class,
-        'payable_id' => $sale->id,
+        'payable_id' => $sale->id, 'sales_order_id' => $sale->id,
         'payment_date' => '2026-01-20',
         'amount' => 300,
         'direction' => 'inbound',
@@ -250,7 +250,7 @@ test('receivables aging reconstructs payments and posted sales voided after its 
         ->and($query->total('2026-02-06'))->toBe(0.0);
 });
 
-test('receivables aging includes job orders with open balances', function (): void {
+test('receivables aging includes the sales order once for an open print ticket', function (): void {
     $customer = Partner::factory()->create(['is_customer' => true]);
 
     JobOrder::create([
@@ -270,9 +270,10 @@ test('receivables aging includes job orders with open balances', function (): vo
     $page = new ReceivablesAgingReport;
     $page->asOfDate = '2026-01-31';
 
-    $row = financialReportQuery($page, 'agingQuery')->first();
-
-    expect($row->order_number)->toStartWith('JO-')
+    $order = SalesOrder::create(['partner_id' => $customer->id, 'order_date' => '2026-01-10', 'order_number' => 'SO-AGING-10', 'status' => 'confirmed', 'warehouse_id' => Warehouse::factory()->create()->id, 'subtotal' => 700, 'total' => 700]);
+    JobOrder::firstOrFail()->update(['sales_order_id' => $order->id]);
+    $row = financialReportQuery($page, 'agingQuery')->sole();
+    expect($row->order_number)->toBe('SO-AGING-10')
         ->and((float) $row->balance)->toBe(700.0);
 });
 

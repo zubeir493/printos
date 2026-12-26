@@ -226,7 +226,7 @@ class AccountingWorkflowTest extends TestCase
         $this->assertDatabaseMissing('journal_entries', ['source_type' => Payment::class]);
     }
 
-    public function test_completed_job_order_posts_receivable_and_revenue()
+    public function test_confirmed_order_posts_receivable_and_revenue_once_even_after_ticket_completion()
     {
         $customer = Partner::create(['name' => 'Job Customer', 'is_customer' => true]);
         $jobOrder = JobOrder::create([
@@ -243,12 +243,15 @@ class AccountingWorkflowTest extends TestCase
             'status' => 'design',
         ]);
 
-        $jobOrder->update(['status' => 'production']);
+        $order = SalesOrder::create(['partner_id' => $customer->id, 'order_date' => today(), 'payment_mode' => 'credit', 'total' => 800, 'subtotal' => 800, 'status' => 'draft', 'warehouse_id' => Warehouse::factory()->create()->id]);
+        $order->update(['status' => 'confirmed']);
+        $jobOrder->update(['sales_order_id' => $order->id, 'status' => 'production']);
         app(LogJobOrderProduction::class)->handle($jobOrder, Warehouse::factory()->create()->id, 100);
-        Payment::create(['partner_id' => $customer->id, 'payable_type' => JobOrder::class, 'payable_id' => $jobOrder->id,
+        Payment::create(['partner_id' => $customer->id, 'sales_order_id' => $order->id,
             'amount' => 800, 'payment_date' => today(), 'direction' => 'inbound', 'method' => 'cash', 'transaction_type' => 'customer_receipt']);
 
-        $entry = JournalEntry::where('source_type', JobOrder::class)->where('source_id', $jobOrder->id)->firstOrFail();
+        $this->assertDatabaseMissing('journal_entries', ['source_type' => JobOrder::class, 'source_id' => $jobOrder->id]);
+        $entry = JournalEntry::where('source_type', SalesOrder::class)->where('source_id', $order->id)->sole();
         $cashAccount = Account::getSystemAccount(Account::CODE_AR, 'Accounts Receivable', 'Asset');
         $revenueAccount = Account::getSystemAccount('4000', 'Sales Revenue', 'Revenue');
 
@@ -256,7 +259,7 @@ class AccountingWorkflowTest extends TestCase
         $this->assertDatabaseHas('journal_items', ['journal_entry_id' => $entry->id, 'account_id' => $revenueAccount->id, 'credit' => 800.00]);
     }
 
-    public function test_job_order_payment_withholding_posts_net_cash_and_withholding_receivable()
+    public function test_order_receipt_withholding_posts_net_cash_and_withholding_receivable()
     {
         $customer = Partner::create(['name' => 'Withholding Customer', 'is_customer' => true]);
         $bank = Bank::create([
@@ -269,20 +272,8 @@ class AccountingWorkflowTest extends TestCase
             'current_balance' => 0,
             'status' => 'active',
         ]);
-        $jobOrder = JobOrder::create([
-            'name' => 'Printing', 'quantity' => 100,
-            'partner_id' => $customer->id,
-            'job_type' => 'books',
-            'cost_calc_file' => 'withholding.pdf',
-            'services' => ['printing'],
-            'submission_date' => now(),
-            'advance_amount' => 0,
-            'subtotal' => 1000.00,
-            'tax_amount' => 0.00,
-            'total' => 1000.00,
-            'status' => 'design',
-        ]);
-
+        $order = SalesOrder::create(['order_date' => today(), 'payment_mode' => 'credit', 'warehouse_id' => Warehouse::factory()->create()->id, 'partner_id' => $customer->id, 'subtotal' => 1000, 'total' => 1000, 'status' => 'draft']);
+        $order->update(['status' => 'confirmed']);
         $payment = Payment::create([
             'partner_id' => $customer->id,
             'payment_date' => now(),
@@ -291,8 +282,8 @@ class AccountingWorkflowTest extends TestCase
             'method' => 'bank',
             'bank_id' => $bank->id,
             'transaction_type' => 'customer_receipt',
-            'payable_type' => JobOrder::class,
-            'payable_id' => $jobOrder->id,
+            'payable_type' => SalesOrder::class,
+            'payable_id' => $order->id,
         ]);
 
         $entry = JournalEntry::where('source_type', Payment::class)->where('source_id', $payment->id)->firstOrFail();
@@ -304,7 +295,7 @@ class AccountingWorkflowTest extends TestCase
         $this->assertDatabaseHas('journal_items', ['journal_entry_id' => $entry->id, 'account_id' => $withholdingAccount->id, 'debit' => 20.00]);
         $this->assertDatabaseHas('journal_items', ['journal_entry_id' => $entry->id, 'account_id' => $receivableAccount->id, 'credit' => 1000.00]);
 
-        $this->assertSame(0.0, $jobOrder->fresh()->balance);
+        $this->assertSame(0.0, $order->fresh()->balance);
         $this->assertSame(980.0, (float) $bank->fresh()->current_balance);
         $this->assertSame(980.0, (float) BankTransaction::where('source_type', 'payment')->where('source_id', $payment->id)->firstOrFail()->amount);
     }
@@ -526,7 +517,7 @@ class AccountingWorkflowTest extends TestCase
 
         $this->assertSame(1, JournalEntry::where('source_type', Payment::class)->where('source_id', $payment->id)->count());
         $this->assertSame(1, JournalEntry::where('source_type', SalesOrder::class)->where('source_id', $salesOrder->id)->count());
-        $this->assertSame(1, JournalEntry::where('source_type', JobOrder::class)->where('source_id', $jobOrder->id)->count());
+        $this->assertSame(0, JournalEntry::where('source_type', JobOrder::class)->where('source_id', $jobOrder->id)->count());
         $this->assertSame(1, JournalEntry::where('source_type', PurchaseOrder::class)->where('source_id', $purchaseOrder->id)->count());
     }
 

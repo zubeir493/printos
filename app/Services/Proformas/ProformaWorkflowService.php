@@ -4,7 +4,7 @@ namespace App\Services\Proformas;
 
 use App\Models\JobOrder;
 use App\Models\Proforma;
-use App\Services\JobOrders\JobProductionCosting;
+use App\Models\SalesOrder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -30,34 +30,33 @@ class ProformaWorkflowService
                 || $tax < 0 || (int) round((float) $locked->total * 100) !== $subtotal + $tax || ($subtotal === 0 && $tax !== 0)) {
                 throw ValidationException::withMessages(['proforma' => 'Approve a nonempty quotation with consistent line prices, tax and total before conversion.']);
             }
+            $order = SalesOrder::create([
+                'partner_id' => $locked->partner_id, 'proforma_id' => $locked->id, 'order_date' => today(),
+                'warehouse_id' => null,
+                'payment_mode' => 'credit', 'status' => 'draft', 'promised_delivery_date' => $locked->costEstimate?->deadline,
+            ]);
             $jobs = new Collection;
-            $allocatedTax = 0;
-            $cumulativeSubtotal = 0;
             foreach ($locked->tasks as $index => $task) {
                 if ($task->quantity < 1 || blank($task->name) || $lineTotals[$index] < 0) {
                     throw ValidationException::withMessages(['proforma' => 'Each quotation line needs a name, positive quantity and nonnegative price.']);
                 }
-                $cumulativeSubtotal += $lineTotals[$index];
-                $cumulativeTax = $subtotal > 0 ? (int) round($tax * $cumulativeSubtotal / $subtotal) : 0;
-                $lineTax = $cumulativeTax - $allocatedTax;
-                $allocatedTax = $cumulativeTax;
                 $estimate = $locked->tasks->count() === 1 && $locked->costEstimate?->quantity === $task->quantity ? $locked->costEstimate : null;
+                $line = $order->salesOrderItems()->create(['cost_estimate_id' => $estimate?->id, 'description' => $task->name, 'quantity' => $task->quantity, 'unit_price' => $task->unit_price]);
                 $jobs->push(JobOrder::create([
+                    'sales_order_id' => $order->id, 'sales_order_item_id' => $line->id,
                     'proforma_id' => $locked->id, 'proforma_task_id' => $task->id,
                     'uses_production_ticket' => true, 'production_due_date' => $locked->costEstimate?->deadline,
                     'cost_estimate_id' => $estimate?->id,
-                    'estimated_production_costs' => $estimate ? app(JobProductionCosting::class)->estimateCosts($estimate) : null,
                     'name' => $task->name, 'quantity' => $task->quantity, 'size' => $task->size,
                     'paper' => $task->paper, 'deliverables' => $task->deliverables, 'instructions' => $task->instructions,
-                    'cost_calc_file' => $locked->file_path,
                     'partner_id' => $locked->partner_id, 'job_type' => $locked->job_type,
                     'production_mode' => 'make_to_order',
                     'services' => $locked->services ?? [], 'submission_date' => today(), 'due_date' => null,
-                    'remarks' => $locked->remarks, 'advance_amount' => 0, 'advance_paid' => false,
-                    'subtotal' => $lineTotals[$index] / 100, 'tax_amount' => $lineTax / 100,
-                    'total' => ($lineTotals[$index] + $lineTax) / 100, 'status' => 'draft',
+
+                    'status' => 'draft',
                 ]));
             }
+            $order->update(['subtotal' => $subtotal / 100, 'tax_amount' => $tax / 100, 'total' => ($subtotal + $tax) / 100, 'status' => 'confirmed']);
             $locked->update(['status' => 'job_order_created']);
 
             return $jobs;

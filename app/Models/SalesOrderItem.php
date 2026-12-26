@@ -6,11 +6,12 @@ use App\Observers\SalesOrderItemObserver;
 use Illuminate\Database\Eloquent\Attributes\ObservedBy;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 #[ObservedBy(SalesOrderItemObserver::class)]
 class SalesOrderItem extends Model
 {
-    protected $fillable = [
+    protected $fillable = ['description', 'cost_estimate_id',
         'sales_order_id',
         'inventory_item_id',
         'quantity',
@@ -34,6 +35,16 @@ class SalesOrderItem extends Model
     public function salesOrder(): BelongsTo
     {
         return $this->belongsTo(SalesOrder::class);
+    }
+
+    public function jobOrder(): HasOne
+    {
+        return $this->hasOne(JobOrder::class);
+    }
+
+    public function costEstimate(): BelongsTo
+    {
+        return $this->belongsTo(CostEstimate::class);
     }
 
     public function inventoryItem(): BelongsTo

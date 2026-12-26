@@ -2,7 +2,6 @@
 
 namespace App\Models;
 
-use App\Filament\Resources\Invoices\InvoiceResource;
 use App\Support\Money;
 use App\Support\SequentialNumber;
 use Brick\Math\BigDecimal;
@@ -197,7 +196,7 @@ class Invoice extends Model
 
         if ($this->isDirty(['balance_due', 'status', 'options'])) {
             $this->saveQuietly();
-            InvoiceResource::forgetNavigationBadgeCache();
+
         }
     }
 

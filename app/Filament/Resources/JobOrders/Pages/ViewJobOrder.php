@@ -4,7 +4,6 @@ namespace App\Filament\Resources\JobOrders\Pages;
 
 use App\Filament\Resources\Dispatches\DispatchResource;
 use App\Filament\Resources\JobOrders\Actions\JobOrderActions;
-use App\Filament\Resources\JobOrders\Actions\JobOrderCostActions;
 use App\Filament\Resources\JobOrders\Actions\JobOrderWorkflowActions;
 use App\Filament\Resources\JobOrders\JobOrderResource;
 use App\Filament\Support\PanelAccess;
@@ -48,20 +47,16 @@ class ViewJobOrder extends ViewRecord
         return Arr::only($data, [
             'name', 'production_mode', 'partner_id', 'job_type', 'quantity', 'size',
             'services', 'paper', 'deliverables', 'instructions', 'remarks',
-            'submission_date', 'proof_due_date', 'production_due_date',
-            ...(PanelAccess::canSeeMoneyValues() ? ['due_date', 'cost_estimate_id', 'subtotal', 'tax_amount', 'total'] : []),
+            'submission_date', 'proof_due_date', 'production_due_date', 'priority', 'proof_status', 'finishing_summary',
         ]);
     }
 
     protected function afterActionCalled(Action $action): void
     {
         parent::afterActionCalled($action);
-
-        if ($this->hasRecord() && in_array($action->getName(), [
-            'assign_designer', 'assign_typist', 'cancel_job_order', 'link_cost_estimate', 'record_estimated_costs',
-        ], true)) {
+        if ($this->hasRecord() && in_array($action->getName(), ['assign_designer', 'assign_typist', 'cancel_job_order'], true)) {
             $this->getRecord()->refresh();
-            $this->refreshFormData(['instructions', 'remarks', 'cost_estimate_id']);
+            $this->fillForm();
         }
     }
 
@@ -79,11 +74,6 @@ class ViewJobOrder extends ViewRecord
             (string) $record->status === 'design' && $record->productionReleaseIssues() === [] && Gate::allows('runWorkflowAction', [$record, 'send_to_production']) => JobOrderWorkflowActions::sendToProduction(),
             (string) $record->status === 'design' && filled($record->deliverables) && ! $record->isReadyForProduction() && Permissions::allows('job-orders', 'review_files', in_array(Permissions::legacyRole(), [UserRole::Admin, UserRole::Operations, UserRole::Design, UserRole::Typist], true)) => Action::make('review_files')->label('Review required files')->icon('heroicon-o-document-check')->url('#job-order-files'),
             (string) $record->status === 'production' && ! $record->production_completed_at && (empty($record->deliverables) || $record->isReadyForProduction()) && Gate::allows('logProduction', $record) => JobOrderWorkflowActions::logProduction(),
-            $record->requiresCostedStockReceipt() && $record->production_completed_at && ! $record->stock_received_at
-                && (string) $record->status === 'production' && Gate::allows('reviewProductionCost', [$record, 'receive_finished_stock']) => $record->actual_production_costs
-                    ? JobOrderCostActions::receive()
-                    : JobOrderCostActions::worksheet(actual: true),
-            Permissions::allows('job-orders', 'pay', PanelAccess::canAccessFinanceSection()) && $record->balance > 0 && Gate::allows('recordPayment', [$record, 'pay']) => JobOrderActions::pay(),
             Permissions::allows('job-orders', 'create_dispatch', PanelAccess::canAccessWarehouseSection()) && in_array((string) $record->status, ['production', 'completed'], true) && $record->production_mode === 'make_to_order' && $record->remaining_quantity > 0 => Action::make('create_dispatch')
                 ->label('Create dispatch')->icon('heroicon-o-truck')
                 ->url(DispatchResource::getUrl('create', ['job_order_id' => $record->id])),
@@ -91,8 +81,8 @@ class ViewJobOrder extends ViewRecord
         };
         $shortcuts = match ((string) $record->status) {
             'design' => [JobOrderWorkflowActions::assignDesigner(), JobOrderWorkflowActions::assignTypist()],
-            'production' => [JobOrderWorkflowActions::requestMaterials(), JobOrderActions::print()],
-            'completed', 'cancelled' => [JobOrderActions::reorder()],
+            'production' => [JobOrderWorkflowActions::requestMaterials()],
+            'completed', 'cancelled' => [],
             default => [],
         };
         $actions = array_filter([$primary?->color('primary'), ...$shortcuts]);

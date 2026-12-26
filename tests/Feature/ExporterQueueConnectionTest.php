@@ -24,6 +24,11 @@ test('order exporters include financial totals and payment balances', function (
     $columnNames = collect($exporterClass::getColumns())
         ->map(fn ($column): string => $column->getName());
 
+    if ($exporterClass === JobOrderExporter::class) {
+        expect($columnNames)->toContain('job_order_number', 'quantity')->not->toContain('subtotal', 'total', 'balance', 'paid_amount', 'tax_amount');
+
+        return;
+    }
     expect($columnNames)
         ->toContain('subtotal')
         ->toContain('tax_amount')

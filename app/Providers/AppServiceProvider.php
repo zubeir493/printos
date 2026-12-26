@@ -14,7 +14,6 @@ use App\Models\Dispatch;
 use App\Models\Employee;
 use App\Models\InventoryBalance;
 use App\Models\InventoryItem;
-use App\Models\Invoice;
 use App\Models\MaterialRequest;
 use App\Models\Payment;
 use App\Models\PayrollRunEmployee;
@@ -32,7 +31,6 @@ use App\Observers\DispatchObserver;
 use App\Observers\EmployeeObserver;
 use App\Observers\InventoryBalanceObserver;
 use App\Observers\InventoryItemObserver;
-use App\Observers\InvoiceObserver;
 use App\Observers\MaterialRequestObserver;
 use App\Observers\PaymentObserver;
 use App\Observers\PayrollRunEmployeeObserver;
@@ -215,7 +213,7 @@ class AppServiceProvider extends ServiceProvider
         PayrollRunEmployee::observe(PayrollRunEmployeeObserver::class);
         InventoryItem::observe(InventoryItemObserver::class);
         InventoryBalance::observe(InventoryBalanceObserver::class);
-        Invoice::observe(InvoiceObserver::class);
+
         Artwork::observe(ArtworkObserver::class);
         TextFile::observe(TextFileObserver::class);
         MaterialRequest::observe(MaterialRequestObserver::class);

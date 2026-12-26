@@ -32,36 +32,83 @@ class JobOrder extends Model
     public function getActivitylogOptions(): LogOptions
     {
         return LogOptions::defaults()
-            ->logAll()
+            ->logOnly(['name', 'quantity', 'priority', 'production_due_date', 'status', 'designer_id', 'typist_id', 'production_completed_at'])
             ->logOnlyDirty()
             ->useLogName('job_order');
     }
 
-    /**
-     * The attributes that are mass assignable.
-     *
-     * @var array
+    private const LEGACY_FINANCIAL_COLUMNS = ['selling_price', 'cost_sheet', 'estimated_cost', 'margin',
+        'unit_price', 'total_price', 'vat_amount', 'discount_amount', 'subtotal', 'total', 'advance_amount', 'advance_paid', 'tax_amount', 'paid_amount', 'balance', 'payments', 'payment_status', 'payments_sum_amount',
+        'estimated_production_costs', 'actual_production_costs', 'cost_reviewed_at', 'cost_reviewed_by', 'cost_calc_file',
+    ];
+
+    private const SPEC_FIELDS = ['paper', 'services', 'deliverables', 'spec_snapshot'];
+
+    protected $hidden = [
+        ...self::LEGACY_FINANCIAL_COLUMNS,
+        'partner', 'outputInventoryItem', 'productionMovements', 'materialMovements',
+        'proforma_id', 'proforma_task_id', 'cost_estimate_id', 'salesOrder', 'salesOrderItem', 'costEstimate', 'proforma', 'proformaTask', 'legacyGroup',
+    ];
+
+    /** Legacy billing and stock valuation columns belong to accounting only. */
+    public function setRawAttributes(array $attributes, $sync = false): static
+    {
+        foreach (self::SPEC_FIELDS as $key) {
+            if (isset($attributes[$key]) && is_string($attributes[$key])) {
+                $spec = json_decode($attributes[$key], true);
+                if (is_array($spec)) {
+                    $attributes[$key] = json_encode(self::technicalData($spec), JSON_THROW_ON_ERROR);
+                }
+            }
+        }
+
+        return parent::setRawAttributes(array_diff_key($attributes, array_flip(self::LEGACY_FINANCIAL_COLUMNS)), $sync);
+    }
+
+    public function setAttribute($key, $value): mixed
+    {
+        if (in_array($key, self::LEGACY_FINANCIAL_COLUMNS, true)) {
+            return $this;
+        }
+
+        if (in_array($key, self::SPEC_FIELDS, true) && is_array($value)) {
+            $value = self::technicalData($value);
+        }
+
+        return parent::setAttribute($key, $value);
+    }
+
+    /** @param array<array-key, mixed> $data
+     * @return array<array-key, mixed>
      */
+    private static function technicalData(array $data): array
+    {
+        foreach ($data as $key => $value) {
+            if (is_string($key) && preg_match('/(?:^|_)(?:price|prices|cost|costs|amount|margin|markup|payment|discount|subtotal|vat|tax)(?:_|$)|^(?:rate|total)$|_rate$/i', $key)) {
+                unset($data[$key]);
+            } elseif (is_array($value)) {
+                $data[$key] = self::technicalData($value);
+            }
+        }
+
+        return $data;
+    }
+
     protected $fillable = [
+        'sales_order_id', 'sales_order_item_id', 'parent_job_order_id', 'is_repeat', 'reuse_tooling', 'priority', 'finishing_summary', 'spec_snapshot', 'artwork_id', 'dieline_id', 'proof_status',
         'name', 'quantity', 'size', 'paper', 'deliverables', 'instructions',
         'designer_id', 'typist_id', 'proforma_id', 'proforma_task_id', 'output_inventory_item_id',
         'design_completed_at', 'production_completed_at', 'completed_at',
         'job_order_number',
-        'cost_calc_file',
         'partner_id',
         'job_type',
         'production_mode',
         'uses_production_ticket', 'production_due_date', 'proof_due_date', 'production_warehouse_id',
-        'cost_estimate_id', 'estimated_production_costs', 'actual_production_costs',
+        'cost_estimate_id',
         'services',
         'submission_date',
         'due_date',
         'remarks',
-        'advance_paid',
-        'advance_amount',
-        'subtotal',
-        'tax_amount',
-        'total',
         'status',
         'notified_late_at',
     ];
@@ -69,7 +116,7 @@ class JobOrder extends Model
     protected function casts(): array
     {
         return [
-            'quantity' => 'integer', 'paper' => 'array', 'deliverables' => 'array',
+            'finishing_summary' => 'array', 'spec_snapshot' => 'array', 'is_repeat' => 'boolean', 'reuse_tooling' => 'boolean', 'quantity' => 'integer', 'paper' => 'array', 'deliverables' => 'array',
             'design_completed_at' => 'datetime', 'production_completed_at' => 'datetime', 'completed_at' => 'datetime',
             'designer_id' => 'integer', 'typist_id' => 'integer', 'proforma_id' => 'integer', 'proforma_task_id' => 'integer', 'output_inventory_item_id' => 'integer',
             'id' => 'integer',
@@ -80,14 +127,8 @@ class JobOrder extends Model
             'production_due_date' => 'date', 'proof_due_date' => 'date',
             'cost_estimate_id' => 'integer', 'production_warehouse_id' => 'integer',
             'recorded_output_quantity' => 'integer',
-            'estimated_production_costs' => 'array', 'actual_production_costs' => 'array',
-            'cost_reviewed_at' => 'datetime', 'stock_received_at' => 'datetime',
-            'advance_amount' => 'decimal:2',
-            'subtotal' => 'decimal:2',
-            'tax_amount' => 'decimal:2',
-            'total' => 'decimal:2',
+            'stock_received_at' => 'datetime',
             'services' => 'json',
-            'advance_paid' => 'boolean',
             'status' => JobOrderState::class,
             'notified_late_at' => 'datetime',
         ];
@@ -111,11 +152,6 @@ class JobOrder extends Model
     public function legacyGroup(): BelongsTo
     {
         return $this->belongsTo(LegacyJobOrderGroup::class, 'legacy_job_order_group_id');
-    }
-
-    public function legacyPaymentAllocations(): HasMany
-    {
-        return $this->hasMany(LegacyJobOrderPaymentAllocation::class, 'job_order_id');
     }
 
     public function designer(): BelongsTo
@@ -153,12 +189,19 @@ class JobOrder extends Model
         return $this->uses_production_ticket && $this->isInternal();
     }
 
-    public function pricingIsLocked(): bool
+    public function salesOrder(): BelongsTo
     {
-        $status = (string) $this->getRawOriginal('status');
+        return $this->belongsTo(SalesOrder::class);
+    }
 
-        return filled($this->proforma_task_id) || ($status !== 'draft'
-            && (! $this->uses_production_ticket || $status !== 'design' || $this->payments()->exists() || $this->invoices()->exists()));
+    public function salesOrderItem(): BelongsTo
+    {
+        return $this->belongsTo(SalesOrderItem::class);
+    }
+
+    public function components(): HasMany
+    {
+        return $this->hasMany(JobOrderComponent::class)->orderBy('sort')->orderBy('id');
     }
 
     public function dispatchItems(): HasMany
@@ -191,19 +234,9 @@ class JobOrder extends Model
         return $query->whereIn('status', ['design', 'production']);
     }
 
-    public function scopeClientReceivables(Builder $query): Builder
-    {
-        return $query->where('production_mode', 'make_to_order')->whereIn('status', ['design', 'production', 'completed']);
-    }
-
     public function dispatches(): HasMany
     {
         return $this->hasMany(Dispatch::class);
-    }
-
-    public function salesInvoices(): HasMany
-    {
-        return $this->hasMany(SalesInvoice::class);
     }
 
     public function materialMovements(): MorphMany
@@ -221,75 +254,6 @@ class JobOrder extends Model
         return $this->hasMany(Artwork::class);
     }
 
-    public function payments(): MorphMany
-    {
-        return $this->morphMany(Payment::class, 'payable');
-    }
-
-    public function invoices(): HasMany
-    {
-        return $this->hasMany(Invoice::class, 'order_id')
-            ->where('order_type', 'job_order');
-    }
-
-    public function getPaidAmountAttribute(): float
-    {
-        if (! $this->legacy_job_order_group_id && array_key_exists('payments_sum_amount', $this->getAttributes())) {
-            return (float) $this->getAttribute('payments_sum_amount');
-        }
-
-        $allocationTable = 'legacy_job_order_payment_allocations';
-        $allocated = DB::table($allocationTable.' as allocations')
-            ->join('payments', 'payments.id', '=', 'allocations.payment_id')
-            ->where('allocations.job_order_id', $this->id)
-            ->whereNull('payments.voided_at')
-            ->whereNull('payments.deleted_at')
-            ->sum('allocations.amount');
-
-        $directPayments = $this->payments()->whereNull('voided_at')
-            ->whereNotIn('payments.id', DB::table($allocationTable)->select('payment_id'))
-            ->sum('payments.amount');
-
-        return round((float) $allocated + (float) $directPayments, 2);
-    }
-
-    public function getBalanceAttribute(): float
-    {
-        return (float) ($this->total - $this->paid_amount);
-    }
-
-    public function scopePendingPayment($query)
-    {
-        return $query->whereRaw('job_orders.total > '.$this->paidAmountSql(), [self::class]);
-    }
-
-    public function scopeFullyPaid($query)
-    {
-        return $query->whereRaw('job_orders.total <= '.$this->paidAmountSql(), [self::class]);
-    }
-
-    private function paidAmountSql(): string
-    {
-        return <<<'SQL'
-            (
-                SELECT COALESCE(SUM(p.amount), 0)
-                FROM payments p
-                WHERE p.payable_id = job_orders.id
-                    AND p.payable_type = ?
-                    AND p.voided_at IS NULL
-                    AND p.deleted_at IS NULL
-                    AND NOT EXISTS (SELECT 1 FROM legacy_job_order_payment_allocations a WHERE a.payment_id = p.id)
-            ) + (
-                SELECT COALESCE(SUM(a.amount), 0)
-                FROM legacy_job_order_payment_allocations a
-                INNER JOIN payments p ON p.id = a.payment_id
-                WHERE a.job_order_id = job_orders.id
-                    AND p.voided_at IS NULL
-                    AND p.deleted_at IS NULL
-            )
-            SQL;
-    }
-
     public function scopeLate($query, CarbonInterface|string|null $date = null)
     {
         $date ??= today();
@@ -297,26 +261,6 @@ class JobOrder extends Model
         return $query
             ->whereDate(DB::raw('COALESCE(production_due_date, CASE WHEN uses_production_ticket = 0 THEN submission_date END)'), '<', $date)
             ->whereNotIn('status', ['completed', 'cancelled']);
-    }
-
-    public function recalculateTotals(): void
-    {
-        $subtotal = (float) $this->subtotal;
-        $taxRate = $this->getTaxRate();
-        $taxAmount = ($this->proforma_task_id || (string) $this->status !== 'draft') ? (float) $this->tax_amount : round($subtotal * $taxRate, 2);
-
-        $this->updateQuietly([
-            'subtotal' => $subtotal,
-            'tax_amount' => $taxAmount,
-            'total' => $subtotal + $taxAmount,
-        ]);
-    }
-
-    private function getTaxRate(): float
-    {
-        $settings = Setting::getSettings();
-
-        return $settings->vat_enabled ? (float) $settings->vat_rate / 100 : 0.0;
     }
 
     public function issuedQuantityFor($itemId): float
@@ -391,11 +335,6 @@ class JobOrder extends Model
         $this->syncCompletionStatus();
     }
 
-    public function isFullyPaid(): bool
-    {
-        return $this->balance <= 0.001;
-    }
-
     public function productionIsComplete(): bool
     {
         return $this->quantity > 0 && $this->produced_quantity >= $this->quantity
@@ -404,7 +343,7 @@ class JobOrder extends Model
 
     public function canComplete(): bool
     {
-        return $this->productionIsComplete() && ($this->isInternal() ? (! $this->requiresCostedStockReceipt() || filled($this->stock_received_at)) : $this->isFullyPaid());
+        return $this->productionIsComplete() && (! $this->requiresCostedStockReceipt() || filled($this->stock_received_at));
     }
 
     public function getProducedQuantityAttribute(): float
@@ -492,12 +431,6 @@ class JobOrder extends Model
             if (! $this->partner_id) {
                 $issues[] = 'Select the customer.';
             }
-            if ($this->estimated_production_costs === null || ! $this->cost_reviewed_at) {
-                $issues[] = 'Have Finance or Admin approve the estimated production cost.';
-            }
-            if ((float) $this->subtotal <= 0) {
-                $issues[] = 'Enter the customer unit price under Dates and costing.';
-            }
         }
 
         return $issues;
@@ -571,7 +504,6 @@ class JobOrder extends Model
                 'remaining_purchase_qty' => $item->hasPurchaseUnit()
                     ? round($item->toPurchaseUnits($remaining), 4)
                     : $remaining,
-                'price_per_purchase_unit' => $item->pricePerPurchaseUnit(),
                 'inventory_item_id' => $itemId,
             ];
         }

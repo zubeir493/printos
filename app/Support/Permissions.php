@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Models\JobOrder;
 use App\Models\User;
 use App\Models\UserRole as UserRoleRecord;
 use App\UserRole;
@@ -763,8 +764,25 @@ class Permissions
     public static function gate(User $user, string $ability, array $arguments): ?bool
     {
         $subject = $arguments[0] ?? null;
+        if (($subject instanceof JobOrder || $subject === JobOrder::class)
+        && in_array($ability, ['recordPayment', 'pay', 'invoice'], true)) {
+            return false;
+        }
         $model = $subject instanceof Model ? $subject::class : $subject;
         $group = is_string($model) ? config('permissions.models')[$model] ?? null : null;
+        if ($group === 'proformas' && ! in_array(self::legacyRole($user), [UserRole::Admin, UserRole::Finance, UserRole::Operations, UserRole::Sales], true)) {
+            return false;
+        }
+
+        if (in_array($group, ['sales-orders', 'cost-estimates', 'payments', 'journal-entries', 'invoices'], true)
+        && ! in_array(self::legacyRole($user), [UserRole::Admin, UserRole::Finance, UserRole::Sales], true)) {
+            return false;
+        }
+
+        if ($group === 'job-orders' && in_array($ability, ['editCostWorksheet', 'reviewProductionCost'], true)
+            && ! in_array(self::legacyRole($user), [UserRole::Admin, UserRole::Finance, UserRole::Operations], true)) {
+            return false;
+        }
 
         if ($group === 'job-orders' && isset($arguments[1]) && in_array($ability, ['editCostWorksheet', 'reviewProductionCost', 'recordPayment', 'manageMaterials', 'returnMaterials'], true)) {
             return null;

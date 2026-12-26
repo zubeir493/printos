@@ -282,7 +282,7 @@ test('cashflow activity heatmap counts daily inbound and outbound payments', fun
 test('the shared dashboard has widget groups for existing workspaces', function () {
     $expectations = [
         'admin' => ['ExecutivePulseWidget::class', 'OperationalBottlenecksWidget::class', 'BankBalanceMixWidget::class'],
-        'finance' => ['BankBalanceMixWidget::class', 'ReceivablesRiskWidget::class', 'InvoiceCollectionRateWidget::class', 'CashflowActivityWidget::class'],
+        'finance' => ['BankBalanceMixWidget::class', 'ReceivablesRiskWidget::class', 'OrderCollectionRateWidget::class', 'CashflowActivityWidget::class'],
         'sales' => ['SalesMomentumWidget::class', 'SalesStageMixWidget::class', 'SalesCompletionRateWidget::class'],
         'production' => ['MachineOutputPaceWidget::class', 'MachineLoadMixWidget::class', 'ProductionCompletionWidget::class'],
         'warehouse' => ['LogisticsActivityWidget::class', 'WipAvailabilityWidget::class', 'StockMovementPulseWidget::class'],

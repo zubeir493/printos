@@ -12,9 +12,9 @@ use App\Models\User;
 use App\UserRole;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\Repeater;
-use Filament\Forms\Components\TextInput;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 
 uses(RefreshDatabase::class);
@@ -24,18 +24,18 @@ beforeEach(function (): void {
     $this->actingAs(User::factory()->create(['role' => UserRole::Operations]));
 });
 
-it('groups job details and print specifications alongside dates and costing', function (): void {
+it('groups job details and print specifications alongside production dates', function (): void {
     $component = Livewire::test(CreateJobOrder::class)
-        ->assertSeeInOrder(['Job details', 'Specifications', 'Materials and files', 'Notes', 'Dates and costing'])
+        ->assertSeeInOrder(['Job details', 'Specifications', 'Materials and files', 'Notes', 'Schedule and proof'])
         ->assertFormFieldExists('paper', fn (Repeater $component): bool => $component->isTable() && $component->isCompact() && count($component->getTableColumns()) === 3)
         ->assertFormFieldExists('deliverables', fn (Repeater $component): bool => $component->isTable() && $component->isCompact() && count($component->getTableColumns()) === 2)
-        ->assertFormFieldExists('unit_price', fn (TextInput $component): bool => $component->getContainer()->getParentComponent()->getHeading() === 'Dates and costing')
+        ->assertFormFieldDoesNotExist('unit_price')
         ->assertFormFieldExists('production_due_date')
-        ->assertFormFieldExists('cost_estimate_id')
+        ->assertFormFieldDoesNotExist('cost_estimate_id')->assertFormFieldExists('components')
         ->assertFormFieldDoesNotExist('cost_calc_file')
         ->assertFormComponentActionExists('paper', 'add_paper')
         ->assertFormComponentActionExists('deliverables', 'add_deliverable');
-    expect($component->instance()->getSchema('form')->getComponents())->toHaveCount(2);
+    expect($component->instance()->getSchema('form')->getComponents())->toHaveCount(3);
 });
 
 it('saves only the relevant specifications when switching products', function (): void {
@@ -103,43 +103,32 @@ it('clears customer billing fields when a draft becomes an internal job', functi
     Livewire::test(EditJobOrder::class, ['record' => $job->id])
         ->set('data.production_mode', 'make_to_stock')
         ->assertFormFieldIsHidden('partner_id')
-        ->assertFormFieldIsHidden('due_date')
+        ->assertFormFieldDoesNotExist('due_date')
         ->call('save')->assertHasNoFormErrors();
 
     expect($job->fresh()->production_mode)->toBe('make_to_stock')
-        ->and($job->fresh()->partner_id)->toBeNull()
-        ->and($job->fresh()->due_date)->toBeNull();
+        ->and($job->fresh()->partner_id)->toBeNull();
 });
 
-it('updates the summary and saves quantity times unit price with the configured VAT', function (bool $vatEnabled, float $tax, float $total): void {
-    Setting::getSettings()->update(['vat_enabled' => $vatEnabled, 'vat_rate' => 15]);
-    $component = Livewire::test(CreateJobOrder::class)->fillForm(jobOrderFormData())
-        ->set('data.unit_price', 2.5)->set('data.quantity', 10)
-        ->assertFormSet(['subtotal' => 25.0, 'tax_amount' => $tax, 'total' => $total]);
-    $component->set('data.subtotal', 999)->set('data.tax_amount', 999)->set('data.total', 999)
-        ->call('create')->assertHasNoFormErrors();
-    $job = JobOrder::query()->sole();
-    expect((float) $job->subtotal)->toBe(25.0)->and((float) $job->tax_amount)->toBe($tax)->and((float) $job->total)->toBe($total);
-})->with([[true, 3.75, 28.75], [false, 0.0, 25.0]]);
+it('excludes VAT, advance and totals regardless of VAT settings', function (bool $vatEnabled): void {
+    Setting::getSettings()->update(['vat_enabled' => $vatEnabled]);
+    Livewire::test(CreateJobOrder::class)
+        ->assertFormFieldDoesNotExist('unit_price')->assertFormFieldDoesNotExist('subtotal')
+        ->assertFormFieldDoesNotExist('tax_amount')->assertFormFieldDoesNotExist('total')
+        ->assertFormFieldDoesNotExist('advance_amount');
+})->with([true, false]);
 
-it('loads the effective unit price for an existing job and recalculates when quantity changes', function (): void {
-    Setting::getSettings()->update(['vat_enabled' => true, 'vat_rate' => 15]);
-    $job = JobOrder::factory()->create(['quantity' => 4, 'subtotal' => 100, 'tax_amount' => 15, 'partner_id' => Partner::factory()->create(['is_customer' => true])->id, 'due_date' => today()->addDays(30), 'job_type' => 'packages']);
-    Livewire::test(EditJobOrder::class, ['record' => $job->id])
-        ->assertFormSet(['unit_price' => 25.0, 'subtotal' => 100])
-        ->set('data.quantity', 8)
-        ->assertFormSet(['subtotal' => 200.0, 'tax_amount' => 30.0, 'total' => 230.0])
-        ->call('save')->assertHasNoFormErrors();
-    expect((float) $job->fresh()->subtotal)->toBe(200.0)->and((float) $job->fresh()->total)->toBe(230.0);
+it('allows production changes on a draft and keeps order pricing outside edit state', function (): void {
+    $job = JobOrder::factory()->create(['quantity' => 4, 'status' => 'draft']);
+    Livewire::test(EditJobOrder::class, ['record' => $job->id])->assertFormFieldDoesNotExist('unit_price')
+        ->assertFormFieldDoesNotExist('total')->assertFormFieldExists('quantity');
 });
 
-it('preserves the stored subtotal when the effective unit price is recurring', function (): void {
-    Setting::getSettings()->update(['vat_enabled' => false]);
-    $job = JobOrder::factory()->create(['quantity' => 3, 'subtotal' => 10, 'tax_amount' => 0, 'partner_id' => Partner::factory()->create(['is_customer' => true])->id, 'due_date' => today()->addDays(30), 'job_type' => 'packages']);
-    Livewire::test(EditJobOrder::class, ['record' => $job->id])->call('save')->assertHasNoFormErrors();
-    expect((float) $job->fresh()->subtotal)->toBe(10.0);
+it('preserves agreed recurring unit prices while editing ticket details', function (): void {
+    $job = JobOrder::factory()->create(['quantity' => 3]);
+    $job->update(['instructions' => 'Bind on the short edge']);
+    expect($job->fresh()->toArray())->not->toHaveKeys(['subtotal', 'tax_amount', 'total']);
 });
-
 it('saves the materials and deliverables entered in the table repeaters', function (): void {
     $paper = InventoryItem::factory()->create(['type' => 'raw_material']);
     Livewire::test(CreateJobOrder::class)
@@ -149,47 +138,27 @@ it('saves the materials and deliverables entered in the table repeaters', functi
             'deliverables' => [['label' => 'Cover', 'type' => 'artwork'], ['label' => 'Body', 'type' => 'text_file']],
         ])->call('create')->assertHasNoFormErrors();
     $job = JobOrder::query()->sole();
-    expect((float) $job->subtotal)->toBe(10.0)->and($job->paper)->toHaveCount(1)
+    expect($job->paper)->toHaveCount(1)
         ->and($job->paper[0]['inventory_item_id'])->toEqual($paper->id)->and($job->deliverables)->toHaveCount(2);
 });
 
-it('rejects negative unit prices', function (): void {
-    Livewire::test(CreateJobOrder::class)->fillForm([...jobOrderFormData(), 'unit_price' => -1])
-        ->call('create')->assertHasFormErrors(['unit_price' => 'min']);
+it('rejects negative material quantities', function (): void {
+    Livewire::test(CreateJobOrder::class)->fillForm([...jobOrderFormData(), 'quantity' => -1])->call('create')->assertHasFormErrors(['quantity' => 'min']);
     expect(JobOrder::count())->toBe(0);
 });
 
-it('links a finalized estimate directly on the job form and clears it when unselected', function (): void {
-    $formData = jobOrderFormData();
-    $estimate = CostEstimate::factory()->create([
-        'status' => 'finalized', 'job_type' => 'packages', 'quantity' => 1,
-        'partner_id' => $formData['partner_id'], 'overhead_amount' => 12,
-    ]);
-    $estimate->lines()->create(['category' => 'Machine', 'label' => 'Press', 'quantity' => 1, 'unit_cost' => 30, 'total' => 30, 'unit' => 'hour']);
-    Livewire::test(CreateJobOrder::class)->fillForm($formData)->set('data.cost_estimate_id', $estimate->id)
-        ->call('create')->assertHasNoFormErrors();
-    $job = JobOrder::query()->sole();
-    expect($job->cost_estimate_id)->toBe($estimate->id)
-        ->and($job->estimated_production_costs['press'])->toEqual(30)
-        ->and($job->cost_calc_file)->toBeNull();
-
-    Livewire::test(EditJobOrder::class, ['record' => $job->id])->set('data.cost_estimate_id', null)
-        ->call('save')->assertHasNoFormErrors();
-    expect($job->refresh()->cost_estimate_id)->toBeNull()
-        ->and($job->estimated_production_costs)->toBeNull();
+it('links estimates through order lines and keeps them out of ticket forms', function (): void {
+    $estimate = CostEstimate::factory()->create(['status' => 'finalized']);
+    $job = JobOrder::factory()->create(['cost_estimate_id' => $estimate->id]);
+    Livewire::test(EditJobOrder::class, ['record' => $job->id])->assertFormFieldDoesNotExist('cost_estimate_id');
+    expect($job->refresh()->cost_estimate_id)->toBe($estimate->id)->and($job->toArray())->not->toHaveKey('cost_estimate_id');
 });
 
-it('rejects an estimate for a different run quantity', function (): void {
-    $formData = jobOrderFormData();
-    $estimate = CostEstimate::factory()->create([
-        'status' => 'finalized', 'job_type' => 'packages', 'quantity' => 2, 'partner_id' => $formData['partner_id'],
-    ]);
-    Livewire::test(CreateJobOrder::class)->fillForm($formData)->set('data.cost_estimate_id', $estimate->id)
-        ->call('create')->assertHasFormErrors(['cost_estimate_id']);
-    expect(JobOrder::count())->toBe(0);
+it('protects a linked order quantity from production edits', function (): void {
+    $job = JobOrder::factory()->create(['quantity' => 3, 'status' => 'design']);
+    expect(fn () => $job->update(['quantity' => 4]))->toThrow(ValidationException::class);
+    expect($job->refresh()->quantity)->toBe(3);
 });
-
-/** @return array<string, mixed> */
 function jobOrderFormData(): array
 {
     return [

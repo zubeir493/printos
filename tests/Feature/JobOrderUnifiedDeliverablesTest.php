@@ -121,7 +121,7 @@ it('completes a book task only when deliverables are ready and quantity is produ
 
     $task->updateStatus();
 
-    expect((string) $task->fresh()->status)->toBe('production');
+    expect((string) $task->fresh()->status)->toBe('completed');
     expect($task->fresh()->production_completed_at)->not->toBeNull();
 });
 

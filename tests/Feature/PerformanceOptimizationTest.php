@@ -5,18 +5,19 @@ use App\Filament\Production\Widgets\LiveMachineStatusGrid;
 use App\Filament\Resources\CostEstimates\Pages\ListCostEstimates;
 use App\Filament\Resources\Employees\Pages\ListEmployees;
 use App\Filament\Resources\InventoryItems\Pages\ListInventoryItems;
-use App\Filament\Resources\Invoices\InvoiceResource;
-use App\Filament\Resources\Invoices\Pages\ListInvoices;
 use App\Filament\Resources\JobOrders\JobOrderResource;
 use App\Filament\Resources\JobOrders\Pages\CreateJobOrder;
 use App\Filament\Resources\JobOrders\Pages\ListJobOrders;
+use App\Filament\Resources\SalesOrders\Pages\ListSalesOrders;
+use App\Filament\Resources\SalesOrders\SalesOrderResource;
 use App\Filament\Widgets\AdminHealthStats;
 use App\Filament\Widgets\ExecutivePulseWidget;
-use App\Models\Invoice;
 use App\Models\JobOrder;
 use App\Models\Partner;
+use App\Models\SalesOrder;
 use App\Models\User;
 use App\Models\UserRole as UserRoleRecord;
+use App\Models\Warehouse;
 use App\Services\JobOrders\JobOrderWorkflow;
 use App\Support\Permissions;
 use App\UserRole;
@@ -119,90 +120,27 @@ test('job order navigation badge caches lightweight inProgress count, scopes by 
         ->and(JobOrderResource::getNavigationBadge())->toBe('2');
 });
 
-test('invoice navigation badge caches overdue count and invalidates on invoice mutations', function (): void {
-    Cache::flush();
-
-    $customer = Partner::factory()->customer()->create();
-
-    $invoice = Invoice::create([
-        'invoice_number' => 'INV-TEST-0001',
-        'invoice_type' => 'sales',
-        'order_type' => 'sales_order',
-        'partner_id' => $customer->id,
-        'invoice_date' => today()->subDays(10)->toDateString(),
-        'due_date' => today()->subDays(3)->toDateString(),
-        'subtotal' => 250,
-        'tax_amount' => 0,
-        'total_amount' => 250,
-        'balance_due' => 250,
-        'status' => 'sent',
-        'filename' => 'inv-test-0001.pdf',
-        'file_path' => 'invoices/inv-test-0001.pdf',
-    ]);
-
+test('orders navigation badge follows due dates and voids without loading order lines', function (): void {
+    $this->actingAs(User::factory()->create(['role' => UserRole::Admin]));
+    $order = SalesOrder::create(['order_number' => 'SO-AGE-0001', 'order_date' => today()->subWeek(), 'warehouse_id' => Warehouse::factory()->create()->id,
+        'partner_id' => Partner::factory()->customer()->create()->id, 'due_date' => today()->subDay(), 'status' => 'confirmed', 'subtotal' => 250, 'total' => 250]);
     DB::flushQueryLog();
     DB::enableQueryLog();
-
-    expect(InvoiceResource::getNavigationBadge())->toBe('1')
-        ->and(DB::getQueryLog())->toHaveCount(1);
-
-    DB::flushQueryLog();
-    expect(InvoiceResource::getNavigationBadge())->toBe('1')
-        ->and(DB::getQueryLog())->toHaveCount(0);
-
-    $invoice->update(['status' => 'paid', 'balance_due' => 0]);
-    expect(InvoiceResource::getNavigationBadge())->toBeNull();
-
-    $invoice->update(['status' => 'sent', 'balance_due' => 100]);
-    expect(InvoiceResource::getNavigationBadge())->toBe('1');
-
-    $invoice->delete();
-    expect(InvoiceResource::getNavigationBadge())->toBeNull();
-
-    $invoice->restore();
-    expect(InvoiceResource::getNavigationBadge())->toBe('1');
+    expect(SalesOrderResource::getNavigationBadge())->toBe('1');
+    expect(collect(DB::getQueryLog())->where(fn (array $query): bool => str_contains($query['query'], 'sales_order_items')))->toBeEmpty();
+    $order->updateQuietly(['status' => 'void']);
+    expect(SalesOrderResource::getNavigationBadge())->toBeNull();
+    $order->updateQuietly(['status' => 'confirmed']);
+    expect(SalesOrderResource::getNavigationBadge())->toBe('1');
 });
 
-test('invoice global search eager loads partner and fails closed without permission', function (): void {
-    $customer = Partner::factory()->customer()->create(['name' => 'Global Search Customer']);
-
-    Invoice::create([
-        'invoice_number' => 'INV-SEARCH-0001',
-        'invoice_type' => 'sales',
-        'order_type' => 'sales_order',
-        'partner_id' => $customer->id,
-        'invoice_date' => today()->toDateString(),
-        'due_date' => today()->addDays(7)->toDateString(),
-        'subtotal' => 500,
-        'tax_amount' => 0,
-        'total_amount' => 500,
-        'balance_due' => 500,
-        'status' => 'sent',
-        'filename' => 'inv-search-0001.pdf',
-        'file_path' => 'invoices/inv-search-0001.pdf',
-    ]);
-
-    $unauthorized = User::factory()->create(['role' => UserRole::Design]);
-    $this->actingAs($unauthorized);
-
-    expect(InvoiceResource::getGlobalSearchEloquentQuery()->count())->toBe(0);
-
-    $admin = User::factory()->create(['role' => UserRole::Admin]);
-    $this->actingAs($admin);
-
-    $previousLazyLoading = Model::preventsLazyLoading();
-    Model::preventLazyLoading(true);
-
-    try {
-        $record = InvoiceResource::getGlobalSearchEloquentQuery()->firstOrFail();
-
-        expect($record->relationLoaded('partner'))->toBeTrue()
-            ->and(InvoiceResource::getGlobalSearchResultDetails($record)['Partner'])->toBe('Global Search Customer');
-    } finally {
-        Model::preventLazyLoading($previousLazyLoading);
-    }
+test('order search preloads the customer and denies design staff', function (): void {
+    $this->actingAs(User::factory()->create(['role' => UserRole::Design]));
+    expect(SalesOrderResource::canGloballySearch())->toBeFalse();
+    $this->actingAs(User::factory()->create(['role' => UserRole::Admin]));
+    expect(SalesOrderResource::canViewAny())->toBeTrue()
+        ->and(SalesOrderResource::getEloquentQuery()->getEagerLoads())->toHaveKey('partner');
 });
-
 test('admin panel enables spa prefetching and avoids 5 second widget polling storms', function (): void {
     $panel = Filament::getPanel('admin');
 
@@ -316,7 +254,7 @@ test('heavy resource tables defer initial loading and job order selects avoid pr
 
     foreach ([
         ListJobOrders::class,
-        ListInvoices::class,
+        ListSalesOrders::class,
         ListCostEstimates::class,
         ListEmployees::class,
         ListInventoryItems::class,
@@ -327,11 +265,8 @@ test('heavy resource tables defer initial loading and job order selects avoid pr
             ->assertSet('isTableLoaded', true);
     }
 
-    $proformaFilter = Livewire::test(ListJobOrders::class)->instance()->getTable()->getFilter('proforma_id');
-    expect($proformaFilter)->not->toBeNull()
-        ->and($proformaFilter->isPreloaded())->toBeFalse()
-        ->and($proformaFilter->getSearchable())->toBeTrue();
-
+    $orderFilter = Livewire::test(ListJobOrders::class)->instance()->getTable()->getFilter('status');
+    expect($orderFilter)->not->toBeNull()->and($orderFilter->getOptions())->toHaveKey('draft');
     $createForm = Livewire::test(CreateJobOrder::class)->instance()->getSchema('form');
     $partnerField = collect($createForm->getFlatFields(withHidden: true))->get('partner_id');
     expect($partnerField)->not->toBeNull()

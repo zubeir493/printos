@@ -11,7 +11,6 @@ use App\Filament\Resources\Employees\RelationManagers\AttendanceSegmentsRelation
 use App\Filament\Resources\JobOrders\JobOrderResource;
 use App\Filament\Resources\JobOrders\RelationManagers\ArtworksRelationManager;
 use App\Filament\Resources\JobOrders\RelationManagers\MaterialRequestsRelationManager;
-use App\Filament\Resources\JobOrders\RelationManagers\PaymentsRelationManager;
 use App\Filament\Resources\JobOrders\RelationManagers\TextFilesRelationManager;
 use App\Filament\Resources\Partners\PartnerResource;
 use App\Filament\Resources\Partners\RelationManagers\JobOrdersRelationManager;
@@ -19,6 +18,8 @@ use App\Filament\Resources\PayrollRuns\PayrollRunResource;
 use App\Filament\Resources\PayrollRuns\RelationManagers\PayrollRunEmployeesRelationManager;
 use App\Filament\Resources\PurchaseOrders\PurchaseOrderResource;
 use App\Filament\Resources\PurchaseOrders\RelationManagers\GoodsReceiptsRelationManager;
+use App\Filament\Resources\PurchaseOrders\RelationManagers\PaymentsRelationManager;
+use App\Filament\Resources\SalesOrders\RelationManagers\SalesOrderItemsRelationManager;
 use App\Filament\Resources\SalesOrders\SalesOrderResource;
 use App\Filament\Resources\Warehouses\RelationManagers\StockMovementsRelationManager;
 use App\Filament\Resources\Warehouses\WarehouseResource;
@@ -44,7 +45,6 @@ class RelationManagerToolbarTabs
             ArtworksRelationManager::class,
             TextFilesRelationManager::class,
             MaterialRequestsRelationManager::class,
-            PaymentsRelationManager::class,
         ],
         PartnerResource::class => [
             JobOrdersRelationManager::class,
@@ -54,9 +54,11 @@ class RelationManagerToolbarTabs
         ],
         PurchaseOrderResource::class => [
             GoodsReceiptsRelationManager::class,
-            \App\Filament\Resources\PurchaseOrders\RelationManagers\PaymentsRelationManager::class,
+            PaymentsRelationManager::class,
         ],
         SalesOrderResource::class => [
+            SalesOrderItemsRelationManager::class,
+            \App\Filament\Resources\SalesOrders\RelationManagers\JobOrdersRelationManager::class,
             \App\Filament\Resources\SalesOrders\RelationManagers\PaymentsRelationManager::class,
         ],
         WarehouseResource::class => [

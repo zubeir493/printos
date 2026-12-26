@@ -49,6 +49,7 @@ class SalesOrdersTable
                     ->description(fn ($record) => $record->payments_count > 0
                         ? $record->payments_count.' payment(s)'
                         : 'No payments'),
+                TextColumn::make('payment_status')->badge(),
                 TextColumn::make('status')
                     ->badge()
                     ->formatStateUsing(fn (?string $state): string => SalesOrder::statusLabel($state))

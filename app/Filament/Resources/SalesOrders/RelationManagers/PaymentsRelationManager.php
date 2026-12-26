@@ -3,9 +3,9 @@
 namespace App\Filament\Resources\SalesOrders\RelationManagers;
 
 use App\Enums\PaymentTransactionType;
-use App\Filament\Support\PanelAccess;
 use App\Filament\Tables\Filters\DateRangeFilter;
 use App\Models\Bank;
+use App\Models\Payment;
 use App\Models\SalesOrder;
 use App\Support\Money;
 use App\Support\PaymentMethod;
@@ -25,13 +25,18 @@ class PaymentsRelationManager extends RelationManager
 
     public static function canViewForRecord($ownerRecord, string $pageClass): bool
     {
-        return PanelAccess::canAccessFinanceSection();
+        return auth()->user()?->can('view', $ownerRecord) && auth()->user()?->can('viewAny', Payment::class);
+    }
+
+    public function isReadOnly(): bool
+    {
+        return ! auth()->user()?->can('create', Payment::class) || ! auth()->user()?->can('view', $this->getOwnerRecord());
     }
 
     public function form(Schema $schema): Schema
     {
         return $schema->components([
-            TextInput::make('amount')
+            TextInput::make('amount')->minValue(0.01)
                 ->numeric()
                 ->required()
                 ->live(onBlur: true)
@@ -61,6 +66,7 @@ class PaymentsRelationManager extends RelationManager
                 ->preload()
                 ->visible(fn (callable $get): bool => PaymentMethod::requiresBank($get('method')))
                 ->required(fn (callable $get): bool => PaymentMethod::requiresBank($get('method'))),
+            TextInput::make('notes')->maxLength(1000),
             TextInput::make('reference')
                 ->label('Memo / Reference')
                 ->maxLength(255),
@@ -90,9 +96,9 @@ class PaymentsRelationManager extends RelationManager
                 DateRangeFilter::make('payment_date_range', 'payment_date', 'Payment date'),
             ])
             ->headerActions([
-                CreateAction::make()
-                    ->visible(fn (): bool => $this->getOwnerRecord()->payment_mode === 'credit'
-                        && $this->getOwnerRecord()->status !== SalesOrder::STATUS_VOID
+                CreateAction::make()->label('Record payment')->databaseTransaction()
+                    ->visible(fn (): bool => auth()->user()?->can('create', Payment::class) && $this->getOwnerRecord()->payment_mode === 'credit'
+                        && $this->getOwnerRecord()->status !== SalesOrder::STATUS_VOID && $this->getOwnerRecord()->status !== 'cancelled'
                         && $this->getOwnerRecord()->balance > 0)
                     ->mutateDataUsing(function (array $data): array {
                         $salesOrder = $this->getOwnerRecord();
@@ -102,7 +108,7 @@ class PaymentsRelationManager extends RelationManager
                             'partner_id' => $salesOrder->partner_id,
                             'direction' => 'inbound',
                             'transaction_type' => PaymentTransactionType::CUSTOMER_RECEIPT->value,
-                            'reference' => $data['reference'] ?: 'Payment for '.$salesOrder->order_number,
+                            'reference' => ($data['reference'] ?? null) ?: 'Payment for '.$salesOrder->order_number,
                         ];
                     }),
             ])

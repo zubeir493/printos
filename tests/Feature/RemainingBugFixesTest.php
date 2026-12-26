@@ -184,15 +184,10 @@ test('administrators use the shared panel', function () {
 // Fix #14 - Job order advance uses total direct payments
 // ---------------------------------------------------------------------------
 
-test('job order advance_amount reflects total of all direct payments', function () {
+test('sales order paid amount reflects total of all direct payments', function () {
     $partner = Partner::create(['name' => 'Advance Customer', 'is_customer' => true]);
 
-    $jo = JobOrder::factory()->create([
-        'partner_id' => $partner->id,
-        'subtotal' => 1000.00,
-        'tax_amount' => 0.00,
-        'total' => 1000.00,
-    ]);
+    $jo = remainingFixOrder($partner->id);
 
     $p1 = Payment::create([
         'partner_id' => $partner->id,
@@ -201,7 +196,7 @@ test('job order advance_amount reflects total of all direct payments', function 
         'direction' => 'inbound',
         'transaction_type' => 'customer_receipt',
         'method' => 'cash',
-        'payable_type' => JobOrder::class,
+        'payable_type' => SalesOrder::class,
         'payable_id' => $jo->id,
     ]);
 
@@ -212,24 +207,19 @@ test('job order advance_amount reflects total of all direct payments', function 
         'direction' => 'inbound',
         'transaction_type' => 'customer_receipt',
         'method' => 'cash',
-        'payable_type' => JobOrder::class,
+        'payable_type' => SalesOrder::class,
         'payable_id' => $jo->id,
     ]);
 
     $jo->refresh();
-    expect($jo->advance_paid)->toBeTrue();
-    expect((float) $jo->advance_amount)->toBe(500.0);
+    expect($jo->payment_status)->toBe('partial');
+    expect((float) $jo->paid_amount)->toBe(500.0);
 });
 
-test('job order advance_amount updates correctly when a direct payment is deleted', function () {
+test('sales order paid amount updates correctly when a direct payment is deleted', function () {
     $partner = Partner::create(['name' => 'Advance Delete Customer', 'is_customer' => true]);
 
-    $jo = JobOrder::factory()->create([
-        'partner_id' => $partner->id,
-        'subtotal' => 1000.00,
-        'tax_amount' => 0.00,
-        'total' => 1000.00,
-    ]);
+    $jo = remainingFixOrder($partner->id);
 
     $p1 = Payment::create([
         'partner_id' => $partner->id,
@@ -238,7 +228,7 @@ test('job order advance_amount updates correctly when a direct payment is delete
         'direction' => 'inbound',
         'transaction_type' => 'customer_receipt',
         'method' => 'cash',
-        'payable_type' => JobOrder::class,
+        'payable_type' => SalesOrder::class,
         'payable_id' => $jo->id,
     ]);
 
@@ -249,96 +239,41 @@ test('job order advance_amount updates correctly when a direct payment is delete
         'direction' => 'inbound',
         'transaction_type' => 'customer_receipt',
         'method' => 'cash',
-        'payable_type' => JobOrder::class,
+        'payable_type' => SalesOrder::class,
         'payable_id' => $jo->id,
     ]);
 
     $p1->delete();
 
     $jo->refresh();
-    expect((float) $jo->advance_amount)->toBe(200.0);
-    expect($jo->advance_paid)->toBeTrue();
+    expect((float) $jo->paid_amount)->toBe(200.0);
+    expect($jo->payment_status)->toBe('partial');
 });
 
-test('job order completes when final payment is recorded after all tasks are completed', function () {
-    $partner = Partner::create(['name' => 'Completion Customer', 'is_customer' => true]);
-
-    $jo = JobOrder::factory()->create([
-        'partner_id' => $partner->id,
-        'status' => 'design',
-        'subtotal' => 1000.00,
-        'tax_amount' => 0.00,
-        'total' => 1000.00,
-    ]);
-
-    tap($jo, fn (JobOrder $record) => $record->updateQuietly([
-
-        'name' => 'Print',
-        'quantity' => 100,
-        'subtotal' => 1000.00,
-        'status' => 'production',
-    ]));
-
-    app(LogJobOrderProduction::class)->handle($jo, Warehouse::factory()->create()->id, 100);
-    $jo->refresh();
-
-    Payment::create([
-        'partner_id' => $partner->id,
-        'payment_date' => now(),
-        'amount' => $jo->total,
-        'direction' => 'inbound',
-        'transaction_type' => 'customer_receipt',
-        'method' => 'cash',
-        'payable_type' => JobOrder::class,
-        'payable_id' => $jo->id,
-    ]);
-
-    expect((string) $jo->fresh()->status)->toBe('completed');
+test('production completes before the final receipt on a customer order', function (): void {
+    $job = JobOrder::factory()->create(['quantity' => 100, 'status' => 'production']);
+    $order = remainingFixOrder($job->partner_id);
+    $job->update(['sales_order_id' => $order->id]);
+    app(LogJobOrderProduction::class)->handle($job, Warehouse::factory()->create()->id, 100);
+    expect((string) $job->fresh()->status)->toBe('completed')->and($order->fresh()->payment_status)->toBe('unpaid');
+    Payment::create(['sales_order_id' => $order->id, 'amount' => 1000, 'payment_date' => today(), 'method' => 'cash']);
+    expect($order->refresh()->payment_status)->toBe('paid')->and((string) $job->fresh()->status)->toBe('completed');
 });
 
-test('job order completes when final task is completed after payment is fully recorded', function () {
-    $partner = Partner::create(['name' => 'Task Completion Customer', 'is_customer' => true]);
-
-    $jo = JobOrder::factory()->create([
-        'partner_id' => $partner->id,
-        'status' => 'design',
-        'subtotal' => 1000.00,
-        'tax_amount' => 0.00,
-        'total' => 1000.00,
-    ]);
-
-    $task = tap($jo, fn (JobOrder $record) => $record->updateQuietly([
-
-        'name' => 'Bind',
-        'quantity' => 100,
-        'subtotal' => 1000.00,
-        'status' => 'production',
-    ]));
-
-    $jo->refresh();
-
-    Payment::create([
-        'partner_id' => $partner->id,
-        'payment_date' => now(),
-        'amount' => $jo->total,
-        'direction' => 'inbound',
-        'transaction_type' => 'customer_receipt',
-        'method' => 'cash',
-        'payable_type' => JobOrder::class,
-        'payable_id' => $jo->id,
-    ]);
-
-    expect((string) $jo->fresh()->status)->toBe('production');
-
-    app(LogJobOrderProduction::class)->handle($jo, Warehouse::factory()->create()->id, 100);
-
-    expect((string) $jo->fresh()->status)->toBe('completed');
+test('full settlement does not complete unfinished work', function (): void {
+    $job = JobOrder::factory()->create(['quantity' => 100, 'status' => 'production']);
+    $order = remainingFixOrder($job->partner_id);
+    $job->update(['sales_order_id' => $order->id]);
+    Payment::create(['sales_order_id' => $order->id, 'amount' => 1000, 'payment_date' => today(), 'method' => 'cash']);
+    expect((string) $job->fresh()->status)->toBe('production')->and($order->fresh()->payment_status)->toBe('paid');
+    app(LogJobOrderProduction::class)->handle($job, Warehouse::factory()->create()->id, 100);
+    expect((string) $job->fresh()->status)->toBe('completed');
 });
 
-// ---------------------------------------------------------------------------
-// Fix #17 - Direct payment payable links
-// ---------------------------------------------------------------------------
-
+function remainingFixOrder(int $partnerId): SalesOrder
+{
+    return SalesOrder::create(['partner_id' => $partnerId, 'warehouse_id' => Warehouse::factory()->create()->id, 'order_date' => today(), 'total' => 1000, 'subtotal' => 1000, 'status' => 'draft', 'payment_mode' => 'credit']);
+}
 test('direct payment records the payable document it settles', function () {
     $partner = Partner::create(['name' => 'Over-alloc Customer', 'is_customer' => true]);
 

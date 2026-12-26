@@ -2,7 +2,6 @@
 
 namespace App\Filament\Widgets;
 
-use App\Models\JobOrder;
 use App\Models\SalesOrder;
 use Carbon\Carbon;
 use Filament\Widgets\ChartWidget;
@@ -29,9 +28,9 @@ class ProfitabilityMarginChart extends ChartWidget
                 ->where('status', 'completed')
                 ->sum('total');
 
-            // Potential Revenue - Job Orders In Pipeline
-            $potential[$dateLabel] = JobOrder::whereDate('created_at', $date)
-                ->inProgress()
+            // Potential Revenue - Orders in production
+            $potential[$dateLabel] = SalesOrder::whereDate('created_at', $date)
+                ->whereIn('status', ['confirmed', 'in_production', 'ready', 'partially_delivered'])
                 ->sum('total');
         }
 
@@ -46,7 +45,7 @@ class ProfitabilityMarginChart extends ChartWidget
                     'tension' => 0.4,
                 ],
                 [
-                    'label' => 'Pipeline Value (JO)',
+                    'label' => 'Pipeline Value (Orders)',
                     'data' => array_values($potential),
                     'borderColor' => '#6366f1',
                     'borderDash' => [5, 5],

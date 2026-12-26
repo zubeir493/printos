@@ -8,10 +8,11 @@ use App\Models\SalesOrder;
 use App\Services\SalesOrderPaymentService;
 use App\Support\PaymentMethod;
 use Filament\Notifications\Notification;
-use Illuminate\Support\Facades\DB;
 
 class CreateSalesOrder extends CreateRecord
 {
+    protected ?bool $hasDatabaseTransactions = true;
+
     protected static string $resource = SalesOrderResource::class;
 
     /**
@@ -52,24 +53,22 @@ class CreateSalesOrder extends CreateRecord
     protected function afterCreate(): void
     {
         $record = $this->record;
-
-        if ($record->payment_mode === 'cash') {
-            try {
-                DB::transaction(fn (): mixed => $record->update(['status' => SalesOrder::STATUS_COMPLETED]));
-
-                Notification::make()
-                    ->title('Sales Order Completed')
-                    ->body($record->order_number.' was completed and payment was recorded.')
-                    ->success()
-                    ->send();
-            } catch (\Exception $e) {
-                Notification::make()
-                    ->title('Sales Order Completion Failed')
-                    ->body($e->getMessage())
-                    ->danger()
-                    ->persistent()
-                    ->send();
+        $record->recalculateTotals();
+        if ($record->salesOrderItems()->whereNull('inventory_item_id')->exists()) {
+            $record->update(['status' => 'confirmed']);
+            if ($record->isCashSale()) {
+                return;
             }
+        }
+
+        if ($record->payment_mode === 'cash' && $record->status !== 'confirmed') {
+            $record->update(['status' => SalesOrder::STATUS_COMPLETED]);
+
+            Notification::make()
+                ->title('Sales Order Completed')
+                ->body($record->order_number.' was completed and payment was recorded.')
+                ->success()
+                ->send();
 
             return;
         }
@@ -78,23 +77,15 @@ class CreateSalesOrder extends CreateRecord
             return;
         }
 
-        try {
-            $payments = app(SalesOrderPaymentService::class)->processMultiplePayments($record, [
-                $this->initialPaymentData,
-            ]);
+        $payments = app(SalesOrderPaymentService::class)->processMultiplePayments($record, [
+            $this->initialPaymentData,
+        ]);
 
-            Notification::make()
-                ->title('Initial Payment Recorded')
-                ->body(count($payments).' payment recorded for '.$record->order_number.'. Submit the items when the order is ready for fulfillment.')
-                ->success()
-                ->send();
-        } catch (\Exception $e) {
-            Notification::make()
-                ->title('Initial Payment Failed')
-                ->body($e->getMessage())
-                ->danger()
-                ->persistent()
-                ->send();
-        }
+        Notification::make()
+            ->title('Initial Payment Recorded')
+            ->body(count($payments).' payment recorded for '.$record->order_number.'. Submit the items when the order is ready for fulfillment.')
+            ->success()
+            ->send();
+
     }
 }

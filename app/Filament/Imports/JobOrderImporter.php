@@ -24,10 +24,8 @@ class JobOrderImporter extends Importer
             ImportColumn::make('partner')->relationship(),
             ImportColumn::make('job_type')->requiredMapping()->rules(['required', 'in:books,packages,labels,vouchers']),
             ImportColumn::make('production_mode')->requiredMapping()->rules(['required', 'in:make_to_order,make_to_stock']),
-            ImportColumn::make('cost_calc_file')->requiredMapping()->rules(['required', 'max:255']),
             ImportColumn::make('submission_date')->requiredMapping()->rules(['required', 'date']),
             ImportColumn::make('due_date')->rules(['nullable', 'date']),
-            ImportColumn::make('subtotal')->requiredMapping()->numeric()->rules(['required', 'numeric', 'min:0']),
             ImportColumn::make('remarks'),
         ];
     }

@@ -3,8 +3,7 @@
 use App\Filament\Finance\Widgets\HighRiskReceivables;
 use App\Filament\Resources\ActivityLogs\ActivityLogResource;
 use App\Filament\Resources\Invoices\InvoiceResource;
-use App\Filament\Resources\Invoices\Pages\EditInvoice;
-use App\Filament\Resources\Invoices\Pages\ListInvoices;
+use App\Filament\Resources\SalesOrders\Actions\SalesOrderActions;
 use App\Mail\CustomerReminderMail;
 use App\Models\EmailLog;
 use App\Models\Invoice;
@@ -24,212 +23,43 @@ use Filament\Facades\Filament;
 use Illuminate\Contracts\Queue\ShouldQueueAfterCommit;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Mail;
-use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 
 uses(RefreshDatabase::class);
 
-test('standalone invoice issuance is unavailable and historical PDFs can still be viewed', function (): void {
-    Filament::setCurrentPanel(Filament::getDefaultPanel());
-
-    $this->actingAs(User::factory()->create([
-        'role' => UserRole::Finance,
-    ]));
-
-    $invoice = Invoice::create([
-        'invoice_type' => 'sales',
-        'partner_id' => Partner::factory()->create()->id,
-        'invoice_date' => today(),
-        'due_date' => today()->addDays(30),
-        'order_type' => 'sales_order',
-        'order_id' => null,
-        'subtotal' => 100,
-        'tax_amount' => 0,
-        'total_amount' => 100,
-        'status' => 'draft',
-        'filename' => 'historical-invoice.pdf',
-        'file_path' => 'invoices/historical-invoice.pdf',
-    ]);
-
-    $this->get(InvoiceResource::getUrl('create'))->assertRedirect('/');
-    expect(InvoiceResource::canCreate())->toBeFalse();
-    $this->get(InvoiceResource::getUrl('view', ['record' => $invoice]))->assertSuccessful();
-    Livewire::test(ListInvoices::class)
-        ->assertActionDoesNotExist('create')
-        ->assertTableActionHidden('email', $invoice)
-        ->assertTableActionHidden('mark_sent', $invoice)
-        ->assertTableActionVisible('download', $invoice);
+test('standalone invoice issuance and legacy document screens are retired', function (): void {
+    expect(class_exists(InvoiceResource::class, false) || is_file(app_path('Filament/Resources/Invoices/InvoiceResource.php')))->toBeFalse();
+    expect(is_file(app_path('Filament/Resources/Invoices/Pages/ListInvoices.php')))->toBeFalse();
 });
 
-test('creating an order-backed invoice stores its generated PDF', function (): void {
-    Filament::setCurrentPanel(Filament::getDefaultPanel());
-    config(['filesystems.private_disk' => 'local']);
-    Storage::fake('local');
-
-    $this->actingAs(User::factory()->create([
-        'role' => UserRole::Finance,
-    ]));
-
-    $partner = Partner::create([
-        'name' => 'PDF Customer',
-        'email' => 'pdf@example.com',
-        'phone' => '0944444444',
-        'address' => 'Main Street',
-        'is_customer' => true,
-    ]);
-
-    $order = SalesOrder::create([
-        'partner_id' => $partner->id,
-        'warehouse_id' => Warehouse::factory()->create()->id,
-        'order_date' => today(),
-        'subtotal' => 500,
-        'tax_amount' => 75,
-        'total' => 575,
-        'status' => SalesOrder::STATUS_SUBMITTED,
-    ]);
-    $invoice = app(InvoiceGeneratorService::class)->generateFromSalesOrder($order)['invoice'];
-
-    Storage::disk('local')->assertExists($invoice->file_path);
-    expect($invoice->order_id)->toBe($order->id);
+test('orders expose their fiscal receipt and linked payments instead of customer invoice generation', function (): void {
+    $order = releaseInvoiceOrder(Partner::factory()->create(['is_customer' => true]));
+    $order->update(['fiscal_receipt_number' => 'FISC-1001']);
+    expect($order->fresh()->fiscal_receipt_number)->toBe('FISC-1001')
+        ->and(method_exists(SalesOrderActions::class, 'invoice'))->toBeFalse();
 });
 
-test('an order-backed invoice with a failed email stays unsent and shows a failure notification', function (): void {
-    Filament::setCurrentPanel(Filament::getDefaultPanel());
-
-    $this->actingAs(User::factory()->create([
-        'role' => UserRole::Finance,
-    ]));
-
-    $this->mock(InvoiceGeneratorService::class, function ($mock): void {
-        $mock->shouldReceive('getInvoiceDownloadUrl')->andReturn('/invoices/draft-invoice.pdf');
-        $mock->shouldReceive('sendInvoiceEmail')
-            ->once()
-            ->andThrow(new RuntimeException('Mailtrap rejected the message.'));
-    });
-
-    $invoice = releaseDraftInvoice([
-        'email' => 'failure@example.com',
-    ]);
-
-    Livewire::test(ListInvoices::class)
-        ->callTableAction('email', $invoice, ['email' => 'failure@example.com'])
-        ->assertNotified('Email Failed');
-
-    $invoice->refresh();
-
-    expect($invoice->emailed_at)->toBeNull()
-        ->and($invoice->email_recipient)->toBeNull()
-        ->and($invoice->status)->toBe('draft')
-        ->and(EmailLog::count())->toBe(0);
+test('an order reference is stored without queuing an invoice email', function (): void {
+    Mail::fake();
+    $order = releaseInvoiceOrder(Partner::factory()->create(['is_customer' => true]));
+    $order->update(['fiscal_receipt_number' => 'FS-0224']);
+    Mail::assertNothingSent();
+    Mail::assertNothingQueued();
 });
 
-test('invoice edit actions transition status without exposing the status field', function (): void {
-    Filament::setCurrentPanel(Filament::getDefaultPanel());
-
-    $this->actingAs(User::factory()->create([
-        'role' => UserRole::Finance,
-    ]));
-
-    $partner = Partner::create([
-        'name' => 'Action Customer',
-        'email' => 'action@example.com',
-        'is_customer' => true,
-    ]);
-
-    $invoice = Invoice::create([
-        'invoice_type' => 'sales',
-        'order_type' => 'sales_order',
-        'order_id' => releaseInvoiceOrder($partner)->id,
-        'partner_id' => $partner->id,
-        'invoice_date' => now(),
-        'due_date' => now()->addDays(30),
-        'subtotal' => 100,
-        'tax_amount' => 0,
-        'total_amount' => 100,
-        'balance_due' => 100,
-        'status' => 'draft',
-        'filename' => 'manual-invoice.pdf',
-        'file_path' => 'invoices/manual-invoice.pdf',
-    ]);
-
-    Livewire::test(EditInvoice::class, ['record' => $invoice->id])
-        ->assertFormFieldDoesNotExist('invoice_number')
-        ->assertFormFieldDoesNotExist('status')
-        ->assertActionDoesNotExist('mark_paid')
-        ->callAction('mark_sent')
-        ->assertNotified('Invoice marked as sent');
-
-    expect($invoice->refresh()->status)->toBe('sent')
-        ->and($invoice->balance_due)->toBe('100.00');
+test('the retired invoice edit page cannot change status', function (): void {
+    $invoice = releaseDraftInvoice(['is_customer' => true]);
+    expect(is_file(app_path('Filament/Resources/Invoices/Pages/EditInvoice.php')))->toBeFalse()->and($invoice->fresh()->status)->toBe('draft');
 });
 
-test('an overdue invoice with a recorded payment cannot be cancelled', function (): void {
-    Filament::setCurrentPanel(Filament::getDefaultPanel());
-    $this->actingAs(User::factory()->create(['role' => UserRole::Finance]));
-    $invoice = releaseDraftInvoice(['email' => 'finance@example.com']);
-    $invoice->update(['status' => 'overdue', 'balance_due' => (float) $invoice->total_amount - 10]);
-
-    Livewire::test(ListInvoices::class)->assertTableActionHidden('cancel_invoice', $invoice);
-    expect($invoice->fresh()->status)->toBe('overdue');
-
-    $invoice->update(['balance_due' => $invoice->total_amount]);
-    Livewire::test(ListInvoices::class)
-        ->callTableAction('cancel_invoice', $invoice)
-        ->assertNotified('Invoice cancelled');
-    expect($invoice->fresh()->status)->toBe('cancelled');
+test('retiring customer billing leaves archived documents available for historical queries', function (): void {
+    $invoice = releaseDraftInvoice(['is_customer' => true]);
+    expect(Invoice::findOrFail($invoice->id)->invoice_number)->toBe($invoice->invoice_number);
 });
 
-test('emailing an invoice from the table marks open invoices as sent', function (): void {
-    Filament::setCurrentPanel(Filament::getDefaultPanel());
-
-    $this->actingAs(User::factory()->create([
-        'role' => UserRole::Finance,
-    ]));
-
-    $this->mock(InvoiceGeneratorService::class, function ($mock): void {
-        $mock->shouldReceive('getInvoicePath')
-            ->andReturn('https://printos.test/invoices/table-invoice.pdf');
-        $mock->shouldReceive('getInvoiceDownloadUrl')
-            ->andReturn('https://printos.test/invoices/table-invoice.pdf');
-        $mock->shouldReceive('sendInvoiceEmail')
-            ->once()
-            ->andReturnTrue();
-    });
-
-    $partner = Partner::create([
-        'name' => 'Table Email Customer',
-        'email' => 'table@example.com',
-        'is_customer' => true,
-    ]);
-
-    $invoice = Invoice::create([
-        'invoice_type' => 'sales',
-        'order_type' => 'sales_order',
-        'order_id' => releaseInvoiceOrder($partner)->id,
-        'partner_id' => $partner->id,
-        'invoice_date' => now(),
-        'due_date' => now()->addDays(30),
-        'subtotal' => 100,
-        'tax_amount' => 0,
-        'total_amount' => 100,
-        'balance_due' => 100,
-        'status' => 'draft',
-        'filename' => 'table-invoice.pdf',
-        'file_path' => 'invoices/table-invoice.pdf',
-    ]);
-
-    Livewire::test(ListInvoices::class)
-        ->callTableAction('email', $invoice, [
-            'email' => 'table@example.com',
-            'message' => 'Please review.',
-        ])
-        ->assertNotified('Invoice Sent');
-
-    expect($invoice->refresh()->status)->toBe('sent')
-        ->and($invoice->email_recipient)->toBe('table@example.com')
-        ->and($invoice->emailed_at)->not->toBeNull();
+test('invoice table email actions are retired for all roles', function (): void {
+    expect(is_file(app_path('Filament/Resources/Invoices/Tables/InvoicesTable.php')))->toBeFalse();
 });
-
 test('invoice download urls use the stored file path when present', function (): void {
     $url = app(InvoiceGeneratorService::class)->getInvoiceDownloadUrl(
         'custom/manuals/manual-invoice.pdf',

@@ -263,13 +263,13 @@ When a planner selects `job_order_id` (+ `job_order_component_id` when multi-par
 
 ### Acceptance Criteria (Phase 4)
 
-* \[ \] Selecting a `JobOrder` (+ `JobOrderComponent` for multi-stock jobs) and `Machine` auto-populates `planned_rounds`, `planned_plates`, `planned_waste_sheets`, `planned_quantity`, `planned_setup_minutes`, `planned_run_minutes`, and `planned_minutes`.
+* [x] Selecting a `JobOrder` (+ `JobOrderComponent` for multi-stock jobs) and `Machine` auto-populates `planned_rounds`, `planned_plates`, `planned_waste_sheets`, `planned_quantity`, `planned_setup_minutes`, `planned_run_minutes`, and `planned_minutes`.
 
-* \[ \] A book job can schedule its `Cover` on a 4C press and its `Inner Text` on a 2C press independently in the same weekly `ProductionPlan`.
+* [x] A book job can schedule its `Cover` on a 4C press and its `Inner Text` on a 2C press independently in the same weekly `ProductionPlan`.
 
-* \[ \] Unit tests for `ProductionTimeCalculator` cover 1C/2C/4C presses, double-sided jobs, multi-signature book text components, repeat jobs (`reuse_tooling = true`), and zero-speed edge cases.
+* [x] Unit tests for `ProductionTimeCalculator` cover 1C/2C/4C presses, double-sided jobs, multi-signature book text components, repeat jobs (`reuse_tooling = true`), and zero-speed edge cases.
 
-* \[ \] Weekly capacity bar accurately sums booked minutes per machine and flags overbooking and late-due-date risks.
+* [x] Weekly capacity bar accurately sums booked minutes per machine and flags overbooking and late-due-date risks.
 
 ## Phase 5: Weekly `ProductionReport` (Reflection & Actuals), `Dispatch` Gate & Job Profitability
 

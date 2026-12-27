@@ -21,7 +21,7 @@ class JobOrderComponent extends Model
 
     public function inventoryItem(): BelongsTo
     {
-        return $this->belongsTo(InventoryItem::class)->select(['inventory_items.id', 'inventory_items.name']);
+        return $this->belongsTo(InventoryItem::class)->select(['inventory_items.id', 'inventory_items.name', 'inventory_items.category']);
     }
 
     public function dieline(): BelongsTo

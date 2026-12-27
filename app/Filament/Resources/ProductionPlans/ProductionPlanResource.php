@@ -49,7 +49,7 @@ class ProductionPlanResource extends PermissionResource
 
     public static function getEloquentQuery(): Builder
     {
-        return parent::getEloquentQuery()->with(['machines.items']);
+        return parent::getEloquentQuery()->with(['machines.machine', 'machines.items', 'items']);
     }
 
     public static function getRelations(): array

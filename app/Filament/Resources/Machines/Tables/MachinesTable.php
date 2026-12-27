@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Machines\Tables;
 
+use App\Services\Production\ProductionTimeCalculator;
 use App\Support\Money;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\BulkActionGroup;
@@ -33,6 +34,10 @@ class MachinesTable
                 TextColumn::make('hourly_cost')
                     ->label('Hourly')
                     ->formatStateUsing(fn ($state): string => Money::format($state, 2)),
+                TextColumn::make('weekly_capacity_minutes')
+                    ->label('Weekly Cap.')
+                    ->state(fn ($record): string => ProductionTimeCalculator::formatMinutes((int) ($record->weekly_capacity_minutes ?: 2640)))
+                    ->sortable(),
                 TextColumn::make('baseline_rounds_per_week')
                     ->label('Baseline/Week')
                     ->numeric()

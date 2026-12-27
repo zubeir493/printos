@@ -4,7 +4,9 @@ namespace App\Filament\Resources\ProductionPlans\Tables;
 
 use App\Filament\Resources\ProductionReports\ProductionReportResource;
 use App\Filament\Tables\Filters\DateRangeFilter;
+use App\Models\ProductionPlan;
 use App\Models\ProductionReport;
+use App\Services\Production\ProductionTimeCalculator;
 use Filament\Actions\Action as ActionsAction;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\EditAction as ActionsEditAction;
@@ -32,6 +34,43 @@ class ProductionPlansTable
                         'draft' => 'gray',
                         'approved' => 'success',
                         default => 'gray',
+                    }),
+                TextColumn::make('machines_count')
+                    ->counts('machines')
+                    ->label('Machines'),
+                TextColumn::make('items_count')
+                    ->counts('items')
+                    ->label('Tasks'),
+                TextColumn::make('total_hours')
+                    ->label('Planned Hours')
+                    ->state(fn (ProductionPlan $record): string => ProductionTimeCalculator::formatMinutes((int) $record->items->sum('planned_minutes'))),
+                TextColumn::make('guardrails')
+                    ->label('Status Guardrails')
+                    ->badge()
+                    ->state(function (ProductionPlan $record): string {
+                        $summaries = app(ProductionTimeCalculator::class)->capacitySummary(
+                            $record->machines->pluck('machine')->filter(),
+                            $record->items->map(fn ($item): array => [
+                                'machine_id' => $item->machine_id,
+                                'planned_minutes' => $item->planned_minutes,
+                                'job_order_id' => $item->job_order_id,
+                                'scheduled_date' => $item->scheduled_date,
+                            ]),
+                        );
+                        $overbooked = collect($summaries)->contains('is_overbooked', true);
+                        $lateRisk = collect($summaries)->sum('late_risk_count') > 0;
+
+                        return match (true) {
+                            $overbooked && $lateRisk => 'Overbooked · Late Risk',
+                            $overbooked => 'Overbooked',
+                            $lateRisk => 'Late Risk',
+                            default => 'On Track',
+                        };
+                    })
+                    ->color(fn (string $state): string => match (true) {
+                        str_contains($state, 'Overbooked') => 'danger',
+                        str_contains($state, 'Late Risk') => 'warning',
+                        default => 'success',
                     }),
             ])
             ->filters([

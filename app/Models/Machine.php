@@ -48,7 +48,11 @@ class Machine extends Model
         'baseline_rounds_per_week',
         'operation_type',
         'hourly_cost',
+        'electricity_cost',
+        'supported_materials',
         'production_speed',
+        'weekly_capacity_minutes',
+        'daily_capacity_minutes',
         'setup_time_minutes', 'setup_waste', 'speed_unit', 'costing_configured', 'is_active',
         'color_units', 'perfecting_colors_per_side', 'min_sheet_width_mm', 'min_sheet_height_mm',
         'max_sheet_width_mm', 'max_sheet_height_mm', 'max_print_width_mm', 'max_print_height_mm',
@@ -60,7 +64,11 @@ class Machine extends Model
     {
         return [
             'baseline_rounds_per_week' => 'integer',
+            'weekly_capacity_minutes' => 'integer',
+            'daily_capacity_minutes' => 'integer',
             'hourly_cost' => 'decimal:2',
+            'electricity_cost' => 'decimal:2',
+            'supported_materials' => 'array',
             'production_speed' => 'decimal:2',
             'costing_configured' => 'boolean',
             'is_active' => 'boolean',

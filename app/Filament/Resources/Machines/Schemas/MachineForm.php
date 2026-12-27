@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Machines\Schemas;
 
+use App\Filament\Support\PanelAccess;
 use App\Models\Machine;
 use App\Support\Money;
 use Filament\Forms\Components\Select;
@@ -32,11 +33,26 @@ class MachineForm
                     ->numeric()
                     ->default(0)
                     ->helperText('Expected number of rounds per week for this machine'),
+                TextInput::make('weekly_capacity_minutes')
+                    ->label('Weekly capacity')
+                    ->integer()
+                    ->minValue(1)
+                    ->default(2640)
+                    ->suffix('min')
+                    ->helperText('2,640 min = 44 hrs/week'),
+                TextInput::make('daily_capacity_minutes')
+                    ->label('Daily capacity')
+                    ->integer()
+                    ->minValue(1)
+                    ->default(480)
+                    ->suffix('min')
+                    ->helperText('480 min = 8 hrs/day'),
                 Toggle::make('is_active')->label('Available for estimating')->default(true),
                 Section::make('Costing configuration')
                     ->description('The hourly rate includes equipment, power, crew and shop overhead. Use effective production speed rather than rated maximum speed.')
                     ->schema([
                         TextInput::make('hourly_cost')->label('All-inclusive hourly cost')->numeric()->minValue(0)->default(0)->suffix(fn (): string => Money::suffix()),
+                        TextInput::make('electricity_cost')->label('Electricity cost / hour')->numeric()->minValue(0)->default(0)->suffix(fn (): string => Money::suffix())->visible(fn (): bool => PanelAccess::canSeeMoneyValues()),
                         TextInput::make('production_speed')->label('Effective running speed')->numeric()->minValue(0)->default(0),
                         Select::make('speed_unit')->options(['sheets_per_hour' => 'Sheets / hour', 'products_per_hour' => 'Finished pieces / hour', 'm2_per_hour' => 'm² / hour'])->live(),
                         TextInput::make('setup_time_minutes')->label('Setup time per form / operation')->numeric()->minValue(0)->default(0)->suffix('min'),
@@ -51,6 +67,19 @@ class MachineForm
                     TextInput::make('max_gsm')->numeric()->minValue(0)->suffix('g/m²'),
                     TextInput::make('min_thickness_mm')->label('Minimum caliper')->numeric()->minValue(0)->suffix('mm'),
                     TextInput::make('max_thickness_mm')->label('Maximum caliper')->numeric()->minValue(0)->suffix('mm'),
+                    Select::make('supported_materials')
+                        ->label('Supported substrates')
+                        ->multiple()
+                        ->options([
+                            'paper' => 'Paper',
+                            'board' => 'Board',
+                            'liner' => 'Liner',
+                            'lamination' => 'Lamination',
+                            'foil' => 'Foil',
+                            'coating' => 'Coating',
+                        ])
+                        ->helperText('Leave empty to allow all substrates during production planning.')
+                        ->columnSpanFull(),
                 ])->columns(3)->columnSpanFull()->collapsible(),
                 Section::make('Offset press configuration')->schema([
                     TextInput::make('color_units')->label('Printing units')->integer()->minValue(1)->maxValue(12),

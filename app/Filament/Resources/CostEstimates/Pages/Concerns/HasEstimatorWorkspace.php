@@ -18,9 +18,9 @@ use App\Services\Costing\SheetfedCostCalculator;
 use App\Services\Proformas\ProformaPdfService;
 use App\Services\Proformas\ProformaWorkflowService;
 use Filament\Actions\Action;
+use Filament\Notifications\Notification;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
-use Illuminate\Support\Js;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Computed;
 
@@ -62,7 +62,18 @@ trait HasEstimatorWorkspace
                     $quote = DB::transaction(fn (): Proforma => app(CostEstimateService::class)->createProforma($this->saveForHandoff()));
                     $this->record = $quote->costEstimate;
                     $this->rememberData();
-                    $this->js('window.location.assign('.Js::from(ProformaResource::getUrl('view', ['record' => $quote])).')');
+
+                    Notification::make()
+                        ->title('Proforma ready')
+                        ->body($quote->proforma_number.' has been created and your PDF download is starting.')
+                        ->actions([
+                            Action::make('open_proforma')
+                                ->label('Open Proforma')
+                                ->url(ProformaResource::getUrl('view', ['record' => $quote])),
+                        ])
+                        ->persistent()
+                        ->success()
+                        ->send();
 
                     return app(ProformaPdfService::class)->downloadResponse($quote);
                 }),

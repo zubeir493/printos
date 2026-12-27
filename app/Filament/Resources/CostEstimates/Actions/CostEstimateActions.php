@@ -27,8 +27,11 @@ class CostEstimateActions
             self::edit(),
             self::finalize(),
             self::createProforma(),
-            Action::make('confirmOrder')->label('Confirm & Create Order')
-                ->visible(fn (CostEstimate $record): bool => $record->status === 'finalized' && SalesOrderResource::canCreate())
+            Action::make('confirmOrder')
+                ->label('Confirm & Create Order')
+                ->icon('heroicon-o-shopping-cart')
+                ->color('gray')
+                ->visible(fn (CostEstimate $record): bool => in_array($record->status, ['draft', 'finalized'], true) && SalesOrderResource::canCreate())
                 ->action(function (CostEstimate $record) {
                     Gate::authorize('create', SalesOrder::class);
                     $order = app(ProformaWorkflowService::class)->confirm($record);

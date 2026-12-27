@@ -36,7 +36,7 @@ class SalesOrderPolicy
 
     private function allowed(User $user, string $ability): bool
     {
-        return in_array(Permissions::legacyRole($user), [UserRole::Admin, UserRole::Finance, UserRole::Sales], true)
+        return in_array(Permissions::legacyRole($user), [UserRole::Admin, UserRole::Finance, UserRole::Sales, UserRole::Operations], true)
         && Permissions::allows('sales-orders', $ability, user: $user);
     }
 }

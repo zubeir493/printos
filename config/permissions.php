@@ -669,7 +669,7 @@ return [
                 'assign_designer' => ['operations'],
                 'assign_typist' => ['operations'],
                 'send_to_production' => ['operations'],
-                'reorder' => ['operations'],
+                'reorder' => ['operations', 'sales'],
                 'exportBulk' => ['operations'],
                 'generate_po' => ['operations'],
                 'log_production' => ['operations', 'production'],
@@ -1188,7 +1188,7 @@ return [
             'label' => 'Sales orders',
             'module' => 'sales',
             'description' => 'Create print and stock orders, record receipts and void orders.',
-            'roles' => ['finance', 'retail', 'sales'],
+            'roles' => ['finance', 'operations', 'retail', 'sales'],
             'default_roles' => [
                 'pay' => ['finance'],
                 'payments_create' => ['finance'],

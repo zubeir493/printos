@@ -100,7 +100,7 @@ it('rolls back every line and ticket if the second component insert fails', func
 it('downloads a customer PDF from the edit screen in one action', function (): void {
     $estimate = jobEstimate('LABELS', $this->buyer);
     Livewire::test(EditCostEstimate::class, ['record' => $estimate->id])->callAction('saveAndDownloadProforma')
-        ->assertHasNoFormErrors()->assertFileDownloaded();
+        ->assertHasNoFormErrors()->assertNotified('Proforma ready')->assertFileDownloaded();
     expect(Proforma::sole()->items()->sole()->cost_estimate_id)->toEqual($estimate->id);
 });
 

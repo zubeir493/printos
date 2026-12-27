@@ -774,7 +774,12 @@ class Permissions
             return false;
         }
 
-        if (in_array($group, ['sales-orders', 'cost-estimates', 'payments', 'journal-entries', 'invoices'], true)
+        if (in_array($group, ['sales-orders', 'cost-estimates'], true)
+        && ! in_array(self::legacyRole($user), [UserRole::Admin, UserRole::Finance, UserRole::Sales, UserRole::Operations], true)) {
+            return false;
+        }
+
+        if (in_array($group, ['payments', 'journal-entries', 'invoices'], true)
         && ! in_array(self::legacyRole($user), [UserRole::Admin, UserRole::Finance, UserRole::Sales], true)) {
             return false;
         }

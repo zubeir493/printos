@@ -7,6 +7,7 @@ use App\Filament\Resources\JobOrders\Pages\ListJobOrders;
 use App\Filament\Resources\JobOrders\Pages\ViewJobOrder;
 use App\Filament\Resources\Partners\Pages\ViewPartner;
 use App\Filament\Resources\Partners\RelationManagers\JobOrdersRelationManager;
+use App\Filament\Resources\SalesOrders\Pages\ViewSalesOrder;
 use App\Filament\Resources\SalesOrders\SalesOrderResource;
 use App\Models\Artwork;
 use App\Models\CostEstimate;
@@ -317,3 +318,17 @@ it('hides reorder from shop-floor roles without commercial permissions', functio
             ->assertActionHidden('reorder');
     }
 })->with([UserRole::Production, UserRole::Design, UserRole::Warehouse]);
+
+it('allows operations to access estimates, orders, and reorder while keeping profitability owner-only', function (): void {
+    $job = completedJobFromDemo('LABELS', $this->buyer);
+    $ops = User::factory()->create(['role' => UserRole::Operations]);
+    $this->actingAs($ops);
+
+    expect($ops->can('create', CostEstimate::class))->toBeTrue()
+        ->and($ops->can('create', SalesOrder::class))->toBeTrue()
+        ->and(JobOrderActions::reorder()->record($job)->isVisible())->toBeTrue();
+
+    Livewire::test(ViewSalesOrder::class, ['record' => $job->sales_order_id])
+        ->assertDontSee('Actual Gross Margin')
+        ->assertDontSee('Estimated Cost');
+});

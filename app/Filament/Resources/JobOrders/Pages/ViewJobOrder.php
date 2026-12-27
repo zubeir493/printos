@@ -82,7 +82,7 @@ class ViewJobOrder extends ViewRecord
         $shortcuts = match ((string) $record->status) {
             'design' => [JobOrderWorkflowActions::assignDesigner(), JobOrderWorkflowActions::assignTypist()],
             'production' => [JobOrderWorkflowActions::requestMaterials()],
-            'completed', 'cancelled' => [],
+            'completed', 'cancelled' => [JobOrderActions::reorder()],
             default => [],
         };
         $actions = array_filter([$primary?->color('primary'), ...$shortcuts]);

@@ -81,9 +81,10 @@ it('registers reorder actions where job orders are managed', function (): void {
         ->toContain('public static function make(bool $includeDelete = true): ActionGroup')
         ->toContain('ActionGroup::make(array_filter([')
         ->toContain("Action::make('reorder')")
-        ->toContain('DuplicateJobOrder::class')
+        ->toContain('ReorderService::class')
         ->toContain("in_array((string) \$record->status, ['completed', 'cancelled'], true)")
-        ->toContain("JobOrderResource::getUrl('edit', ['record' => \$duplicate])")
+        ->toContain('createRequoteEstimate')
+        ->toContain('createDirectRepeatOrder')
         ->and(file_get_contents(app_path('Filament/Resources/JobOrders/Tables/JobOrdersTable.php')))
         ->toContain('JobOrderActions::make()')
         ->and(file_get_contents(app_path('Filament/Resources/JobOrders/Pages/EditJobOrder.php')))
@@ -91,5 +92,9 @@ it('registers reorder actions where job orders are managed', function (): void {
         ->not->toContain("Action::make('reorder')")
         ->and(file_get_contents(app_path('Filament/Resources/JobOrders/Pages/ViewJobOrder.php')))
         ->toContain('JobOrderActions::make()')
-        ->not->toContain("Action::make('reorder')");
+        ->toContain('JobOrderActions::reorder()')
+        ->not->toContain("Action::make('reorder')")
+        ->and(file_get_contents(app_path('Filament/Resources/Partners/RelationManagers/JobOrdersRelationManager.php')))
+        ->toContain('Job History / Reorder')
+        ->toContain('JobOrderActions::reorder()');
 });

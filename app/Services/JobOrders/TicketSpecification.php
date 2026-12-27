@@ -3,6 +3,7 @@
 namespace App\Services\JobOrders;
 
 use App\Models\CostEstimate;
+use App\Models\DielineImposition;
 use App\Models\ProformaItem;
 use Illuminate\Support\Arr;
 use Illuminate\Validation\ValidationException;
@@ -43,6 +44,10 @@ class TicketSpecification
                 throw ValidationException::withMessages(['items' => "Missing stock or imposition for {$name}."]);
             }
             $layout = $sheets->first();
+            $componentDielineId = $part['dieline_id'] ?? null;
+            if (! $componentDielineId && filled($part['dieline_imposition_id'] ?? null)) {
+                $componentDielineId = DielineImposition::query()->whereKey($part['dieline_imposition_id'])->value('dieline_id');
+            }
             $parts[] = [
                 'name' => $name, 'inventory_item_id' => $part['material_id'],
                 'flat_width' => $layout['flat_width_mm'] ?? $part['width_mm'] ?? $product['width_mm'] ?? $layout['sheet_width_mm'] ?? null,
@@ -52,6 +57,8 @@ class TicketSpecification
                 'waste_sheets' => $sheets->sum('waste_sheets'),
                 'colors_front' => $part['front_colors'] ?? 0, 'colors_back' => $part['back_colors'] ?? 0,
                 'finishing_steps' => $finishes->filter(fn (array $row): bool => ($row['basis'] ?? 'products') === 'sheets' && ($row['component_role'] ?? 'stock') === $role)->pluck('name')->filter()->values()->all(),
+                'plate_reference' => $part['plate_reference'] ?? null,
+                'dieline_id' => $componentDielineId,
                 'remarks' => $layout['machine_name'] ?? null,
             ];
             $paper[] = ['inventory_item_id' => $part['material_id'], 'required_quantity' => $sheets->sum('parent_sheets'), 'reserve_quantity' => 0];
@@ -61,12 +68,20 @@ class TicketSpecification
             $steps->push(str($product['binding'])->headline()->value().' binding');
         }
 
+        $isRepeat = filled($estimate->parent_job_order_id);
+
         return [
             'job_type' => $estimate->job_type, 'quantity' => $estimate->quantity,
             'size' => isset($product['width_mm'],$product['height_mm']) ? $product['width_mm'].' x '.$product['height_mm'].' mm' : null,
             'components' => $parts, 'paper' => $paper, 'production_due_date' => $estimate->deadline ?? today()->addWeek(),
             'finishing_summary' => $steps->filter()->unique()->values()->all(),
             'services' => Arr::only($product, ['page_count', 'binding', 'shape', 'width_mm', 'height_mm']),
+            'parent_job_order_id' => $estimate->parent_job_order_id,
+            'is_repeat' => $isRepeat,
+            'reuse_tooling' => (bool) $estimate->reuse_tooling,
+            'artwork_id' => $estimate->artwork_id,
+            'dieline_id' => $estimate->dieline_id,
+            'proof_status' => $isRepeat && filled($estimate->artwork_id) ? 'approved' : ($isRepeat ? 'pending' : 'not_required'),
         ];
     }
 }

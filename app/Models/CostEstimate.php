@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\Costing\CostingResult;
 use App\Support\SequentialNumber;
 use Database\Factories\CostEstimateFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -19,6 +20,10 @@ class CostEstimate extends Model
         'estimate_number',
         'job_type',
         'partner_id',
+        'parent_job_order_id',
+        'reuse_tooling',
+        'artwork_id',
+        'dieline_id',
         'description',
         'quantity',
         'deadline',
@@ -38,6 +43,7 @@ class CostEstimate extends Model
         'status',
         'finalized_at',
         'calculation_snapshot',
+        'price_comparison',
         'currency_code',
     ];
 
@@ -46,6 +52,10 @@ class CostEstimate extends Model
         return [
             'id' => 'integer',
             'partner_id' => 'integer',
+            'parent_job_order_id' => 'integer',
+            'reuse_tooling' => 'boolean',
+            'artwork_id' => 'integer',
+            'dieline_id' => 'integer',
             'quantity' => 'integer',
             'deadline' => 'date',
             'services' => 'array',
@@ -61,6 +71,7 @@ class CostEstimate extends Model
             'settings_snapshot' => 'array',
             'finalized_at' => 'datetime',
             'calculation_snapshot' => 'array',
+            'price_comparison' => 'array',
         ];
     }
 
@@ -86,6 +97,21 @@ class CostEstimate extends Model
         return $this->belongsTo(Partner::class);
     }
 
+    public function parentJobOrder(): BelongsTo
+    {
+        return $this->belongsTo(JobOrder::class, 'parent_job_order_id');
+    }
+
+    public function artwork(): BelongsTo
+    {
+        return $this->belongsTo(Artwork::class);
+    }
+
+    public function dieline(): BelongsTo
+    {
+        return $this->belongsTo(Dieline::class);
+    }
+
     public function inputs(): HasMany
     {
         return $this->hasMany(CostEstimateInput::class);
@@ -109,5 +135,62 @@ class CostEstimate extends Model
     public function isEditable(): bool
     {
         return $this->status === 'draft';
+    }
+
+    /**
+     * @return array{
+     *     previous_job_order_number: string,
+     *     previous_unit_price: float|null,
+     *     current_unit_price: float|null,
+     *     material_delta_percent: float|null,
+     *     currency_code: string|null,
+     * }|null
+     */
+    public function priceComparisonSummary(?CostingResult $current = null, ?int $currentQuantity = null): ?array
+    {
+        $comparison = $this->price_comparison;
+
+        if (! $this->parent_job_order_id || ! is_array($comparison)) {
+            return null;
+        }
+
+        $quantity = max(1, $currentQuantity ?? (int) $this->quantity);
+        $previousUnitPrice = isset($comparison['previous_unit_price']) && $comparison['previous_unit_price'] !== null
+            ? (float) $comparison['previous_unit_price']
+            : null;
+        $currentUnitPrice = $current
+            ? ($current->isComplete() ? $current->unitPrice : null)
+            : ((float) $this->unit_price > 0 ? (float) $this->unit_price : null);
+
+        $previousMaterialPerUnit = isset($comparison['previous_material_cost_per_unit'])
+            ? (float) $comparison['previous_material_cost_per_unit']
+            : null;
+
+        $currentLines = $current ? $current->lines : $this->lines->toArray();
+        $materialTotal = 0.0;
+        foreach ($currentLines as $line) {
+            if (($line['category'] ?? null) !== 'Material') {
+                continue;
+            }
+            if (($line['snapshot']['inventory']['category'] ?? null) === 'plate' || str_ends_with((string) ($line['label'] ?? ''), ' · plates')) {
+                continue;
+            }
+            $materialTotal += (float) ($line['total'] ?? 0);
+        }
+        $currentMaterialPerUnit = $quantity > 0 ? $materialTotal / $quantity : 0.0;
+
+        $materialDeltaPercent = null;
+        $estimateReady = $current ? $current->isComplete() : (float) $this->unit_price > 0;
+        if ($estimateReady && $previousMaterialPerUnit !== null && $previousMaterialPerUnit > 0) {
+            $materialDeltaPercent = round((($currentMaterialPerUnit - $previousMaterialPerUnit) / $previousMaterialPerUnit) * 100, 2);
+        }
+
+        return [
+            'previous_job_order_number' => (string) ($comparison['previous_job_order_number'] ?? ''),
+            'previous_unit_price' => $previousUnitPrice,
+            'current_unit_price' => $currentUnitPrice,
+            'material_delta_percent' => $materialDeltaPercent,
+            'currency_code' => $current?->settingsSnapshot['currency_code'] ?? $comparison['currency_code'] ?? $this->currency_code,
+        ];
     }
 }

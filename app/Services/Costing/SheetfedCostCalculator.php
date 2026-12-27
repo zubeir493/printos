@@ -29,6 +29,7 @@ class SheetfedCostCalculator implements CostingCalculator
         $commercial = $services['commercial'] ?? [];
         $quantity = (int) ($data['quantity'] ?? 0);
         $type = $data['job_type'] ?? '';
+        $reuseTooling = (bool) ($data['reuse_tooling'] ?? false);
         $product['family'] = $type;
         $context = ['diagnostics' => [], 'warnings' => [], 'lines' => [], 'operations' => [], 'layouts' => []];
         $itemIds = collect($components)->flatMap(fn (array $row): array => [$row['material_id'] ?? null, $row['ink_item_id'] ?? null, $row['plate_item_id'] ?? null])
@@ -71,7 +72,7 @@ class SheetfedCostCalculator implements CostingCalculator
         }
         foreach (array_values($components) as $index => $component) {
             $component['component_index'] = $index;
-            $this->component($component, $product, $requiredProducts, $type, $items, $machines, $finishing, $context);
+            $this->component($component, $product, $requiredProducts, $type, $items, $machines, $finishing, $context, $reuseTooling);
         }
         foreach ($consumables as $row) {
             $item = $items->get($row['material_id'] ?? null);
@@ -106,7 +107,13 @@ class SheetfedCostCalculator implements CostingCalculator
             } elseif (in_array($basis, ['sheets', 'm2'], true) && $targetLayouts->isEmpty()) {
                 $context['diagnostics'][] = "{$label}: the consumption basis refers to a missing component layout.";
             }
-            $this->materialLine($label, $item, $coefficient * $multiplier, $row, $context, ['consumption_basis' => $basis, 'component_role' => $componentRole, 'operation_machine_id' => $row['operation_machine_id'] ?? null]);
+            $consumableSpec = $row;
+            $consumableSnapshot = ['consumption_basis' => $basis, 'component_role' => $componentRole, 'operation_machine_id' => $row['operation_machine_id'] ?? null];
+            if ($reuseTooling && $item?->category === 'die') {
+                $consumableSpec = [...$row, 'unit_cost_override' => 0, 'override_reason' => 'Reused tooling'];
+                $consumableSnapshot['cost_source'] = 'reuse_tooling';
+            }
+            $this->materialLine($label, $item, $coefficient * $multiplier, $consumableSpec, $context, $consumableSnapshot);
         }
 
         $context['diagnostics'] = array_values(array_unique($context['diagnostics']));
@@ -153,7 +160,7 @@ class SheetfedCostCalculator implements CostingCalculator
         return $imposition ? array_values(array_filter($layouts, fn (array $layout): bool => $layout['sheet_width_mm'] === (float) $imposition->paper_width && $layout['sheet_height_mm'] === (float) $imposition->paper_height)) : $layouts;
     }
 
-    private function component(array $component, array $product, int $products, string $type, Collection $items, Collection $machines, array $finishing, array &$context): void
+    private function component(array $component, array $product, int $products, string $type, Collection $items, Collection $machines, array $finishing, array &$context, bool $reuseTooling = false): void
     {
         $role = (string) ($component['role'] ?? 'stock');
         $label = (string) ($component['name'] ?? str($role)->headline()->value());
@@ -277,13 +284,17 @@ class SheetfedCostCalculator implements CostingCalculator
                 'alternatives' => array_slice($candidates, 0, 8),
             ];
             if ($printed) {
-                if ($items->get($component['plate_item_id'] ?? null)?->category !== 'plate') {
+                $plateItem = $items->get($component['plate_item_id'] ?? null);
+                if ($plateItem?->category !== 'plate') {
                     $context['diagnostics'][] = "{$label}: select a printing plate from the plate inventory category.";
                 }
-                $this->materialLine("{$label} · plates", $items->get($component['plate_item_id'] ?? null), $press['plates'], [
-                    'unit_cost_override' => $component['plate_cost_override'] ?? null,
-                    'override_reason' => $component['plate_override_reason'] ?? null,
-                ], $context);
+                $plateSpec = $reuseTooling
+                    ? ['unit_cost_override' => 0, 'override_reason' => 'Reused tooling']
+                    : [
+                        'unit_cost_override' => $component['plate_cost_override'] ?? null,
+                        'override_reason' => $component['plate_override_reason'] ?? null,
+                    ];
+                $this->materialLine("{$label} · plates", $plateItem, $press['plates'], $plateSpec, $context, $reuseTooling ? ['cost_source' => 'reuse_tooling'] : []);
                 $ink = $items->get($component['ink_item_id'] ?? null);
                 $coverage = (float) ($component['ink_coverage_percent'] ?? 0);
                 $gramsPerM2 = (float) ($component['ink_grams_per_m2'] ?? $ink?->consumption_grams_per_m2 ?? 0);

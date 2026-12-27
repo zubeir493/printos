@@ -71,6 +71,8 @@ class PackageCostCalculator implements CostingCalculator
             $this->line('Finishing', 'Manual finishing', $quantity, 'pcs', (float) ($defaults['manual_finishing_unit_cost'] ?? 0.05)),
         ];
 
+        $lines = $this->applyToolingReuse($lines, (bool) ($data['reuse_tooling'] ?? false));
+
         return $this->commercialTotals($lines, $quantity, $commercial, $settings);
     }
 }

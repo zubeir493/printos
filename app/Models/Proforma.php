@@ -130,7 +130,17 @@ class Proforma extends Model
 
     public function isEstimateBundle(): bool
     {
-        return filled($this->cost_estimate_id) || ($this->exists && $this->items()->whereNotNull('cost_estimate_id')->exists());
+        if (filled($this->cost_estimate_id)) {
+            return true;
+        }
+
+        if (! $this->exists) {
+            return false;
+        }
+
+        return $this->relationLoaded('items')
+            ? $this->items->contains(fn (ProformaItem $item): bool => filled($item->cost_estimate_id))
+            : $this->items()->whereNotNull('cost_estimate_id')->exists();
     }
 
     public function recalculateTotals(): void

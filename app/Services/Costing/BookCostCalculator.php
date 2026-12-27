@@ -106,7 +106,9 @@ class BookCostCalculator implements CostingCalculator
             'discount_percent' => $commercial['discount_percent'] ?? 0,
         ];
 
-        return $this->commercialTotals([...$materialLines, ...$labourLines], $quantity, $commercial, $settings);
+        $lines = $this->applyToolingReuse([...$materialLines, ...$labourLines], (bool) ($data['reuse_tooling'] ?? false));
+
+        return $this->commercialTotals($lines, $quantity, $commercial, $settings);
     }
 
     private function truthy(mixed $value): bool

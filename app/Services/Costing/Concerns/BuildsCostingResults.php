@@ -21,6 +21,25 @@ trait BuildsCostingResults
         ];
     }
 
+    protected function applyToolingReuse(array $lines, bool $reuseTooling): array
+    {
+        if (! $reuseTooling) {
+            return $lines;
+        }
+
+        return array_map(function (array $line): array {
+            if (! in_array($line['category'] ?? null, ['Plate', 'Die', 'Tooling'], true)) {
+                return $line;
+            }
+
+            $line['unit_cost'] = 0.0;
+            $line['total'] = 0.0;
+            $line['snapshot'] = [...($line['snapshot'] ?? []), 'cost_source' => 'reuse_tooling', 'override_reason' => 'Reused tooling'];
+
+            return $line;
+        }, $lines);
+    }
+
     protected function commercialTotals(array $lines, int $quantity, array $commercial, Setting $settings): CostingResult
     {
         $subtotal = (float) collect($lines)->sum('total');

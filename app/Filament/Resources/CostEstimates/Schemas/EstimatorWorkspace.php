@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\CostEstimates\Schemas;
 
 use App\Filament\Forms\Components\MinimalRepeater;
+use App\Models\CostEstimate;
 use App\Models\Partner;
 use App\Services\Costing\EstimatorRecipe;
 use App\Services\Costing\EstimatorRequestContext;
@@ -78,6 +79,7 @@ class EstimatorWorkspace
     {
         return [
             TextInput::make('name')->label('Part name')->maxLength(95),
+            TextInput::make('plate_reference')->label('Plate reference')->maxLength(80),
             self::number('pages', 'Part pages (inserts and covers)', 1)->integer()->maxValue(65535),
             Toggle::make('product_review_confirmed')->label('Keep this component for the selected product')->default(true),
             self::number('units_per_product', 'Pieces / finished product', 0.000001)->default(1),
@@ -126,7 +128,7 @@ class EstimatorWorkspace
     {
         return array_map(function (string $name): Hidden {
             $rules = match (true) {
-                $name === 'name', str_ends_with($name, '_reason') => ['nullable', 'string', 'max:255'],
+                $name === 'name', $name === 'plate_reference', str_ends_with($name, '_reason') => ['nullable', 'string', 'max:255'],
                 str_ends_with($name, '_confirmed') => ['nullable', 'boolean'],
                 str_ends_with($name, '_id') => ['nullable', 'integer', 'min:1'],
                 $name === 'units_per_product' => ['nullable', 'numeric', 'gt:0', 'max:1000'],
@@ -143,12 +145,21 @@ class EstimatorWorkspace
         return [
             Group::make()->schema([
                 Hidden::make('services.costing_version')->default('sheetfed-v2'),
+                View::make('filament.resources.cost-estimates.price-comparison-banner')
+                    ->visible(fn (?CostEstimate $record): bool => filled($record?->parent_job_order_id) && filled($record?->price_comparison))
+                    ->columnSpanFull(),
                 Section::make('Product details')->key('specifications')->id('estimate-specifications')->compact()->columnSpanFull()->schema([
                     Group::make()->schema([
                         Select::make('template')->label('Quick preset')->placeholder('Custom dimensions')
                             ->options(['label' => 'Label · 60 × 40 mm', 'carton' => 'Carton · 120 × 80 mm', 'perfect' => 'A5 · perfect bound', 'saddle' => 'A5 · saddle stitched'])
                             ->dehydrated(false)->live()->columnSpanFull()
                             ->afterStateUpdated(fn (Component $livewire, ?string $state) => $livewire->applyPrintPreset($state)),
+                        Toggle::make('reuse_tooling')
+                            ->label('Reuse existing tooling (zero plate & die setup cost)')
+                            ->visible(fn (?CostEstimate $record): bool => filled($record?->parent_job_order_id))
+                            ->live()
+                            ->afterStateUpdated(fn (Component $livewire) => $livewire->clearEstimatorPreview())
+                            ->columnSpanFull(),
                         TextInput::make('description')->label('Product name')->required()->maxLength(255)->columnSpan(2),
                         Select::make('job_type')->label('Product family')->options(['books' => 'Books', 'labels' => 'Labels', 'packages' => 'Folding cartons', 'stickers' => 'Stickers'])->default('labels')->required()->live()
                             ->afterStateUpdated(fn (Component $livewire, ?string $state) => $livewire->applyEstimatorTemplate($state ?? 'labels')),
@@ -249,7 +260,7 @@ class EstimatorWorkspace
         $resetLayout = fn (Set $set) => $set('layout_confirmed', false);
 
         return [
-            ...self::hiddenFields(['name', 'product_review_confirmed', 'pages', 'units_per_product', 'bleed_mm', 'gap_mm', 'page_gap_mm', 'precut_machine_id', 'material_waste_percent', 'unit_cost_override', 'override_reason', 'plate_cost_override', 'plate_override_reason', 'ink_grams_per_m2', 'dieline_imposition_id', 'blank_dimensions_confirmed', ...self::MACHINE_OVERRIDE_FIELDS]),
+            ...self::hiddenFields(['name', 'plate_reference', 'dieline_id', 'product_review_confirmed', 'pages', 'units_per_product', 'bleed_mm', 'gap_mm', 'page_gap_mm', 'precut_machine_id', 'material_waste_percent', 'unit_cost_override', 'override_reason', 'plate_cost_override', 'plate_override_reason', 'ink_grams_per_m2', 'dieline_imposition_id', 'blank_dimensions_confirmed', ...self::MACHINE_OVERRIDE_FIELDS]),
             Select::make('role')->options(self::ROLES)->default('stock')->live()->afterStateUpdated($resetLayout),
             Select::make('material_id')->label('Paper / board')->options(fn (): array => self::sources()->materialOptions(['paper', 'board']))->searchable()->live()->afterStateUpdated($resetLayout),
             Select::make('machine_id')->label('Press / layout machine')->options(fn (): array => self::sources()->machineOptions(['printing', 'cutting']))->searchable()->live()->afterStateUpdated($resetLayout),

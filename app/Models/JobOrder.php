@@ -126,6 +126,7 @@ class JobOrder extends Model
             'uses_production_ticket' => 'boolean',
             'production_due_date' => 'date', 'proof_due_date' => 'date',
             'cost_estimate_id' => 'integer', 'production_warehouse_id' => 'integer',
+            'parent_job_order_id' => 'integer', 'artwork_id' => 'integer', 'dieline_id' => 'integer',
             'recorded_output_quantity' => 'integer',
             'stock_received_at' => 'datetime',
             'services' => 'json',
@@ -197,6 +198,26 @@ class JobOrder extends Model
     public function salesOrderItem(): BelongsTo
     {
         return $this->belongsTo(SalesOrderItem::class);
+    }
+
+    public function parentJobOrder(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'parent_job_order_id');
+    }
+
+    public function reorders(): HasMany
+    {
+        return $this->hasMany(self::class, 'parent_job_order_id');
+    }
+
+    public function artwork(): BelongsTo
+    {
+        return $this->belongsTo(Artwork::class);
+    }
+
+    public function dieline(): BelongsTo
+    {
+        return $this->belongsTo(Dieline::class);
     }
 
     public function components(): HasMany

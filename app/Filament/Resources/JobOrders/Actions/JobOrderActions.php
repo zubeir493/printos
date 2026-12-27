@@ -2,26 +2,35 @@
 
 namespace App\Filament\Resources\JobOrders\Actions;
 
+use App\Filament\Resources\CostEstimates\CostEstimateResource;
 use App\Filament\Resources\JobOrders\JobOrderResource;
+use App\Filament\Resources\SalesOrders\SalesOrderResource;
 use App\Filament\Support\MaterialRequestActionForms;
 use App\Filament\Support\PanelAccess;
+use App\Models\CostEstimate;
 use App\Models\InventoryItem;
 use App\Models\JobOrder;
-use App\Services\JobOrders\DuplicateJobOrder;
+use App\Models\SalesOrder;
 use App\Services\JobOrders\JobOrderWorkflow;
+use App\Services\JobOrders\ReorderService;
 use App\Services\MaterialIssueService;
 use App\Services\ReturnJobMaterials;
+use App\Support\Money;
 use App\Support\Permissions;
 use App\Support\WarehouseAccess;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\DeleteAction;
+use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Hidden;
+use Filament\Forms\Components\Radio;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
+use Filament\Schemas\Components\Utilities\Get;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
@@ -61,26 +70,116 @@ class JobOrderActions
 
     public static function reorder(): Action
     {
-        return Action::make('reorder')->authorize(fn ($record): bool => Gate::allows('create', JobOrder::class))
-            ->label('Reorder')
-            ->icon('heroicon-o-document-duplicate')
-            ->color('gray')
-            ->visible(fn ($record = null): bool => is_object($record)
+        $canRequote = fn (): bool => Gate::allows('create', CostEstimate::class);
+        $canRepeatDirect = fn (): bool => Gate::allows('create', SalesOrder::class) && Gate::allows('create', JobOrder::class);
+
+        return Action::make('reorder')
+            ->authorize(fn (JobOrder $record): bool => filled($record->partner_id)
                 && Permissions::allows('job-orders', 'reorder', PanelAccess::legacyRoleIs('admin', 'operations'))
+                && ($canRequote() || $canRepeatDirect()))
+            ->label('Reorder')
+            ->icon('heroicon-o-arrow-path')
+            ->color('gray')
+            ->visible(fn ($record = null): bool => $record instanceof JobOrder
+                && filled($record->partner_id)
+                && Permissions::allows('job-orders', 'reorder', PanelAccess::legacyRoleIs('admin', 'operations'))
+                && ($canRequote() || $canRepeatDirect())
                 && in_array((string) $record->status, ['completed', 'cancelled'], true))
-            ->requiresConfirmation()
-            ->modalHeading('Reorder this job order?')
-            ->modalDescription('This creates a new draft job order with the same specifications and current dates.')
-            ->action(function ($record) {
-                $duplicate = app(DuplicateJobOrder::class)->handle($record);
+            ->modalHeading(fn (JobOrder $record): string => 'Reorder '.$record->job_order_number)
+            ->modalDescription('Re-quote with live material and machine prices, or place a direct repeat order.')
+            ->modalSubmitActionLabel('Create Reorder')
+            ->schema(fn (JobOrder $record): array => [
+                Radio::make('mode')
+                    ->label('Reorder mode')
+                    ->options(array_filter([
+                        'requote' => $canRequote() ? 'Re-Quote (Edit Qty / Update Prices)' : null,
+                        'direct' => $canRepeatDirect() ? 'Direct Repeat Order' : null,
+                    ]))
+                    ->default($canRequote() ? 'requote' : 'direct')
+                    ->live()
+                    ->required(),
+                TextInput::make('quantity')
+                    ->label('Quantity')
+                    ->integer()
+                    ->minValue(1)
+                    ->default((int) $record->quantity)
+                    ->required(),
+                Toggle::make('reuse_tooling')
+                    ->label('Reuse existing plates / dies (zero tooling setup cost)')
+                    ->default(app(ReorderService::class)->hasReusableTooling($record)),
+                Radio::make('pricing_mode')
+                    ->label('Pricing')
+                    ->options(array_filter([
+                        'recalculated' => filled($record->cost_estimate_id) ? 'Recalculated (live material & machine prices)' : null,
+                        'last_agreed' => 'Last agreed price',
+                    ]))
+                    ->descriptions(array_filter([
+                        'last_agreed' => PanelAccess::canSeeMoneyValues() && filled($record->salesOrderItem?->unit_price ?? $record->costEstimate?->unit_price)
+                            ? 'Last unit price: '.Money::format((float) ($record->salesOrderItem?->unit_price ?? $record->costEstimate?->unit_price), 4)
+                            : null,
+                    ]))
+                    ->default(filled($record->cost_estimate_id) ? 'recalculated' : 'last_agreed')
+                    ->visible(fn (Get $get): bool => $get('mode') === 'direct')
+                    ->required(fn (Get $get): bool => $get('mode') === 'direct'),
+                Toggle::make('artwork_unchanged')
+                    ->label('Artwork unchanged (mark proof approved)')
+                    ->default(true)
+                    ->visible(fn (Get $get): bool => $get('mode') === 'direct'),
+                DatePicker::make('promised_delivery_date')
+                    ->label('Promised delivery date')
+                    ->default(today()->addWeek())
+                    ->visible(fn (Get $get): bool => $get('mode') === 'direct')
+                    ->required(fn (Get $get): bool => $get('mode') === 'direct'),
+            ])
+            ->action(function (JobOrder $record, array $data) {
+                $service = app(ReorderService::class);
 
-                Notification::make()
-                    ->title('Job order duplicated')
-                    ->body("Created {$duplicate->job_order_number}.")
-                    ->success()
-                    ->send();
+                try {
+                    if (($data['mode'] ?? 'requote') === 'direct') {
+                        Gate::authorize('create', SalesOrder::class);
+                        Gate::authorize('create', JobOrder::class);
 
-                return redirect(JobOrderResource::getUrl('edit', ['record' => $duplicate]));
+                        $order = $service->createDirectRepeatOrder($record, [
+                            'pricing_mode' => $data['pricing_mode'] ?? 'last_agreed',
+                            'quantity' => (int) ($data['quantity'] ?? $record->quantity),
+                            'reuse_tooling' => (bool) ($data['reuse_tooling'] ?? false),
+                            'artwork_unchanged' => (bool) ($data['artwork_unchanged'] ?? true),
+                            'promised_delivery_date' => $data['promised_delivery_date'] ?? today()->addWeek(),
+                        ]);
+
+                        Notification::make()
+                            ->title('Repeat order created')
+                            ->body("Created {$order->order_number} from {$record->job_order_number}.")
+                            ->success()
+                            ->send();
+
+                        return redirect(SalesOrderResource::getUrl('view', ['record' => $order]));
+                    }
+
+                    Gate::authorize('create', CostEstimate::class);
+
+                    $estimate = $service->createRequoteEstimate($record, [
+                        'quantity' => (int) ($data['quantity'] ?? $record->quantity),
+                        'reuse_tooling' => (bool) ($data['reuse_tooling'] ?? false),
+                    ]);
+
+                    Notification::make()
+                        ->title('Re-quote estimate created')
+                        ->body("Created {$estimate->estimate_number} with live material and machine prices.")
+                        ->success()
+                        ->send();
+
+                    return redirect(CostEstimateResource::getUrl('edit', ['record' => $estimate]));
+                } catch (ValidationException $exception) {
+                    Notification::make()
+                        ->title('Reorder could not be created')
+                        ->body(collect($exception->errors())->flatten()->implode(' '))
+                        ->danger()
+                        ->persistent()
+                        ->send();
+
+                    return null;
+                }
             });
     }
 

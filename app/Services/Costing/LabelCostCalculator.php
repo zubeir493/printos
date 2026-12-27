@@ -66,6 +66,8 @@ class LabelCostCalculator implements CostingCalculator
             $this->line('Finishing', 'Lamination', $paperQuantity, $laminationItem?->unit ?? 'unit', $this->itemCost($laminationItem), $laminationItem),
         ];
 
+        $lines = $this->applyToolingReuse($lines, (bool) ($data['reuse_tooling'] ?? false));
+
         return $this->commercialTotals($lines, $quantity, $commercial, $settings);
     }
 

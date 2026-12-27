@@ -2,7 +2,9 @@
 
 namespace App\Filament\Resources\Partners\RelationManagers;
 
+use App\Filament\Resources\JobOrders\Actions\JobOrderActions;
 use App\Filament\Resources\JobOrders\JobOrderResource;
+use App\Filament\Support\PanelAccess;
 use App\Filament\Tables\Filters\DateRangeFilter;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\AssociateAction;
@@ -13,6 +15,7 @@ use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\DissociateAction;
 use Filament\Actions\DissociateBulkAction;
 use Filament\Actions\EditAction;
+use Filament\Actions\ViewAction;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
@@ -20,10 +23,13 @@ use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 
 class JobOrdersRelationManager extends RelationManager
 {
     protected static string $relationship = 'JobOrders';
+
+    protected static ?string $title = 'Job History / Reorder';
 
     public function form(Schema $schema): Schema
     {
@@ -48,12 +54,27 @@ class JobOrdersRelationManager extends RelationManager
     public function table(Table $table): Table
     {
         return $table
-            ->recordTitleAttribute('title')
+            ->modifyQueryUsing(fn (Builder $query): Builder => $query
+                ->with(['components', ...(PanelAccess::canSeeMoneyValues() ? ['salesOrderItem:id,unit_price', 'costEstimate:id,unit_price'] : [])])
+                ->withCount('components'))
+            ->recordTitleAttribute('job_order_number')
             ->columns([
                 TextColumn::make('job_order_number')
+                    ->label('Job Ticket')
+                    ->description(fn ($record): ?string => $record->is_repeat ? 'Repeat job' : null)
+                    ->searchable()
+                    ->weight('bold'),
+                TextColumn::make('name')
+                    ->label('Work Item')
                     ->searchable(),
                 TextColumn::make('job_type')
+                    ->badge()
+                    ->formatStateUsing(fn (?string $state): string => str((string) $state)->headline()->value())
                     ->searchable(),
+                TextColumn::make('quantity')
+                    ->numeric(),
+                TextColumn::make('components_count')
+                    ->label('Parts'),
                 TextColumn::make('submission_date')
                     ->date()
                     ->sortable(),
@@ -76,7 +97,10 @@ class JobOrdersRelationManager extends RelationManager
                 AssociateAction::make(),
             ])
             ->recordActions([
+                JobOrderActions::reorder(),
                 ActionGroup::make([
+                    ViewAction::make()
+                        ->url(fn ($record): string => JobOrderResource::getUrl('view', ['record' => $record])),
                     EditAction::make()
                         ->url(fn ($record): string => JobOrderResource::getUrl('edit', ['record' => $record])),
                     DissociateAction::make(),

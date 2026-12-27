@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\CostEstimates\Schemas;
 
 use App\Filament\Support\PanelAccess;
+use App\Models\CostEstimate;
 use App\Services\Costing\CostingRegistry;
 use App\Services\Costing\CostingResult;
 use App\Support\Money;
@@ -10,9 +11,11 @@ use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
 use Filament\Schemas\Components\Group;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
 use Illuminate\Support\HtmlString;
 use Illuminate\Support\Number;
@@ -33,7 +36,9 @@ class CostEstimateForm
         return [
             Group::make()
                 ->schema([
-
+                    View::make('filament.resources.cost-estimates.price-comparison-banner')
+                        ->visible(fn (?CostEstimate $record): bool => filled($record?->parent_job_order_id) && filled($record?->price_comparison))
+                        ->columnSpanFull(),
                     self::jobStep(),
                     ...BookCostingWizardSchema::steps(),
                     ...LabelCostingWizardSchema::steps(),
@@ -96,6 +101,11 @@ class CostEstimateForm
                     ->label('Customer')
                     ->relationship('partner', 'name', modifyQueryUsing: fn ($query) => $query->where('is_customer', true))
                     ->searchable(),
+                Toggle::make('reuse_tooling')
+                    ->label('Reuse existing tooling (zero plate & die setup cost)')
+                    ->visible(fn (?CostEstimate $record): bool => filled($record?->parent_job_order_id))
+                    ->live()
+                    ->columnSpanFull(),
                 TextInput::make('description')
                     ->label('Product Name')
                     ->required()
@@ -126,6 +136,7 @@ class CostEstimateForm
             ->calculate([
                 'quantity' => (int) ($get('quantity') ?: 1),
                 'job_type' => (string) ($get('job_type') ?: 'labels'),
+                'reuse_tooling' => (bool) $get('reuse_tooling'),
                 'services' => $get('services') ?? [],
             ]);
     }

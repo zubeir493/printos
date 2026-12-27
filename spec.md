@@ -196,11 +196,11 @@
 
 ### Acceptance Criteria (Phase 3)
 
-* \[ \] Re-Quote Reorder recalculates costs across all components using live `InventoryItem` prices and zeroes tooling setup cost when `reuse_tooling` is toggled on.
+* [x] Re-Quote Reorder recalculates costs across all components using live `InventoryItem` prices and zeroes tooling setup cost when `reuse_tooling` is toggled on.
 
-* \[ \] Direct Repeat Order creates a linked `SalesOrder` + `JobOrder` + `JobOrderComponent`s with `parent_job_order_id`, `artwork_id`, and `dieline_id` preserved.
+* [x] Direct Repeat Order creates a linked `SalesOrder` + `JobOrder` + `JobOrderComponent`s with `parent_job_order_id`, `artwork_id`, and `dieline_id` preserved.
 
-* \[ \] Pest tests verify live price recalculation when any component's paper price changes between original order and reorder.
+* [x] Pest tests verify live price recalculation when any component's paper price changes between original order and reorder.
 
 ## Phase 4: Automated Weekly `ProductionPlan` (Time, Passes, Waste & Capacity Engine)
 

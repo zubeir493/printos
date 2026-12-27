@@ -157,9 +157,32 @@ trait HasEstimatorWorkspace
         $this->clearEstimatorPreview();
     }
 
-    private function clearEstimatorPreview(): void
+    public function clearEstimatorPreview(): void
     {
-        unset($this->estimatorResult, $this->estimatorComparisons);
+        unset($this->estimatorResult, $this->estimatorComparisons, $this->priceComparison);
+    }
+
+    /**
+     * @return array{
+     *     previous_job_order_number: string,
+     *     previous_unit_price: float|null,
+     *     current_unit_price: float|null,
+     *     material_delta_percent: float|null,
+     *     currency_code: string|null,
+     * }|null
+     */
+    #[Computed]
+    public function priceComparison(): ?array
+    {
+        $record = $this->record ?? null;
+        if (! $record instanceof CostEstimate || ! $record->parent_job_order_id) {
+            return null;
+        }
+
+        $quantity = isset($this->data['quantity']) ? (int) $this->data['quantity'] : null;
+        $current = $record->formula_version === 'sheetfed-v2' ? $this->estimatorResult : null;
+
+        return $record->priceComparisonSummary($current, $quantity);
     }
 
     public function estimatorIssueTarget(string $message): string

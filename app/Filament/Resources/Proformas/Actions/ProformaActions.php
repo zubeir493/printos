@@ -28,7 +28,10 @@ class ProformaActions
             Action::make('view_order')->label('View Order')->visible(fn (Proforma $record): bool => $record->salesOrder()->exists() && SalesOrderResource::canViewAny())
                 ->url(fn (Proforma $record): ?string => $record->salesOrder ? SalesOrderResource::getUrl('view', ['record' => $record->salesOrder]) : null),
             Action::make('reject')->label('Reject')->requiresConfirmation()->visible(fn (Proforma $record): bool => auth()->user()?->can('create', Proforma::class) && in_array($record->status, ['draft', 'sent'], true))
-                ->action(fn (Proforma $record) => $record->newQuery()->whereKey($record->id)->whereIn('status', ['draft', 'sent'])->update(['status' => 'rejected'])),
+                ->action(function (Proforma $record): void {
+                    Gate::authorize('create', Proforma::class);
+                    $record->newQuery()->whereKey($record->id)->whereIn('status', ['draft', 'sent'])->update(['status' => 'rejected']);
+                }),
             self::edit(),
             $includeDelete ? self::delete() : null,
         ]));
@@ -74,8 +77,11 @@ class ProformaActions
     public static function approve(): Action
     {
         return Action::make('approve')->label('Mark as sent')->color('gray')
-            ->visible(fn (Proforma $record): bool => auth()->user()?->can('create', Proforma::class) && $record->status === 'draft' && ! $record->expiry_date->isBefore(today()))
-            ->action(fn (Proforma $record) => Proforma::whereKey($record->id)->where('status', 'draft')->update(['status' => 'sent']));
+            ->visible(fn (Proforma $record): bool => auth()->user()?->can('create', Proforma::class) && $record->status === 'draft' && ! $record->expiry_date?->isBefore(today()))
+            ->action(function (Proforma $record): void {
+                Gate::authorize('create', Proforma::class);
+                Proforma::whereKey($record->id)->where('status', 'draft')->update(['status' => 'sent']);
+            });
     }
 
     public static function createJobOrder(): Action

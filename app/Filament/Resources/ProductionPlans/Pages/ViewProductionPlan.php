@@ -5,6 +5,7 @@ namespace App\Filament\Resources\ProductionPlans\Pages;
 use App\Filament\Resources\ProductionPlans\ProductionPlanResource;
 use App\Filament\Resources\ProductionReports\ProductionReportResource;
 use App\Models\ProductionReport;
+use App\Services\Production\ProductionReportWorkflowService;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\EditAction;
@@ -23,42 +24,31 @@ class ViewProductionPlan extends ViewRecord
                     ->label('Approve Plan')
                     ->icon('heroicon-o-check-circle')
                     ->color('gray')
+                    ->visible(fn ($record): bool => $record?->status === 'draft')
                     ->requiresConfirmation()
-                    ->action(function ($record) {
+                    ->action(function ($record): void {
                         $record->update(['status' => 'approved']);
+                        $report = app(ProductionReportWorkflowService::class)->generateFromPlan($record);
                         $this->record->refresh();
 
                         Notification::make()
                             ->title('Production plan approved')
+                            ->body('Weekly report pre-filled from this plan.')
+                            ->actions([
+                                Action::make('open_report')
+                                    ->label('Open Weekly Report')
+                                    ->url(ProductionReportResource::getUrl('edit', ['record' => $report])),
+                            ])
                             ->success()
                             ->send();
                     }),
                 Action::make('report_week')
-                    ->label('Report Week')
+                    ->label('Generate Weekly Report')
                     ->icon('heroicon-o-clipboard-document-check')
                     ->color('gray')
-                    ->visible(fn ($record) => $record !== null && ! ProductionReport::where('production_plan_id', $record->id)->exists())
-                    ->action(function ($record) {
-                        $report = ProductionReport::create([
-                            'production_plan_id' => $record->id,
-                            'status' => 'draft',
-                        ]);
-
-                        foreach ($record->machines as $planMachine) {
-                            $reportMachine = $report->machines()->create([
-                                'production_plan_machine_id' => $planMachine->id,
-                            ]);
-
-                            foreach ($planMachine->items as $item) {
-                                $reportMachine->items()->create([
-                                    'production_plan_item_id' => $item->id,
-                                    'date' => now(),
-                                    'actual_quantity' => $item->planned_quantity,
-                                    'plates_used' => $item->planned_plates,
-                                    'rounds' => $item->planned_rounds,
-                                ]);
-                            }
-                        }
+                    ->visible(fn ($record): bool => $record !== null && $record->status === 'approved' && ! ProductionReport::where('production_plan_id', $record->id)->exists())
+                    ->action(function ($record): void {
+                        $report = app(ProductionReportWorkflowService::class)->generateFromPlan($record);
 
                         Notification::make()
                             ->title('Production report generated')

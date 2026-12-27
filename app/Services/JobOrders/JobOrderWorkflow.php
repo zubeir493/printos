@@ -21,6 +21,7 @@ class JobOrderWorkflow
                 $action = match ($status) {
                     'design' => 'activate',
                     'production' => 'send_to_production',
+                    'ready_for_dispatch' => 'complete',
                     'completed' => 'complete',
                     'cancelled' => 'cancel_job_order',
                     default => null,

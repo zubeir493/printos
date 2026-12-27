@@ -238,7 +238,7 @@ class JobOrderActions
             ->icon('heroicon-o-check-circle')
             ->color('gray')
             ->visible(fn ($record = null): bool => is_object($record)
-                && (string) $record->status === 'production'
+                && in_array((string) $record->status, ['production', 'ready_for_dispatch'], true)
                 && $record->canComplete())
             ->requiresConfirmation()
             ->modalHeading('Complete Job Order')
@@ -256,7 +256,7 @@ class JobOrderActions
             ->icon('heroicon-o-x-circle')
             ->color('gray')
             ->visible(fn ($record = null): bool => is_object($record)
-                && in_array((string) $record->status, ['design', 'production'], true))
+                && in_array((string) $record->status, ['design', 'production', 'ready_for_dispatch'], true))
             ->form([
                 Textarea::make('cancel_reason')
                     ->label('Reason for cancellation')

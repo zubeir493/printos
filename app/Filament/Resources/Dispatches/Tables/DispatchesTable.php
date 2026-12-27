@@ -4,6 +4,8 @@ namespace App\Filament\Resources\Dispatches\Tables;
 
 use App\Filament\Resources\Dispatches\Actions\DispatchActions;
 use App\Filament\Tables\Filters\DateRangeFilter;
+use App\Models\Dispatch;
+use App\Support\DispatchPaymentGate;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Tables\Columns\TextColumn;
@@ -24,6 +26,18 @@ class DispatchesTable
                     ->color('primary')
                     ->searchable()
                     ->sortable(),
+                TextColumn::make('delivered_qty')
+                    ->label('Delivered / Ordered')
+                    ->state(fn (Dispatch $record): string => number_format((float) $record->dispatchItems->sum('quantity')).' / '.number_format((float) ($record->jobOrder?->quantity ?? 0))),
+                TextColumn::make('payment_clearance')
+                    ->label('Clearance')
+                    ->badge()
+                    ->state(function (Dispatch $record): string {
+                        $gate = DispatchPaymentGate::forJobOrder($record->jobOrder);
+
+                        return $gate ? ($gate['is_authorized'] ? 'Balance Due' : 'Finance Hold') : 'Cleared';
+                    })
+                    ->color(fn (string $state): string => $state === 'Cleared' ? 'success' : 'danger'),
                 TextColumn::make('delivery_date')
                     ->label('Date')
                     ->date('d M, Y')

@@ -7,6 +7,7 @@ use App\Filament\Resources\Dispatches\Pages\EditDispatch;
 use App\Filament\Resources\Dispatches\Pages\ListDispatches;
 use App\Filament\Resources\Dispatches\Pages\ViewDispatch;
 use App\Filament\Resources\Dispatches\Schemas\DispatchForm;
+use App\Filament\Resources\Dispatches\Schemas\DispatchInfolist;
 use App\Filament\Resources\Dispatches\Tables\DispatchesTable;
 use App\Filament\Support\PanelAccess;
 use App\Filament\Support\PermissionResource;
@@ -40,6 +41,11 @@ class DispatchResource extends PermissionResource
         return DispatchForm::configure($schema);
     }
 
+    public static function infolist(Schema $schema): Schema
+    {
+        return DispatchInfolist::configure($schema);
+    }
+
     protected static function allowsViewAny(): bool
     {
         return static::permits('viewAny', PanelAccess::canAccessWarehouseSection());
@@ -53,7 +59,7 @@ class DispatchResource extends PermissionResource
 
     public static function getEloquentQuery(): Builder
     {
-        return WarehouseAccess::scope(parent::getEloquentQuery(), 'dispatches.warehouse_id')->with(['jobOrder.partner']);
+        return WarehouseAccess::scope(parent::getEloquentQuery(), 'dispatches.warehouse_id')->with(['jobOrder.partner', 'jobOrder.salesOrder', 'dispatchItems']);
     }
 
     public static function getRelations(): array

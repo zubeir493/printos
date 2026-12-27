@@ -74,7 +74,7 @@ class ViewJobOrder extends ViewRecord
             (string) $record->status === 'design' && $record->productionReleaseIssues() === [] && Gate::allows('runWorkflowAction', [$record, 'send_to_production']) => JobOrderWorkflowActions::sendToProduction(),
             (string) $record->status === 'design' && filled($record->deliverables) && ! $record->isReadyForProduction() && Permissions::allows('job-orders', 'review_files', in_array(Permissions::legacyRole(), [UserRole::Admin, UserRole::Operations, UserRole::Design, UserRole::Typist], true)) => Action::make('review_files')->label('Review required files')->icon('heroicon-o-document-check')->url('#job-order-files'),
             (string) $record->status === 'production' && ! $record->production_completed_at && (empty($record->deliverables) || $record->isReadyForProduction()) && Gate::allows('logProduction', $record) => JobOrderWorkflowActions::logProduction(),
-            Permissions::allows('job-orders', 'create_dispatch', PanelAccess::canAccessWarehouseSection()) && in_array((string) $record->status, ['production', 'completed'], true) && $record->production_mode === 'make_to_order' && $record->remaining_quantity > 0 => Action::make('create_dispatch')
+            Permissions::allows('job-orders', 'create_dispatch', PanelAccess::canAccessWarehouseSection()) && in_array((string) $record->status, ['production', 'ready_for_dispatch', 'completed'], true) && $record->production_mode === 'make_to_order' && $record->remaining_quantity > 0 => Action::make('create_dispatch')
                 ->label('Create dispatch')->icon('heroicon-o-truck')
                 ->url(DispatchResource::getUrl('create', ['job_order_id' => $record->id])),
             default => null,

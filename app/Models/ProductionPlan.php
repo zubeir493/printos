@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Spatie\Activitylog\LogOptions;
 use Spatie\Activitylog\Traits\LogsActivity;
 
@@ -42,5 +43,10 @@ class ProductionPlan extends Model
     public function reports(): HasMany
     {
         return $this->hasMany(ProductionReport::class);
+    }
+
+    public function report(): HasOne
+    {
+        return $this->hasOne(ProductionReport::class)->latestOfMany();
     }
 }

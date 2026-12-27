@@ -38,12 +38,13 @@ class JobOrdersTable
                     ->color(fn ($state) => match ((string) $state) {
                         'draft' => 'warning',
                         'design' => 'info', 'production' => 'primary',
+                        'ready_for_dispatch' => 'success',
                         'completed' => 'success',
                         'cancelled' => 'danger',
                         default => 'gray',
                     })
                     ->weight(FontWeight::SemiBold)
-                    ->formatStateUsing(fn ($state) => ucfirst($state)),
+                    ->formatStateUsing(fn ($state) => str((string) $state)->replace('_', ' ')->ucfirst()),
                 TextColumn::make('production_due_date')
                     ->label('Production due')
                     ->state(fn ($record) => $record->production_due_date ?? ($record->uses_production_ticket ? null : $record->submission_date))
@@ -65,6 +66,7 @@ class JobOrdersTable
                     ->options([
                         'draft' => 'Draft',
                         'design' => 'Design', 'production' => 'Production',
+                        'ready_for_dispatch' => 'Ready for Dispatch',
                         'completed' => 'Completed',
                         'cancelled' => 'Cancelled',
                     ])

@@ -40,7 +40,12 @@ class ProductionReportResource extends PermissionResource
 
     public static function getEloquentQuery(): Builder
     {
-        return parent::getEloquentQuery()->with(['productionPlan']);
+        return parent::getEloquentQuery()->with([
+            'productionPlan',
+            'machines.productionPlanMachine.machine',
+            'machines.items.productionPlanItem.jobOrder',
+            'machines.items.productionPlanItem.jobOrderComponent',
+        ]);
     }
 
     public static function getRelations(): array

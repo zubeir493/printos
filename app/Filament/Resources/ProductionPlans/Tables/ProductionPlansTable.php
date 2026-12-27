@@ -6,6 +6,7 @@ use App\Filament\Resources\ProductionReports\ProductionReportResource;
 use App\Filament\Tables\Filters\DateRangeFilter;
 use App\Models\ProductionPlan;
 use App\Models\ProductionReport;
+use App\Services\Production\ProductionReportWorkflowService;
 use App\Services\Production\ProductionTimeCalculator;
 use Filament\Actions\Action as ActionsAction;
 use Filament\Actions\ActionGroup;
@@ -90,31 +91,12 @@ class ProductionPlansTable
                     ActionsEditAction::make()
                         ->visible(fn ($record) => $record->status === 'draft'),
                     ActionsAction::make('report_week')
-                        ->label('Report Week')
+                        ->label('Generate Weekly Report')
                         ->icon('heroicon-o-clipboard-document-check')
                         ->color('gray')
                         ->visible(fn ($record) => $record->status === 'approved' && ! ProductionReport::where('production_plan_id', $record->id)->exists())
                         ->action(function ($record) {
-                            $report = ProductionReport::create([
-                                'production_plan_id' => $record->id,
-                                'status' => 'draft',
-                            ]);
-
-                            foreach ($record->machines as $planMachine) {
-                                $reportMachine = $report->machines()->create([
-                                    'production_plan_machine_id' => $planMachine->id,
-                                ]);
-
-                                foreach ($planMachine->items as $item) {
-                                    $reportMachine->items()->create([
-                                        'production_plan_item_id' => $item->id,
-                                        'date' => now(),
-                                        'actual_quantity' => $item->planned_quantity,
-                                        'plates_used' => $item->planned_plates,
-                                        'rounds' => $item->planned_rounds,
-                                    ]);
-                                }
-                            }
+                            $report = app(ProductionReportWorkflowService::class)->generateFromPlan($record);
 
                             return new RedirectResponse(
                                 ProductionReportResource::getUrl('edit', ['record' => $report])

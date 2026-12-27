@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\SalesOrders\Schemas;
 
+use App\Filament\Support\PanelAccess;
 use App\Models\Bank;
 use App\Models\InventoryItem;
 use App\Models\Partner;
@@ -9,8 +10,11 @@ use App\Models\SalesOrder;
 use App\Models\SalesOrderItem;
 use App\Models\Warehouse;
 use App\Services\SalesOrderItemImportService;
+use App\Services\SalesOrders\JobProfitabilityService;
 use App\Support\Money;
 use App\Support\PaymentMethod;
+use App\Support\Permissions;
+use App\UserRole;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\FileUpload;
@@ -29,6 +33,7 @@ use Filament\Schemas\Components\Group;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
+use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\HtmlString;
@@ -409,6 +414,20 @@ class SalesOrderForm
                             ->extraAttributes(['class' => 'cost-summary-metric cost-summary-total']),
                     ])
                     ->extraAttributes(['class' => 'lg:sticky lg:top-6 orderSummary']),
+                Section::make('Profitability')
+                    ->description('Owner and Finance view comparing agreed pre-VAT revenue, estimated cost, and actual shop-floor costs.')
+                    ->visible(fn (string $operation, ?SalesOrder $record): bool => $operation === 'view'
+                        && $record !== null
+                        && PanelAccess::canSeeMoneyValues()
+                        && in_array(Permissions::legacyRole(), [UserRole::Admin, UserRole::Finance], true))
+                    ->schema([
+                        View::make('filament.resources.sales-orders.profitability')
+                            ->viewData(fn (?SalesOrder $record): array => [
+                                'profitability' => $record ? app(JobProfitabilityService::class)->forSalesOrder($record) : null,
+                            ])
+                            ->columnSpanFull(),
+                    ])
+                    ->columnSpanFull(),
             ])
             ->columns(4);
     }

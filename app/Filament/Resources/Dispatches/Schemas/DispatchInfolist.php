@@ -2,9 +2,12 @@
 
 namespace App\Filament\Resources\Dispatches\Schemas;
 
+use App\Models\Dispatch;
+use App\Support\DispatchPaymentGate;
 use Filament\Infolists\Components\RepeatableEntry;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
 
 class DispatchInfolist
@@ -13,12 +16,18 @@ class DispatchInfolist
     {
         return $schema
             ->components([
+                View::make('filament.resources.dispatches.payment-warning-banner')
+                    ->viewData(fn (Dispatch $record): array => ['gate' => DispatchPaymentGate::forJobOrder($record->jobOrder)])
+                    ->columnSpanFull(),
                 Section::make('Dispatch Details')
                     ->schema([
                         TextEntry::make('jobOrder.job_order_number')
                             ->label('Job Order')
                             ->weight('bold')
                             ->color('primary'),
+                        TextEntry::make('delivery_progress')
+                            ->label('Delivered / Ordered')
+                            ->state(fn (Dispatch $record): string => number_format((float) ($record->jobOrder?->dispatchItems()->sum('quantity') ?? 0)).' / '.number_format((float) ($record->jobOrder?->quantity ?? 0))),
                         TextEntry::make('warehouse.name')
                             ->label('Dispatched From'),
                         TextEntry::make('delivery_date')

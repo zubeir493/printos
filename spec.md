@@ -341,12 +341,12 @@ When a planner selects `job_order_id` (+ `job_order_component_id` when multi-par
 
 ### Acceptance Criteria (Phase 5)
 
-* \[ \] Approving a weekly `ProductionPlan` generates/pre-fills its paired weekly `ProductionReport` with all scheduled items and component labels.
+* [x] Approving a weekly `ProductionPlan` generates/pre-fills its paired weekly `ProductionReport` with all scheduled items and component labels.
 
-* \[ \] Weekly `ProductionReport` displays Plan Adherence, Machine Efficiency (Planned vs. Actual vs. Downtime hours), Downtime by Reason, Waste Variance, and a 1-click Carry-Over action for unfinished items.
+* [x] Weekly `ProductionReport` displays Plan Adherence, Machine Efficiency (Planned vs. Actual vs. Downtime hours), Downtime by Reason, Waste Variance, and a 1-click Carry-Over action for unfinished items.
 
-* \[ \] Submitting a weekly report updates `JobOrder` progress/status automatically once all components + binding steps finish, and feeds into the `SalesOrder` Profitability summary (including graceful handling of Direct Orders where `cost_estimate_id` is null).
+* [x] Submitting a weekly report updates `JobOrder` progress/status automatically once all components + binding steps finish, and feeds into the `SalesOrder` Profitability summary (including graceful handling of Direct Orders where `cost_estimate_id` is null).
 
-* \[ \] `Dispatch` warns when releasing goods on an unpaid `SalesOrder` without exposing prices to shop-floor roles that shouldn't see them.
+* [x] `Dispatch` warns when releasing goods on an unpaid `SalesOrder` without exposing prices to shop-floor roles that shouldn't see them.
 
-* \[ \] Full Pest test suite (unit + feature) passes with zero regressions.
+* [x] Full Pest test suite (unit + feature) passes with zero regressions.

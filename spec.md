@@ -154,11 +154,11 @@
 
 ### Acceptance Criteria (Phase 2)
 
-* \[ \] User can price a single-stock (`labels`/`packages`) or multi-component (`books`/`packages`) job and download a Proforma PDF from a single screen without stepping through a wizard.
+* [x] User can price a single-stock (`labels`/`packages`) or multi-component (`books`/`packages`) job and download a Proforma PDF from a single screen without stepping through a wizard.
 
-* \[ \] Converting a `Proforma` or clicking **"Confirm & Create Order"** atomically creates `SalesOrder` + `JobOrder` + per-component `JobOrderComponent` rows in `DB::transaction()` with zero re-entry.
+* [x] Converting a `Proforma` or clicking **"Confirm & Create Order"** atomically creates `SalesOrder` + `JobOrder` + per-component `JobOrderComponent` rows in `DB::transaction()` with zero re-entry.
 
-* \[ \] Pest tests cover single-item, multi-item, multi-component book, and walk-in conversion flows.
+* [x] Pest tests cover single-item, multi-item, multi-component book, and walk-in conversion flows.
 
 ## Phase 3: 1-Click Reorders (Re-Quote & Touchless Repeat)
 

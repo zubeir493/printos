@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class ProformaPdfService
@@ -42,7 +43,7 @@ class ProformaPdfService
 
     private function buildPdf(Proforma $proforma): \Barryvdh\DomPDF\PDF
     {
-        $proforma->loadMissing(['partner', 'tasks']);
+        $proforma->loadMissing(['partner', 'items']);
 
         return Pdf::loadView('proformas.pdf', [
             'proformaData' => $this->dataFor($proforma),
@@ -74,13 +75,17 @@ class ProformaPdfService
 
     public function email(Proforma $proforma, string $recipientEmail, ?string $message = null): void
     {
+        $proforma->refresh();
+        if (in_array($proforma->status, ['expired', 'rejected'], true)) {
+            throw ValidationException::withMessages(['proforma' => 'This quotation is closed.']);
+        }
         $payload = $this->generate($proforma);
 
         Mail::to($recipientEmail)
             ->send(new ProformaGenerated($payload, ['message' => $message]));
 
         $proforma->update([
-            'status' => $proforma->status === 'draft' ? 'sent' : $proforma->status,
+            'status' => $proforma->getRawOriginal('status') === 'draft' ? 'sent' : $proforma->getRawOriginal('status'),
             'emailed_at' => now(),
             'email_recipient' => $recipientEmail,
         ]);
@@ -96,6 +101,7 @@ class ProformaPdfService
 
     public function dataFor(Proforma $proforma): array
     {
+        $proforma->loadMissing(['partner', 'items']);
         $settings = Setting::getSettings();
         $companyInfo = $settings->getCompanyInfo();
         $validityDays = $proforma->issue_date && $proforma->expiry_date
@@ -116,23 +122,24 @@ class ProformaPdfService
                 'email' => $proforma->partner?->email ?? '',
                 'tin_number' => $proforma->partner?->tin_number ?? '',
             ],
-            'items' => $proforma->tasks
+            'items' => $proforma->items
                 ->map(fn ($task): array => [
-                    'name' => $task->name,
+                    'name' => $task->description,
                     'quantity' => $task->quantity,
                     'unit' => $task->size ?: 'Pcs',
                     'unit_price' => (float) $task->unit_price,
-                    'total' => (float) $task->task_cost,
+                    'total' => (float) $task->total,
                 ])
                 ->all(),
             'subtotal' => (float) $proforma->subtotal,
             'tax_amount' => (float) $proforma->tax_amount,
             'total' => (float) $proforma->total,
             'amount_in_words' => $this->amountInWords((float) $proforma->total),
-            'remarks' => $proforma->remarks,
+            'remarks' => $proforma->isEstimateBundle() ? null : $proforma->remarks,
             'currency_code' => Money::currencyCode(),
             'currency_symbol' => Money::suffix(),
-            'vat_rate' => (float) ($settings->vat_rate ?? 15),
+            'vat_rate' => (float) $proforma->vat_rate,
+            'payment_terms' => $proforma->payment_terms,
             'bank_accounts' => Bank::query()
                 ->where('status', 'active')
                 ->orderBy('name')

@@ -6,7 +6,6 @@ use App\Filament\Support\PanelAccess;
 use App\Services\Costing\CostingRegistry;
 use App\Services\Costing\CostingResult;
 use App\Support\Money;
-use Filament\Actions\Action;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Select;
@@ -14,10 +13,7 @@ use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Components\Group;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
-use Filament\Schemas\Components\Wizard;
-use Filament\Schemas\Components\Wizard\Step;
 use Filament\Schemas\Schema;
-use Filament\Support\Colors\Color;
 use Illuminate\Support\HtmlString;
 use Illuminate\Support\Number;
 
@@ -37,14 +33,12 @@ class CostEstimateForm
         return [
             Group::make()
                 ->schema([
-                    Wizard::make([
-                        self::jobStep(),
-                        ...BookCostingWizardSchema::steps(),
-                        ...LabelCostingWizardSchema::steps(),
-                        ...PackageCostingWizardSchema::steps(),
-                    ])
-                        ->nextAction(fn (Action $action): Action => $action->color(Color::Indigo))
-                        ->columnSpanFull(),
+
+                    self::jobStep(),
+                    ...BookCostingWizardSchema::steps(),
+                    ...LabelCostingWizardSchema::steps(),
+                    ...PackageCostingWizardSchema::steps(),
+
                 ])
                 ->columnSpan(5),
             Section::make()
@@ -91,9 +85,9 @@ class CostEstimateForm
         ];
     }
 
-    private static function jobStep(): Step
+    private static function jobStep(): Section
     {
-        return Step::make('Job Information')
+        return Section::make('Job Information')
             ->columns(2)
             ->schema([
                 Hidden::make('estimate_number')

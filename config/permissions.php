@@ -408,7 +408,7 @@ return [
             'label' => 'Cost estimates',
             'module' => 'sales',
             'description' => 'Calculate sheetfed print costings, finalize quotes, and convert to proformas.',
-            'roles' => ['finance', 'operations'],
+            'roles' => ['finance', 'sales', 'operations'],
             'sensitive' => ['finalize', 'delete', 'deleteAny'],
             'abilities' => [
                 'viewAny' => 'See the list',
@@ -1092,8 +1092,8 @@ return [
         'proformas' => [
             'label' => 'Proformas',
             'module' => 'sales',
-            'description' => 'Prepare customer quotations, send PDFs, approve quotes, and create job orders.',
-            'roles' => ['finance', 'operations'],
+            'description' => 'Prepare customer quotations, send PDFs, approve quotations and create orders.',
+            'roles' => ['finance', 'sales', 'operations'],
             'sensitive' => ['approve', 'delete', 'deleteAny', 'forceDelete'],
             'abilities' => [
                 'viewAny' => 'See the list',
@@ -1108,7 +1108,7 @@ return [
                 'download' => 'Download PDF',
                 'email' => 'Send by email',
                 'approve' => 'Approve proforma',
-                'create_job_order' => 'Create job order',
+                'create_job_order' => 'Convert to order',
                 'add_paper' => 'Add paper',
                 'add_deliverable' => 'Add deliverable',
                 'add_task' => 'Add task',

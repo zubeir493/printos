@@ -11,7 +11,6 @@ use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
-use Filament\Schemas\Components\Wizard\Step;
 use Illuminate\Support\HtmlString;
 
 class PackageCostingWizardSchema
@@ -19,7 +18,7 @@ class PackageCostingWizardSchema
     public static function steps(): array
     {
         return [
-            Step::make('Box Structure')
+            Section::make('Box Structure')
                 ->visible(fn (Get $get): bool => $get('job_type') === 'packages')
                 ->columns(3)
                 ->schema([
@@ -33,7 +32,7 @@ class PackageCostingWizardSchema
                     TextInput::make('services.box.print_coverage_percent')->numeric()->suffix('%')->default(1.5)->live(onBlur: true),
                     CheckboxList::make('services.box.finishing')->options(['uv' => 'UV', 'foil' => 'Foil', 'emboss' => 'Emboss', 'varnish' => 'Varnish'])->columns(4)->columnSpanFull(),
                 ]),
-            Step::make('Sheet Layout')
+            Section::make('Sheet Layout')
                 ->visible(fn (Get $get): bool => $get('job_type') === 'packages')
                 ->columns(3)
                 ->schema([
@@ -46,7 +45,7 @@ class PackageCostingWizardSchema
                     Select::make('services.layout.grain_direction')->options(['long' => 'Long Grain', 'short' => 'Short Grain'])->default('long'),
                     Placeholder::make('services.layout.utilization')->label('Sheet Utilization')->content(fn (Get $get): string => ((string) ($get('services.layout.ups') ?: 0)).' ups'),
                 ]),
-            Step::make('Material Selection')
+            Section::make('Material Selection')
                 ->visible(fn (Get $get): bool => $get('job_type') === 'packages')
                 ->columns(2)
                 ->schema([
@@ -56,7 +55,7 @@ class PackageCostingWizardSchema
                     LabelCostingWizardSchema::materialSelect('services.material.lamination_item_id', 'Lamination', 'laminationMaterials'),
                     LabelCostingWizardSchema::materialSelect('services.material.coating_item_id', 'Coating', 'coatingMaterials'),
                 ]),
-            Step::make('Production Operations')
+            Section::make('Production Operations')
                 ->visible(fn (Get $get): bool => $get('job_type') === 'packages')
                 ->columns(3)
                 ->schema([
@@ -86,7 +85,7 @@ class PackageCostingWizardSchema
                         ->extraAttributes(['class' => 'cost-snapshot-section'])
                         ->columnSpanFull(),
                 ]),
-            Step::make('Packing & Logistics')
+            Section::make('Packing & Logistics')
                 ->visible(fn (Get $get): bool => $get('job_type') === 'packages')
                 ->columns(3)
                 ->schema([

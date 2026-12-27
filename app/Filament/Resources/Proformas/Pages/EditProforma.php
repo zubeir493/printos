@@ -8,6 +8,8 @@ use Filament\Resources\Pages\EditRecord;
 
 class EditProforma extends EditRecord
 {
+    protected ?bool $hasDatabaseTransactions = true;
+
     protected static string $resource = ProformaResource::class;
 
     protected function getHeaderActions(): array
@@ -19,7 +21,7 @@ class EditProforma extends EditRecord
 
     protected function mutateFormDataBeforeSave(array $data): array
     {
-        unset($data['tasks']);
+        unset($data['items'],$data['subtotal'],$data['tax_amount'],$data['total']);
 
         return $data;
     }

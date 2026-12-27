@@ -3,7 +3,10 @@
 namespace App\Services\Costing;
 
 use App\Models\CostEstimate;
+use App\Models\Partner;
 use App\Models\Proforma;
+use App\Models\ProformaItem;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -62,58 +65,67 @@ class CostEstimateService
      */
     public function createProforma(CostEstimate $estimate, array $data = []): Proforma
     {
-        return DB::transaction(function () use ($estimate, $data): Proforma {
-            $estimate = CostEstimate::query()->lockForUpdate()->findOrFail($estimate->id)->loadMissing(['lines', 'partner']);
+        return $this->bundle([$estimate->id], $data);
+    }
 
-            if ($estimate->status === 'draft') {
-                $estimate = $this->finalize($estimate);
-                $estimate->loadMissing(['lines', 'partner']);
+    /** @param list<int> $ids
+     * @param  array<string,mixed>  $data
+     */
+    public function bundle(array $ids, array $data = []): Proforma
+    {
+        return DB::transaction(function () use ($ids, $data): Proforma {
+            $ids = array_values(array_unique($ids));
+            $records = CostEstimate::query()->whereKey($ids)->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+            if ($records->isEmpty() || $records->count() !== count($ids)) {
+                throw ValidationException::withMessages(['items' => 'Select at least one valid estimate.']);
             }
-
-            if ($estimate->proforma()->exists()) {
-                return $estimate->proforma()->firstOrFail();
+            $existing = ProformaItem::query()->whereIn('cost_estimate_id', $ids)->get();
+            if ($existing->isNotEmpty()) {
+                $prior = $existing->first()->proforma;
+                if (! empty($data['partner_id']) && (int) $prior->partner_id !== (int) $data['partner_id']) {
+                    throw ValidationException::withMessages(['partner_id' => 'The estimate is already quoted for a different customer.']);
+                }
+                if ($existing->count() === count($ids) && $existing->pluck('proforma_id')->unique()->count() === 1 && $prior->items()->count() === count($ids)) {
+                    return $prior;
+                }
+                throw ValidationException::withMessages(['items' => 'An estimate already belongs to a quotation.']);
             }
-
-            $partnerId = $data['partner_id'] ?? $estimate->partner_id;
-
-            if (blank($partnerId)) {
-                throw ValidationException::withMessages([
-                    'partner_id' => 'Select a customer before creating a proforma.',
-                ]);
+            $customer = $data['partner_id'] ?? $records->pluck('partner_id')->filter()->first();
+            if (! $customer || ! Partner::whereKey($customer)->where('is_customer', true)->exists()) {
+                throw ValidationException::withMessages(['partner_id' => 'Select a customer before creating a proforma.']);
             }
+            $estimates = collect($ids)->map(function ($id) use ($records, $customer): CostEstimate {
+                $estimate = $records->get($id);
+                if (($records->count() > 1 && $estimate->partner_id && (int) $estimate->partner_id !== (int) $customer) || ! in_array($estimate->status, ['draft', 'finalized'], true)) {
+                    throw ValidationException::withMessages(['items' => 'Select available estimates for the same customer.']);
+                }
 
-            $proforma = Proforma::create([
-                'cost_estimate_id' => $estimate->id,
-                'partner_id' => $partnerId,
-                'job_type' => $estimate->job_type,
-                'services' => $estimate->services,
-                'issue_date' => $data['issue_date'] ?? now(),
-                'expiry_date' => $data['expiry_date'] ?? $estimate->deadline ?? now()->addDays(15),
-                'remarks' => $estimate->remarks,
-                'subtotal' => $estimate->subtotal + $estimate->overhead_amount + $estimate->profit_amount - $estimate->discount_amount,
-                'tax_amount' => $estimate->tax_amount,
-                'total' => $estimate->total,
-                'status' => 'draft',
+                return $this->finalize($estimate);
+            });
+            $first = $estimates->first();
+            if ($estimates->pluck('currency_code')->unique()->count() > 1 || $estimates->pluck('vat_rate')->unique()->count() > 1) {
+                throw ValidationException::withMessages(['items' => 'Choose estimates with the same currency and VAT rate.']);
+            }
+            $subtotal = $estimates->sum(fn (CostEstimate $estimate): int => (int) round(((float) $estimate->total - (float) $estimate->tax_amount) * 100));
+            $tax = $estimates->sum(fn (CostEstimate $estimate): int => (int) round((float) $estimate->tax_amount * 100));
+            $date = $data['issue_date'] ?? today();
+            $expires = $data['expiry_date'] ?? Carbon::parse($date)->addDays(15);
+            if (Carbon::parse($expires)->lt(Carbon::parse($date)->startOfDay())) {
+                throw ValidationException::withMessages(['expiry_date' => 'Choose a validity date on or after issue.']);
+            }
+            $quote = Proforma::create([
+                'cost_estimate_id' => $first->id, 'partner_id' => $customer, 'job_type' => $first->job_type,
+                'issue_date' => $date, 'expiry_date' => $expires, 'remarks' => $data['remarks'] ?? null,
+                'payment_terms' => $data['payment_terms'] ?? 'Payment due on delivery', 'vat_rate' => $first->vat_rate,
+                'subtotal' => $subtotal / 100, 'tax_amount' => $tax / 100, 'total' => ($subtotal + $tax) / 100, 'status' => 'draft',
             ]);
+            foreach ($estimates as $estimate) {
+                $quote->items()->save(ProformaItem::fromEstimate($estimate));
+                $estimate->update(['partner_id' => $customer, 'status' => 'converted']);
+            }
 
-            $proforma->tasks()->create([
-                'name' => $estimate->description ?: str($estimate->job_type)->headline()->value(),
-                'quantity' => max(1, (int) $estimate->quantity),
-                'size' => $this->sizeLabel($estimate),
-                'unit_price' => $estimate->unit_price,
-                'task_cost' => $estimate->formula_version === 'sheetfed-v2' ? $proforma->subtotal : $estimate->total,
-                'paper' => $this->paperSnapshot($estimate),
-                'deliverables' => [],
-                'instructions' => $estimate->remarks,
-                'inputs' => $estimate->services,
-                'cost_breakdown' => $estimate->lines->toArray(),
-                'rate_snapshot' => $estimate->settings_snapshot,
-            ]);
-
-            $estimate->update(['status' => 'converted']);
-
-            return $proforma;
-        });
+            return $quote->load(['partner', 'items']);
+        }, attempts: 3);
     }
 
     private function syncInputs(CostEstimate $estimate): void
@@ -125,34 +137,5 @@ class CostEstimateService
                 ['payload' => is_array($payload) ? $payload : ['value' => $payload]],
             );
         }
-    }
-
-    private function sizeLabel(CostEstimate $estimate): ?string
-    {
-        $services = $estimate->services ?? [];
-
-        if ($estimate->job_type === 'labels') {
-            return trim(($services['label']['width'] ?? '').' x '.($services['label']['height'] ?? '')) ?: null;
-        }
-
-        if ($estimate->job_type === 'packages') {
-            return trim(($services['box']['length'] ?? '').' x '.($services['box']['width'] ?? '').' x '.($services['box']['height'] ?? '')) ?: null;
-        }
-
-        return null;
-    }
-
-    private function paperSnapshot(CostEstimate $estimate): array
-    {
-        return $estimate->lines
-            ->filter(fn ($line): bool => $line->category === 'Material' && filled($line->inventory_item_id))
-            ->map(fn ($line): array => [
-                'inventory_item_id' => $line->inventory_item_id,
-                'required_quantity' => (float) $line->quantity,
-                'reserve_quantity' => 0,
-                'base_unit' => $line->unit,
-            ])
-            ->values()
-            ->all();
     }
 }

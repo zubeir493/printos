@@ -12,7 +12,6 @@ use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
-use Filament\Schemas\Components\Wizard\Step;
 use Illuminate\Support\HtmlString;
 
 class LabelCostingWizardSchema
@@ -20,7 +19,7 @@ class LabelCostingWizardSchema
     public static function steps(): array
     {
         return [
-            Step::make('Label Specifications')
+            Section::make('Label Specifications')
                 ->visible(fn (Get $get): bool => $get('job_type') === 'labels')
                 ->columns(3)
                 ->schema([
@@ -41,7 +40,7 @@ class LabelCostingWizardSchema
                         ->columns(4)
                         ->columnSpanFull(),
                 ]),
-            Step::make('Material Selection')
+            Section::make('Material Selection')
                 ->visible(fn (Get $get): bool => $get('job_type') === 'labels')
                 ->columns(2)
                 ->schema([
@@ -53,7 +52,7 @@ class LabelCostingWizardSchema
                     self::materialSelect('services.material.lamination_item_id', 'Lamination', 'laminationMaterials')
                         ->visible(fn (Get $get): bool => in_array('lamination', $get('services.label.finishing_options') ?? [], true)),
                 ]),
-            Step::make('Production Setup')
+            Section::make('Production Setup')
                 ->visible(fn (Get $get): bool => $get('job_type') === 'labels')
                 ->columns(3)
                 ->schema([
@@ -78,7 +77,7 @@ class LabelCostingWizardSchema
                         ->extraAttributes(['class' => 'cost-snapshot-section'])
                         ->columnSpanFull(),
                 ]),
-            Step::make('Finishing & Packing')
+            Section::make('Finishing & Packing')
                 ->visible(fn (Get $get): bool => $get('job_type') === 'labels')
                 ->columns(3)
                 ->schema([
@@ -116,9 +115,9 @@ class LabelCostingWizardSchema
             ->live();
     }
 
-    public static function commercialStep(string $serviceType): Step
+    public static function commercialStep(string $serviceType): Section
     {
-        return Step::make('Commercial Review')
+        return Section::make('Commercial Review')
             ->visible(fn (Get $get): bool => $get('job_type') === $serviceType)
             ->columns(3)
             ->schema([

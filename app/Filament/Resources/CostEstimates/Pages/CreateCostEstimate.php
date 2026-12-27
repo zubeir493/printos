@@ -14,6 +14,11 @@ class CreateCostEstimate extends CreateRecord
 
     protected ?bool $hasDatabaseTransactions = true;
 
+    protected function getHeaderActions(): array
+    {
+        return $this->handoffActions();
+    }
+
     protected static string $resource = CostEstimateResource::class;
 
     protected function getCreateFormAction(): Action

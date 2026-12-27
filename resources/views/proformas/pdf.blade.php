@@ -55,6 +55,9 @@
                 <td class="document-meta">
                     <strong>No:</strong> {{ $proformaData['proforma_number'] }}<br>
                     <strong>Date:</strong> {{ $proformaData['issue_date'] }}<br>
+                    @if(filled($proformaData['expiry_date'] ?? null))
+                        <strong>Valid through:</strong> {{ $proformaData['expiry_date'] }}<br>
+                    @endif
                     @if(filled($company['tax_id'] ?? null))
                         <strong>TIN:</strong> {{ $company['tax_id'] }}
                     @endif
@@ -77,6 +80,9 @@
                 <td class="party-block">
                     <span class="party-label">To</span>
                     <strong>{{ $customer['name'] }}</strong>
+                    @if(filled($customer['tin_number'] ?? null))
+                        <br>Customer TIN: {{ $customer['tin_number'] }}
+                    @endif
                 </td>
             </tr>
         </table>
@@ -131,7 +137,7 @@
             @if(filled($proformaData['validity_days']))
                 - Validity period: {{ $proformaData['validity_days'] }} days<br>
             @endif
-            - Delivery period: Immediately after payment
+            <strong>Payment terms</strong> {{ $proformaData['payment_terms'] ?? 'Payment due on delivery' }}<br>
             @if(filled($proformaData['remarks']))
                 <br>{!! nl2br(e($proformaData['remarks'])) !!}
             @endif

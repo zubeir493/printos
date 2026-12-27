@@ -2,64 +2,104 @@
 
 namespace App\Services\Proformas;
 
+use App\Models\CostEstimate;
 use App\Models\JobOrder;
+use App\Models\Partner;
 use App\Models\Proforma;
+use App\Models\ProformaItem;
 use App\Models\SalesOrder;
+use App\Models\SalesOrderItem;
+use App\Services\Costing\CostEstimateService;
+use App\Services\JobOrders\CreateJobTicket;
+use App\Services\JobOrders\TicketSpecification;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 class ProformaWorkflowService
 {
+    public function __construct(private CreateJobTicket $tickets, private TicketSpecification $specifications) {}
+
     /** @return Collection<int, JobOrder> */
     public function createJobOrders(Proforma $proforma): Collection
     {
-        return DB::transaction(function () use ($proforma): Collection {
-            $locked = Proforma::query()->with(['tasks', 'costEstimate.lines'])->lockForUpdate()->findOrFail($proforma->id);
-            $existing = $locked->jobOrders()->orderBy('id')->get();
-            if ($existing->isNotEmpty()) {
+        return $this->convert($proforma)->jobOrders()->orderBy('id')->get();
+    }
+
+    public function convert(Proforma $proforma): SalesOrder
+    {
+        return DB::transaction(function () use ($proforma): SalesOrder {
+            $quote = Proforma::query()->lockForUpdate()->findOrFail($proforma->id);
+            if ($existing = $quote->salesOrder()->first()) {
                 return $existing;
             }
-            if (! $locked->partner_id) {
-                throw ValidationException::withMessages(['proforma' => 'Select a customer before converting this quotation to a client job.']);
+            if (! $quote->canCreateJobOrder() || ! $quote->partner_id) {
+                throw ValidationException::withMessages(['proforma' => 'Choose an open, valid quotation with a customer.']);
             }
-            $subtotal = (int) round((float) $locked->subtotal * 100);
-            $tax = (int) round((float) $locked->tax_amount * 100);
-            $lineTotals = $locked->tasks->map(fn ($task): int => (int) round((float) $task->task_cost * 100));
-            if (! $locked->canCreateJobOrder() || $locked->tasks->isEmpty() || $lineTotals->sum() !== $subtotal
-                || $tax < 0 || (int) round((float) $locked->total * 100) !== $subtotal + $tax || ($subtotal === 0 && $tax !== 0)) {
-                throw ValidationException::withMessages(['proforma' => 'Approve a nonempty quotation with consistent line prices, tax and total before conversion.']);
+            $items = $quote->items()->with('costEstimate')->lockForUpdate()->get();
+            $order = $this->post($items, $quote->partner_id, $quote);
+            $quote->update(['status' => 'accepted', 'approved_at' => now(), 'approved_by' => auth()->id()]);
+
+            return $order;
+        }, attempts: 3);
+    }
+
+    public function confirm(CostEstimate $estimate): SalesOrder
+    {
+        return DB::transaction(function () use ($estimate): SalesOrder {
+            $locked = CostEstimate::query()->lockForUpdate()->findOrFail($estimate->id);
+            if ($existing = SalesOrderItem::where('cost_estimate_id', $locked->id)->first()) {
+                return $existing->salesOrder;
             }
-            $order = SalesOrder::create([
-                'partner_id' => $locked->partner_id, 'proforma_id' => $locked->id, 'order_date' => today(),
-                'warehouse_id' => null,
-                'payment_mode' => 'credit', 'status' => 'draft', 'promised_delivery_date' => $locked->costEstimate?->deadline,
+            if ($locked->proformaItem()->exists()) {
+                throw ValidationException::withMessages(['estimate' => 'Convert the quotation already issued for this estimate.']);
+            }
+            $estimate = app(CostEstimateService::class)->finalize($locked);
+            if (blank($estimate->partner_id)) {
+                $estimate->update(['partner_id' => Partner::firstOrCreate(['is_customer' => true, 'name' => 'Walk-In Customer'])->id]);
+            }
+            if ($estimate->status !== 'finalized') {
+                throw ValidationException::withMessages(['partner_id' => 'Choose an available estimate before confirming.']);
+            }
+            $line = ProformaItem::fromEstimate($estimate);
+            $order = $this->post(new Collection([$line]), $estimate->partner_id);
+            $estimate->update(['status' => 'converted']);
+
+            return $order;
+        }, attempts: 3);
+    }
+
+    /** @param Collection<int, ProformaItem> $items */
+    private function post(Collection $items, int $partnerId, ?Proforma $quote = null): SalesOrder
+    {
+        $subtotal = $items->sum(fn (ProformaItem $line): int => (int) round((float) $line->total * 100));
+        $tax = (int) round((float) ($quote?->tax_amount ?? $items->first()?->costEstimate?->tax_amount) * 100);
+        if ($items->isEmpty() || $subtotal < 0 || $tax < 0 || ($subtotal === 0 && $tax !== 0) || ($quote && (
+            (int) round((float) $quote->subtotal * 100) !== $subtotal || (int) round((float) $quote->total * 100) !== $subtotal + $tax))) {
+            throw ValidationException::withMessages(['items' => 'Review the quotation lines, VAT and grand total before converting.']);
+        }
+        $order = SalesOrder::create([
+            'partner_id' => $partnerId, 'proforma_id' => $quote?->id, 'order_date' => today(),
+            'payment_mode' => 'credit', 'status' => 'draft', 'warehouse_id' => null,
+            'vat_rate' => $quote?->vat_rate ?? $items->first()->costEstimate->vat_rate,
+            'promised_delivery_date' => $items->pluck('costEstimate.deadline')->filter()->min(),
+        ]);
+        foreach ($items as $line) {
+            if ($line->quantity < 1 || blank($line->description) || (float) $line->total < 0 || (float) $line->unit_price < 0) {
+                throw ValidationException::withMessages(['items' => 'Each line needs a description, positive quantity and nonnegative amount.']);
+            }
+            $spec = $this->specifications->forLine($line, $quote?->job_type ?? $line->costEstimate->job_type);
+            $item = $order->salesOrderItems()->create([
+                'proforma_item_id' => $line->id, 'cost_estimate_id' => $line->cost_estimate_id,
+                'description' => $line->description, 'quantity' => $line->quantity, 'unit_price' => $line->unit_price,
             ]);
-            $jobs = new Collection;
-            foreach ($locked->tasks as $index => $task) {
-                if ($task->quantity < 1 || blank($task->name) || $lineTotals[$index] < 0) {
-                    throw ValidationException::withMessages(['proforma' => 'Each quotation line needs a name, positive quantity and nonnegative price.']);
-                }
-                $estimate = $locked->tasks->count() === 1 && $locked->costEstimate?->quantity === $task->quantity ? $locked->costEstimate : null;
-                $line = $order->salesOrderItems()->create(['cost_estimate_id' => $estimate?->id, 'description' => $task->name, 'quantity' => $task->quantity, 'unit_price' => $task->unit_price]);
-                $jobs->push(JobOrder::create([
-                    'sales_order_id' => $order->id, 'sales_order_item_id' => $line->id,
-                    'proforma_id' => $locked->id, 'proforma_task_id' => $task->id,
-                    'uses_production_ticket' => true, 'production_due_date' => $locked->costEstimate?->deadline,
-                    'cost_estimate_id' => $estimate?->id,
-                    'name' => $task->name, 'quantity' => $task->quantity, 'size' => $task->size,
-                    'paper' => $task->paper, 'deliverables' => $task->deliverables, 'instructions' => $task->instructions,
-                    'partner_id' => $locked->partner_id, 'job_type' => $locked->job_type,
-                    'production_mode' => 'make_to_order',
-                    'services' => $locked->services ?? [], 'submission_date' => today(), 'due_date' => null,
-
-                    'status' => 'draft',
-                ]));
+            if ((int) round((float) $item->total * 100) !== (int) round((float) $line->total * 100)) {
+                throw ValidationException::withMessages(['items' => 'The accepted line total must match the order.']);
             }
-            $order->update(['subtotal' => $subtotal / 100, 'tax_amount' => $tax / 100, 'total' => ($subtotal + $tax) / 100, 'status' => 'confirmed']);
-            $locked->update(['status' => 'job_order_created']);
+            $this->tickets->handle($item, $spec);
+        }
+        $order->refresh()->update(['subtotal' => $subtotal / 100, 'tax_amount' => $tax / 100, 'total' => ($subtotal + $tax) / 100, 'status' => 'confirmed']);
 
-            return $jobs;
-        });
+        return $order->refresh();
     }
 }

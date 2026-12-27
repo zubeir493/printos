@@ -17,7 +17,7 @@ use App\Models\CostEstimate;
 use App\Models\Employee;
 use App\Models\Partner;
 use App\Models\Proforma;
-use App\Models\ProformaTask;
+use App\Models\ProformaItem;
 use App\Models\SalesOrderItem;
 use App\Models\Setting;
 use App\Models\Shift;
@@ -66,9 +66,9 @@ it('keeps proforma grouped actions visually neutral', function (): void {
     ]);
     $approved = Proforma::factory()->create([
         'partner_id' => $customer->id,
-        'status' => 'approved',
+        'status' => 'sent',
     ]);
-    ProformaTask::factory()->for($approved)->create();
+    ProformaItem::factory()->for($approved)->create();
 
     Livewire::test(EditProforma::class, ['record' => $draft->getKey()])
         ->assertActionHasColor('download', 'gray')
@@ -308,10 +308,10 @@ it('renders create and edit proforma forms with the styled summary panel', funct
         'partner_id' => $customer->id,
         'status' => 'draft',
     ]);
-    ProformaTask::factory()->for($proforma)->create([
+    ProformaItem::factory()->for($proforma)->create([
         'quantity' => 10,
         'unit_price' => 20,
-        'task_cost' => 200,
+        'total' => 200,
     ]);
 
     Livewire::test(CreateProforma::class)

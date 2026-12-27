@@ -16,9 +16,26 @@
         <div class="estimator-money-row"><span>Net profit</span><strong>{{ $ready ? $money($result->commercial['net_profit'] ?? 0) : '—' }}</strong></div>
         <div class="estimator-money-row"><span>Achieved gross margin</span><strong>{{ $ready ? number_format($result->marginPercent, 2).'%' : '—' }}</strong></div>
         <div class="estimator-money-row"><span>Discount</span><strong>{{ $ready ? $money($result->discountAmount) : '—' }}</strong></div>
+        <div class="estimator-money-row"><span>Subtotal before VAT</span><strong>{{ $ready ? $money($result->total - $result->taxAmount) : '—' }}</strong></div>
         <div class="estimator-money-row"><span>VAT ({{ number_format($result->vatRate, 2) }}%)</span><strong>{{ $ready ? $money($result->taxAmount) : '—' }}</strong></div>
         <div class="estimator-quote-total"><span>Final Price · incl. VAT</span><strong>{{ $ready ? $money($result->total) : 'Awaiting inputs' }}</strong></div>
     </div>
+    @if ($result->layouts)
+        <div class="mt-4 space-y-2" aria-label="Sheet requirements by component">
+            @foreach ($result->layouts as $layout)
+                <div class="border-t border-gray-200 pt-2 text-xs dark:border-gray-700">
+                    <div class="flex justify-between gap-2 font-semibold">
+                        <span>{{ $layout['label'] }}</span>
+                        <span>{{ $layout['ups'] }} up</span>
+                    </div>
+                    <div class="mt-1 flex justify-between gap-2 tabular-nums">
+                        <span>{{ number_format($layout['net_press_sheets']) }} net + {{ number_format($layout['waste_sheets']) }} waste</span>
+                        <strong>{{ number_format($layout['gross_press_sheets']) }} sheets</strong>
+                    </div>
+                </div>
+            @endforeach
+        </div>
+    @endif
     @unless ($ready)
         <div class="estimator-readiness-note">Complete the missing inputs before finalizing. You can save this estimate as a draft.
             @foreach (array_slice($result->diagnostics, 0, 2) as $message)<p>{{ $message }}</p>@endforeach

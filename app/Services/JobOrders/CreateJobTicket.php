@@ -23,12 +23,13 @@ class CreateJobTicket
             if (! $order->partner_id || $line->inventory_item_id || $line->quantity < 1 || (int) $line->quantity != $line->quantity || in_array($order->status, ['void', 'cancelled', 'completed'], true)) {
                 throw ValidationException::withMessages(['description' => 'Choose an open custom print line with a customer and a whole quantity.']);
             }
-            if (in_array($order->status, ['draft', 'deposit_received'], true)) {
+            if (! $line->cost_estimate_id && ! $order->proforma_id && in_array($order->status, ['draft', 'deposit_received'], true)) {
                 $order->recalculateTotals();
                 $order->update(['status' => 'confirmed']);
             }
             $components = $spec['components'] ?? [];
             $job = $order->jobOrders()->create([
+                'proforma_id' => $order->proforma_id,
                 'sales_order_item_id' => $line->id,
                 'cost_estimate_id' => $line->cost_estimate_id,
                 'partner_id' => $order->partner_id,
@@ -43,7 +44,9 @@ class CreateJobTicket
                 'size' => $spec['size'] ?? null,
                 'finishing_summary' => $spec['finishing_summary'] ?? [],
                 'spec_snapshot' => Arr::only($spec, ['job_type', 'size', 'finishing_summary']),
-                'paper' => [], 'services' => [], 'deliverables' => [], 'status' => 'draft',
+                'paper' => $spec['paper'] ?? [], 'services' => $spec['services'] ?? [],
+                'deliverables' => $spec['deliverables'] ?? [], 'instructions' => $spec['instructions'] ?? null,
+                'status' => 'draft',
             ]);
             if ($components !== []) {
                 $job->components()->delete();

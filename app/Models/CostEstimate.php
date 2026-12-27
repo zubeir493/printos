@@ -96,6 +96,11 @@ class CostEstimate extends Model
         return $this->hasMany(CostEstimateLine::class)->orderBy('sort');
     }
 
+    public function proformaItem(): HasOne
+    {
+        return $this->hasOne(ProformaItem::class);
+    }
+
     public function proforma(): HasOne
     {
         return $this->hasOne(Proforma::class);

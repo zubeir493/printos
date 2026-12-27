@@ -15,7 +15,7 @@ use Livewire\Livewire;
 
 uses(RefreshDatabase::class);
 
-it('defers detail panels until opened without repeated database work', function (): void {
+it('renders all pricing inputs on one page without repeated database work', function (): void {
     $this->seed(CostingDemoSeeder::class);
     Filament::setCurrentPanel(Filament::getPanel('admin'));
     $this->actingAs(User::factory()->create(['role' => UserRole::Admin]));
@@ -32,16 +32,9 @@ it('defers detail panels until opened without repeated database work', function 
     fwrite(STDOUT, json_encode(['estimator_profile' => ['milliseconds' => round((microtime(true) - $started) * 1000), 'queries' => count($queries), 'controls' => $count, 'html_bytes' => strlen($html)]]).PHP_EOL);
     $page->assertSee('Text pages (excludes cover)');
     expect($page->instance()->estimatorResult->isComplete())->toBeTrue()
-        ->and(count($queries))->toBeLessThan(25)->and($count)->toBeLessThan(25)
-        ->and(strlen($html))->toBeLessThan(200000);
-    $page->assertDontSee('Calculated machine time')->assertSeeHtml('fi-sc-loading');
-    $wizard = $page->instance()->form->getComponent('estimator-wizard');
-    $production = $wizard->getChildSchema()->getComponent('production')->getChildSchema()->getKey();
-    $materials = $wizard->getChildSchema()->getComponent('materials')->getChildSchema()->getKey();
-
-    $page->call('loadLazySchema', $production)->call('$refresh')
-        ->assertSeeHtml('fi-fo-table-repeater')->assertSee('Calculated machine time');
-    $page->call('loadLazySchema', $materials)->call('$refresh')
+        ->and(count($queries))->toBeLessThan(25)->and($count)->toBeLessThan(250)
+        ->and(strlen($html))->toBeLessThan(1200000);
+    $page->assertSeeHtml('fi-fo-table-repeater')->assertSee('Calculated machine time')
         ->assertSee('I have verified this layout, grain, folding and finishing allowances');
 });
 

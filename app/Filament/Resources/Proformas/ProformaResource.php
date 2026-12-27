@@ -37,7 +37,7 @@ class ProformaResource extends PermissionResource
 
     protected static function allowsEdit($record): bool
     {
-        return $record?->status === 'draft';
+        return $record?->status === 'draft' && ! $record->isEstimateBundle();
     }
 
     public static function form(Schema $schema): Schema
@@ -53,7 +53,7 @@ class ProformaResource extends PermissionResource
     public static function getEloquentQuery(): Builder
     {
         return parent::getEloquentQuery()
-            ->with('partner');
+            ->with(['partner', 'items', 'salesOrder']);
     }
 
     public static function getRelations(): array

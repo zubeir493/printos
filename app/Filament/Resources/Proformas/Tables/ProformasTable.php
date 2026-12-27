@@ -13,6 +13,7 @@ use Filament\Actions\DeleteBulkAction;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 
 class ProformasTable
 {
@@ -33,16 +34,15 @@ class ProformasTable
                     ->color(fn (string $state): string => match ($state) {
                         'draft' => 'gray',
                         'sent' => 'info',
-                        'approved' => 'success',
-                        'job_order_created' => 'success',
-                        'expired', 'cancelled' => 'danger',
+                        'accepted' => 'success',
+                        'expired', 'rejected' => 'danger',
                         default => 'gray',
                     })
                     ->formatStateUsing(fn (string $state): string => str($state)->headline()->value()),
                 TextColumn::make('expiry_date')
                     ->date()
                     ->sortable()
-                    ->color(fn (Proforma $record): ?string => $record->expiry_date->isPast() && ! in_array($record->status, ['job_order_created', 'cancelled'], true) ? 'danger' : null),
+                    ->color(fn (Proforma $record): ?string => $record->expiry_date->isBefore(today()) && ! in_array($record->status, ['accepted', 'rejected'], true) ? 'danger' : null),
                 TextColumn::make('total')
                     ->formatStateUsing(fn ($state): string => Money::format($state))
                     ->visible(fn () => PanelAccess::canSeeMoneyValues())
@@ -52,13 +52,22 @@ class ProformasTable
                 DateRangeFilter::make('issue_date_range', 'issue_date', 'Issue date'),
 
                 SelectFilter::make('status')
+                    ->query(function (Builder $query, array $data): Builder {
+                        $status = $data['value'] ?? null;
+
+                        return match ($status) {
+                            'expired' => $query->where(fn ($q) => $q->where('status', 'expired')->orWhere(fn ($past) => $past->whereIn('status', ['draft', 'sent'])->whereDate('expiry_date', '<', today()))),
+                            'draft','sent' => $query->where('status', $status)->whereDate('expiry_date', '>=', today()),
+                            null,'' => $query,
+                            default => $query->where('status', $status),
+                        };
+                    })
                     ->options([
                         'draft' => 'Draft',
                         'sent' => 'Sent',
-                        'approved' => 'Approved',
-                        'job_order_created' => 'Job Order Created',
+                        'accepted' => 'Accepted',
                         'expired' => 'Expired',
-                        'cancelled' => 'Cancelled',
+                        'rejected' => 'Rejected',
                     ]),
                 SelectFilter::make('job_type')
                     ->options([

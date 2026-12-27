@@ -33,17 +33,17 @@ it('shows a single native save action and the live estimate summary', function (
         ->and($html)->not->toContain('estimator-canvas-shell');
     $page->assertSee('Estimate summary')->assertSee('Product family');
 
-    $page->call('reviewEstimatorStep', 'materials')->assertDispatched('go-to-wizard-step');
+    $page->call('reviewEstimatorStep', 'materials')->assertSeeHtml('estimate-materials');
     expect(substr_count($page->html(), 'Save estimate'))->toBe(1);
 });
 
-it('starts each product in the wizard with its required components', function (?string $binding, string $family, array $roles): void {
+it('starts each product on the estimator with its required components', function (?string $binding, string $family, array $roles): void {
     $page = Livewire::test(CreateCostEstimate::class)->set('data.job_type', $family);
     if ($binding !== null) {
         $page->set('data.services.product.binding', $binding);
     }
 
-    $page->assertSet('data.job_type', $family)->assertSee('Product family')->assertDontSee('Calculated machine time');
+    $page->assertSet('data.job_type', $family)->assertSee('Product family')->assertSee('Calculated machine time');
     expect(array_column(array_values($page->get('data.services.components')), 'role'))->toBe($roles);
 })->with([
     ['saddle', 'books', ['text', 'cover']], ['perfect', 'books', ['text', 'cover']],
@@ -71,7 +71,7 @@ it('preserves manual selections zero overrides custom rows and pricing across re
         ->and(implode(' ', $result->diagnostics))->toContain('retained perfect binding');
 });
 
-it('saves a complete estimate from the wizard without dropping advanced state', function (): void {
+it('saves a complete estimate from the workspace without dropping advanced state', function (): void {
     $this->seed(CostingDemoSeeder::class);
     $estimate = CostEstimate::where('estimate_number', 'DEMO-CE-PERFECT')->firstOrFail();
     $page = Livewire::test(EditCostEstimate::class, ['record' => $estimate->id]);

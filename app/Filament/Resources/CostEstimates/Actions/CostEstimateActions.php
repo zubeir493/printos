@@ -2,9 +2,13 @@
 
 namespace App\Filament\Resources\CostEstimates\Actions;
 
+use App\Filament\Resources\SalesOrders\SalesOrderResource;
 use App\Models\CostEstimate;
 use App\Models\Partner;
+use App\Models\Proforma;
+use App\Models\SalesOrder;
 use App\Services\Costing\CostEstimateService;
+use App\Services\Proformas\ProformaWorkflowService;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\DeleteAction;
@@ -12,6 +16,7 @@ use Filament\Actions\EditAction;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Notifications\Notification;
+use Illuminate\Support\Facades\Gate;
 use Livewire\Component;
 
 class CostEstimateActions
@@ -22,6 +27,14 @@ class CostEstimateActions
             self::edit(),
             self::finalize(),
             self::createProforma(),
+            Action::make('confirmOrder')->label('Confirm & Create Order')
+                ->visible(fn (CostEstimate $record): bool => $record->status === 'finalized' && SalesOrderResource::canCreate())
+                ->action(function (CostEstimate $record) {
+                    Gate::authorize('create', SalesOrder::class);
+                    $order = app(ProformaWorkflowService::class)->confirm($record);
+
+                    return redirect(SalesOrderResource::getUrl('view', ['record' => $order]));
+                }),
             $includeDelete ? self::delete() : null,
         ]));
     }
@@ -55,7 +68,7 @@ class CostEstimateActions
             ->label('Create Proforma')
             ->icon('heroicon-o-document-text')
             ->color('gray')
-            ->visible(fn (CostEstimate $record): bool => in_array($record->status, ['draft', 'finalized'], true))
+            ->visible(fn (CostEstimate $record): bool => auth()->user()?->can('create', Proforma::class) && in_array($record->status, ['draft', 'finalized'], true))
             ->schema([
                 Select::make('partner_id')
                     ->label('Customer')
@@ -79,6 +92,7 @@ class CostEstimateActions
                     ->required(),
             ])
             ->action(function (array $data, CostEstimate $record, Component $livewire): void {
+                Gate::authorize('create', Proforma::class);
                 $proforma = app(CostEstimateService::class)->createProforma($record, $data);
                 $record->refresh();
                 unset($livewire->estimatorResult, $livewire->estimatorComparisons);

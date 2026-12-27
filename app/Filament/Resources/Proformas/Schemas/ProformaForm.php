@@ -82,11 +82,12 @@ class ProformaForm
                                 ->default(now()->addDays(15))
                                 ->required(),
                         ]),
-                        Repeater::make('tasks')
+                        Repeater::make('items')
                             ->relationship()
-                            ->label('Tasks')
+                            ->label('Line items')
+                            ->disabled(fn (?Proforma $record): bool => $record?->isEstimateBundle() ?? false)
                             ->table([
-                                TableColumn::make('Task')->alignLeft(),
+                                TableColumn::make('Description')->alignLeft(),
                                 TableColumn::make('Qty')->alignLeft(),
                                 TableColumn::make('Size')->alignLeft(),
                                 TableColumn::make('Unit price')->alignLeft(),
@@ -94,9 +95,9 @@ class ProformaForm
                             ])
                             ->compact()
                             ->schema([
-                                TextInput::make('name')->required(),
+                                TextInput::make('description')->required()->maxLength(255),
                                 TextInput::make('quantity')
-                                    ->numeric()
+                                    ->integer()
                                     ->minValue(1)
                                     ->default(1)
                                     ->required()
@@ -113,7 +114,7 @@ class ProformaForm
                                     ->live(onBlur: true)
                                     ->afterStateUpdated(fn (Get $get, Set $set): mixed => self::refreshCurrentTaskTotals($get, $set))
                                     ->afterStateHydrated(fn (Get $get, Set $set): mixed => self::refreshCurrentTaskTotals($get, $set)),
-                                TextInput::make('task_cost')->numeric()->suffix(fn (): string => Money::suffix())->default(0)->readOnly()->required(),
+                                Placeholder::make('line_total')->label('Line total')->content(fn (Get $get): string => Money::format((float) $get('quantity') * (float) $get('unit_price'))),
                                 Repeater::make('paper')
                                     ->label('Paper used for this task')
                                     ->table([
@@ -201,16 +202,16 @@ class ProformaForm
                             ->addable(false)
                             ->extraItemActions([
                                 Action::make('add_task')
-                                    ->label('Add Task')
+                                    ->label('Add line')
                                     ->icon('heroicon-o-plus')
                                     ->action(function (Repeater $component): void {
                                         $state = $component->getState() ?? [];
                                         $state[(string) Str::uuid()] = [
-                                            'name' => '',
+                                            'description' => '',
                                             'quantity' => 1,
                                             'size' => null,
                                             'unit_price' => 0,
-                                            'task_cost' => 0,
+                                            'total' => 0,
                                             'paper' => [
                                                 (string) Str::uuid() => [
                                                     'inventory_item_id' => null,
@@ -224,6 +225,7 @@ class ProformaForm
                                     }),
                             ])
                             ->columnSpanFull(),
+                        TextInput::make('payment_terms')->default('Payment due on delivery')->maxLength(255)->columnSpanFull(),
                         Textarea::make('remarks')->columnSpanFull(),
                     ])
                     ->columnSpan(3),
@@ -270,8 +272,8 @@ class ProformaForm
         $quantity = max(1, (int) ($get('quantity') ?? 1));
         $unitPrice = round((float) ($get('unit_price') ?? 0), 2);
 
-        $set('task_cost', round($quantity * $unitPrice, 2));
-        self::refreshTotals($get('../../tasks') ?? [], $set);
+        $set('total', round($quantity * $unitPrice, 2));
+        self::refreshTotals($get('../../items') ?? [], $set);
     }
 
     /**

@@ -69,7 +69,8 @@ class SheetfedCostCalculator implements CostingCalculator
                 $requiredProducts = $this->finishingStage($row, $requiredProducts, $machines, null, $context);
             }
         }
-        foreach ($components as $component) {
+        foreach (array_values($components) as $index => $component) {
+            $component['component_index'] = $index;
             $this->component($component, $product, $requiredProducts, $type, $items, $machines, $finishing, $context);
         }
         foreach ($consumables as $row) {
@@ -269,7 +270,7 @@ class SheetfedCostCalculator implements CostingCalculator
             $this->materialLine($label, $stock, $stockQuantity, $component, $context, ['parent_sheets' => $parentSheets, 'cost_basis' => 'base_unit']);
             $areaPerSheet = $layout['sheet_width_mm'] * $layout['sheet_height_mm'] / 1000000;
             $context['layouts'][] = [
-                ...$layout, 'role' => $role, 'label' => $label, 'signature_pages' => $group['pages'], 'forms' => $forms,
+                ...$layout, 'component_index' => $component['component_index'], 'flat_width_mm' => $spec['width_mm'], 'flat_height_mm' => $spec['height_mm'], 'role' => $role, 'label' => $label, 'signature_pages' => $group['pages'], 'forms' => $forms,
                 'net_press_sheets' => $netSheets, 'gross_press_sheets' => $press['sheets'], 'parent_sheets' => $parentSheets,
                 'waste_sheets' => $press['sheets'] - $netSheets, 'gross_sheet_area_m2' => $press['sheets'] * $areaPerSheet,
                 'plates' => $press['plates'], 'passes' => $press['passes'], 'machine_name' => $machine->name,

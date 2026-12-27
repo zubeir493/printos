@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Proforma extends Model
 {
@@ -16,7 +17,7 @@ class Proforma extends Model
     use HasFactory;
 
     protected $fillable = [
-        'proforma_number',
+        'payment_terms', 'vat_rate', 'proforma_number',
         'cost_estimate_id',
         'partner_id',
         'job_type',
@@ -39,7 +40,7 @@ class Proforma extends Model
     protected function casts(): array
     {
         return [
-            'id' => 'integer',
+            'vat_rate' => 'decimal:2', 'id' => 'integer',
             'partner_id' => 'integer',
             'cost_estimate_id' => 'integer',
             'approved_by' => 'integer',
@@ -91,6 +92,17 @@ class Proforma extends Model
         return $this->hasMany(JobOrder::class);
     }
 
+    public function items(): HasMany
+    {
+        return $this->hasMany(ProformaItem::class);
+    }
+
+    public function salesOrder(): HasOne
+    {
+        return $this->hasOne(SalesOrder::class);
+    }
+
+    /** Phase 1 archive for historical task references. New quotes use items(). */
     public function tasks(): HasMany
     {
         return $this->hasMany(ProformaTask::class);
@@ -101,22 +113,36 @@ class Proforma extends Model
         return Money::format($this->total);
     }
 
-    public function canCreateJobOrder(): bool
+    public function getStatusAttribute(string $value): string
     {
-        if ($this->status !== 'approved') {
-            return false;
+        if (in_array($value, ['draft', 'sent'], true) && $this->expiry_date?->isBefore(today())) {
+            return 'expired';
         }
 
-        return true;
+        return $value;
+    }
+
+    public function canCreateJobOrder(): bool
+    {
+        return in_array($this->status, ['draft', 'sent'], true)
+            && ! $this->expiry_date?->isBefore(today()) && ! $this->salesOrder()->exists() && ! $this->jobOrders()->exists();
+    }
+
+    public function isEstimateBundle(): bool
+    {
+        return filled($this->cost_estimate_id) || ($this->exists && $this->items()->whereNotNull('cost_estimate_id')->exists());
     }
 
     public function recalculateTotals(): void
     {
+        if ($this->isEstimateBundle()) {
+            return;
+        }
         $subtotal = 0;
 
-        foreach ($this->tasks as $task) {
+        foreach ($this->items()->get() as $task) {
             $taskCost = round(max(1, (int) $task->quantity) * (float) $task->unit_price, 2);
-            $task->updateQuietly(['task_cost' => $taskCost]);
+            $task->updateQuietly(['total' => $taskCost]);
             $subtotal += $taskCost;
         }
 
@@ -125,7 +151,7 @@ class Proforma extends Model
         $taxAmount = round($subtotal * $taxRate, 2);
 
         $this->updateQuietly([
-            'subtotal' => round($subtotal, 2),
+            'vat_rate' => $taxRate * 100, 'subtotal' => round($subtotal, 2),
             'tax_amount' => $taxAmount,
             'total' => round($subtotal + $taxAmount, 2),
         ]);

@@ -23,7 +23,7 @@ it('renders the create estimator in the standard Filament form', function (): vo
         ->assertSee('Product family')
         ->assertSee('Save estimate')
         ->assertSee('Cancel')
-        ->assertSeeHtml('estimator-wizard')
+        ->assertDontSeeHtml('estimator-wizard')->assertSeeHtml('estimate-materials')
         ->assertDontSeeHtml('estimator-canvas-shell')
         ->assertDontSeeHtml('estimator-details-modal');
 });
@@ -34,18 +34,16 @@ it('uses the standard edit form and keeps its estimate actions visible', functio
         ->assertSee('Create Proforma')
         ->assertSee('Save estimate')
         ->assertSee('Cancel')
-        ->assertSeeHtml('estimator-wizard')
+        ->assertDontSeeHtml('estimator-wizard')->assertSeeHtml('estimate-materials')
         ->assertDontSeeHtml('estimator-canvas-shell');
 });
 
-it('opens the step containing a validation error when saving', function (): void {
+it('keeps the invalid field on the page when saving', function (): void {
     $page = Livewire::test(CreateCostEstimate::class)
         ->set('data.description', 'Wizard validation')
         ->set('data.services.comparison_quantities', 'invalid')
         ->call('create')
         ->assertHasFormErrors(['services.comparison_quantities' => 'regex']);
 
-    $wizard = $page->instance()->form->getComponent('estimator-wizard');
-    $quantities = $wizard->getChildSchema()->getComponent('quantities');
-    $page->assertDispatched('go-to-wizard-step', key: $wizard->getKey(), step: $quantities->getKey());
+    $page->assertSeeHtml('estimate-quantities')->assertDontSeeHtml('estimator-wizard');
 });

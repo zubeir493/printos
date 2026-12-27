@@ -8,7 +8,6 @@ use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
-use Filament\Schemas\Components\Wizard\Step;
 use Illuminate\Support\HtmlString;
 use Illuminate\Support\Number;
 
@@ -17,7 +16,7 @@ class BookCostingWizardSchema
     public static function steps(): array
     {
         return [
-            Step::make('Book Specifications')
+            Section::make('Book Specifications')
                 ->visible(fn (Get $get): bool => $get('job_type') === 'books')
                 ->schema([
                     Section::make('Book Format')
@@ -87,7 +86,7 @@ class BookCostingWizardSchema
                             TextInput::make('services.book.cover_allowance')->label('Cover Allowance')->numeric()->default(20)->live(onBlur: true),
                         ]),
                 ]),
-            Step::make('Book Materials')
+            Section::make('Book Materials')
                 ->visible(fn (Get $get): bool => $get('job_type') === 'books')
                 ->schema([
                     Section::make('Paper Costs')
@@ -117,7 +116,7 @@ class BookCostingWizardSchema
                                 ->columnSpanFull(),
                         ]),
                 ]),
-            Step::make('Book Production')
+            Section::make('Book Production')
                 ->visible(fn (Get $get): bool => $get('job_type') === 'books')
                 ->schema([
                     Section::make('Operation Speeds')
@@ -174,9 +173,9 @@ class BookCostingWizardSchema
         ];
     }
 
-    private static function commercialStep(): Step
+    private static function commercialStep(): Section
     {
-        return Step::make('Commercial Review')
+        return Section::make('Commercial Review')
             ->visible(fn (Get $get): bool => $get('job_type') === 'books')
             ->columns(3)
             ->schema([

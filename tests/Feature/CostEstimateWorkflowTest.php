@@ -545,9 +545,9 @@ it('converts a finalized estimate to a proforma with customer and snapshots', fu
         ->and($proforma)->toBeInstanceOf(Proforma::class)
         ->and($proforma->cost_estimate_id)->toBe($estimate->id)
         ->and($proforma->partner_id)->toBe($customer->id)
-        ->and($proforma->tasks)->toHaveCount(1)
-        ->and($proforma->tasks->first()->cost_breakdown)->not->toBeEmpty()
-        ->and((float) $proforma->tasks->first()->rate_snapshot['vat_rate'])->toBe(15.0);
+        ->and($proforma->items)->toHaveCount(1)
+        ->and($proforma->items->first()->costEstimate->lines->all())->not->toBeEmpty()
+        ->and((float) $proforma->items->first()->costEstimate->settings_snapshot['vat_rate'])->toBe(15.0);
 });
 
 it('preserves finalized estimate totals after source rates change', function (): void {

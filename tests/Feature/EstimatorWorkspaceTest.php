@@ -25,15 +25,15 @@ beforeEach(function (): void {
     $this->actingAs(User::factory()->create(['role' => UserRole::Admin]));
 });
 
-it('presents the wizard with incomplete pricing and reachable production steps', function (): void {
+it('presents the workspace with incomplete pricing and reachable production steps', function (): void {
     Livewire::test(CreateCostEstimate::class)
         ->assertSee('Product family')->assertSee('Material &amp; layout', escape: false)
         ->assertSee('Production route')->assertSee('Pricing')->assertSee('Quantities')
         ->assertSee('Awaiting inputs')->assertSee('Known costs so far')->assertSee('Machine rates include shop overhead.')
-        ->assertDontSee('Calculated machine time')
-        ->call('reviewEstimatorStep', 'materials')->assertDispatched('go-to-wizard-step')
-        ->assertFormFieldExists('estimator-wizard.materials.services.components')
-        ->assertFormFieldExists('estimator-wizard.production.services.finishing')
+        ->assertSee('Calculated machine time')
+        ->call('reviewEstimatorStep', 'materials')->assertSeeHtml('estimate-materials')
+        ->assertFormFieldExists('materials.services.components')
+        ->assertFormFieldExists('production.services.finishing')
         ->assertFormSet(['services.costing_version' => 'sheetfed-v2']);
 });
 

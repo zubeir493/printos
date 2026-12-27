@@ -25,7 +25,7 @@ class EditCostEstimate extends EditRecord
     protected function getHeaderActions(): array
     {
         return [
-            CostEstimateActions::make(includeDelete: true),
+            ...$this->handoffActions(), CostEstimateActions::make(includeDelete: true),
         ];
     }
 

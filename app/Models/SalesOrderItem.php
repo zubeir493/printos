@@ -11,7 +11,12 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 #[ObservedBy(SalesOrderItemObserver::class)]
 class SalesOrderItem extends Model
 {
-    protected $fillable = ['description', 'cost_estimate_id',
+    public function proformaItem(): BelongsTo
+    {
+        return $this->belongsTo(ProformaItem::class);
+    }
+
+    protected $fillable = ['description', 'cost_estimate_id', 'proforma_item_id',
         'sales_order_id',
         'inventory_item_id',
         'quantity',
@@ -27,7 +32,7 @@ class SalesOrderItem extends Model
             'sales_order_id' => 'integer',
             'inventory_item_id' => 'integer',
             'quantity' => 'decimal:2',
-            'unit_price' => 'decimal:2',
+            'unit_price' => 'decimal:6',
             'total' => 'decimal:2',
         ];
     }

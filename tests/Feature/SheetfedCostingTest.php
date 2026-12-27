@@ -181,7 +181,7 @@ it('blocks incomplete finalization and converts a complete estimate to a balance
     $estimate->update(['services' => $fixture['data']['services']]);
     $proforma = $service->createProforma($estimate, ['partner_id' => Partner::factory()->create(['is_customer' => true])->id]);
     expect($proforma->subtotal)->toBe('927.10')
-        ->and($proforma->tasks->sum('task_cost'))->toBe(927.1)
+        ->and($proforma->items->sum('total'))->toBe(927.1)
         ->and($proforma->tax_amount)->toBe('139.07')
         ->and($proforma->total)->toBe('1066.17');
 });

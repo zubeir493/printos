@@ -10,7 +10,7 @@ use App\Models\LegacyJobOrderGroup;
 use App\Models\Partner;
 use App\Models\Payment;
 use App\Models\Proforma;
-use App\Models\ProformaTask;
+use App\Models\ProformaItem;
 use App\Models\SalesOrder;
 use App\Models\Setting;
 use App\Models\User;
@@ -32,8 +32,8 @@ use Illuminate\Validation\ValidationException;
 uses(RefreshDatabase::class);
 
 it('creates one order and one production ticket per quoted line and reconciles VAT', function () {
-    $proforma = Proforma::factory()->create(['status' => 'approved', 'subtotal' => 0.03, 'tax_amount' => 0.01, 'total' => 0.04]);
-    ProformaTask::factory()->for($proforma)->count(3)->create(['task_cost' => 0.01, 'unit_price' => 0.01, 'quantity' => 1]);
+    $proforma = Proforma::factory()->create(['status' => 'sent', 'subtotal' => 0.03, 'tax_amount' => 0.01, 'total' => 0.04]);
+    ProformaItem::factory()->for($proforma)->count(3)->create(['total' => 0.01, 'unit_price' => 0.01, 'quantity' => 1]);
     $jobs = app(ProformaWorkflowService::class)->createJobOrders($proforma);
     $order = $jobs->first()->salesOrder;
     expect($jobs)->toHaveCount(3)->and($jobs->pluck('sales_order_id')->unique()->all())->toBe([$order->id])
@@ -49,10 +49,10 @@ it('creates one order and one production ticket per quoted line and reconciles V
 });
 
 it('rolls back an invalid multi-line conversion', function () {
-    $proforma = Proforma::factory()->create(['status' => 'approved']);
-    ProformaTask::factory()->for($proforma)->create(['task_cost' => 500]);
+    $proforma = Proforma::factory()->create(['status' => 'sent']);
+    ProformaItem::factory()->for($proforma)->create(['quantity' => 1, 'unit_price' => 500, 'total' => 500]);
     expect(fn () => app(ProformaWorkflowService::class)->createJobOrders($proforma))->toThrow(ValidationException::class);
-    expect(JobOrder::count())->toBe(0)->and($proforma->fresh()->status)->toBe('approved');
+    expect(JobOrder::count())->toBe(0)->and($proforma->fresh()->status)->toBe('sent');
 });
 
 it('starts typist work and requires all deliverables before production', function () {
@@ -149,8 +149,8 @@ it('rolls back dispatch edits that exceed warehouse stock', function () {
 });
 
 it('preserves accepted source prices when VAT settings change', function () {
-    $proforma = Proforma::factory()->create(['status' => 'approved', 'subtotal' => 100, 'tax_amount' => 15, 'total' => 115]);
-    ProformaTask::factory()->for($proforma)->create(['task_cost' => 100, 'quantity' => 1]);
+    $proforma = Proforma::factory()->create(['status' => 'sent', 'subtotal' => 100, 'tax_amount' => 15, 'total' => 115]);
+    ProformaItem::factory()->for($proforma)->create(['total' => 100, 'unit_price' => 100, 'quantity' => 1]);
     $job = app(ProformaWorkflowService::class)->createJobOrders($proforma)->first();
     Setting::getSettings()->update(['vat_enabled' => false]);
     $job->update(['instructions' => 'Approved copy']);

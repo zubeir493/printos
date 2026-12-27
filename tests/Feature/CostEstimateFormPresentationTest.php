@@ -37,7 +37,7 @@ it('renders the live summary as a styled estimator panel', function (): void {
         ->assertDontSeeHtml('cost-summary-alert');
 });
 
-it('switches the wizard to the selected calculator type', function (): void {
+it('switches the form to the selected calculator type', function (): void {
     Livewire::test(EditCostEstimate::class, ['record' => CostEstimate::factory()->create()->id])
         ->fillForm([
             'job_type' => 'books',
@@ -130,7 +130,6 @@ it('renders inventory and machine snapshots with structured costing details', fu
                 ],
             ],
         ])
-        ->goToWizardStep(3)
         ->assertSee('Material Consumption')
         ->assertSee('Machine Usage')
         ->assertSee('Premium Label Stock')
@@ -140,7 +139,6 @@ it('renders inventory and machine snapshots with structured costing details', fu
         ->assertSee('Discount')
         ->assertSeeHtml('x-tooltip')
         ->assertSee('120 gsm')
-        ->goToWizardStep(4)
         ->assertSee('Flexo Press')
         ->assertSee('Machine Rates Snapshot');
 });

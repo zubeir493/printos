@@ -3,13 +3,24 @@
 namespace App\Filament\Resources\CostEstimates\Pages\Concerns;
 
 use App\Filament\Resources\CostEstimates\CostEstimateResource;
+use App\Filament\Resources\CostEstimates\Pages\CreateCostEstimate;
+use App\Filament\Resources\CostEstimates\Pages\EditCostEstimate;
 use App\Filament\Resources\CostEstimates\Pages\ViewCostEstimate;
+use App\Filament\Resources\Proformas\ProformaResource;
+use App\Filament\Resources\SalesOrders\SalesOrderResource;
 use App\Models\CostEstimate;
+use App\Models\Proforma;
+use App\Models\SalesOrder;
+use App\Services\Costing\CostEstimateService;
 use App\Services\Costing\CostingResult;
 use App\Services\Costing\EstimatorRecipe;
 use App\Services\Costing\SheetfedCostCalculator;
-use Filament\Schemas\Components\Wizard;
-use Filament\Schemas\Components\Wizard\Step;
+use App\Services\Proformas\ProformaPdfService;
+use App\Services\Proformas\ProformaWorkflowService;
+use Filament\Actions\Action;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Js;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Computed;
 
@@ -17,14 +28,8 @@ trait HasEstimatorWorkspace
 {
     public function reviewEstimatorStep(string $key): void
     {
-        $wizard = $this->form->getComponent('estimator-wizard');
-
-        if ($wizard instanceof Wizard) {
-            $step = $wizard->getChildSchema()->getComponent($key);
-
-            if ($step instanceof Step) {
-                $wizard->goToStep($step->getKey());
-            }
+        if (in_array($key, ['specifications', 'materials', 'production', 'pricing', 'quantities'], true)) {
+            $this->js("document.getElementById('estimate-{$key}')?.scrollIntoView({behavior:'smooth',block:'center'})");
         }
     }
 
@@ -44,6 +49,59 @@ trait HasEstimatorWorkspace
             $field === 'data.services.comparison_quantities' => 'quantities',
             default => 'specifications',
         });
+    }
+
+    /** @return list<Action> */
+    protected function handoffActions(): array
+    {
+        return [
+            Action::make('saveAndDownloadProforma')->label('Save & Download Proforma')
+                ->color('gray')->visible(fn (): bool => Gate::allows('create', Proforma::class))
+                ->action(function () {
+                    Gate::authorize('create', Proforma::class);
+                    $quote = DB::transaction(fn (): Proforma => app(CostEstimateService::class)->createProforma($this->saveForHandoff()));
+                    $this->record = $quote->costEstimate;
+                    $this->rememberData();
+                    $this->js('window.location.assign('.Js::from(ProformaResource::getUrl('view', ['record' => $quote])).')');
+
+                    return app(ProformaPdfService::class)->downloadResponse($quote);
+                }),
+            Action::make('confirmAndCreateOrder')->label('Confirm & Create Order')
+                ->visible(fn (): bool => SalesOrderResource::canCreate())
+                ->action(function () {
+                    Gate::authorize('create', SalesOrder::class);
+                    $order = DB::transaction(fn (): SalesOrder => app(ProformaWorkflowService::class)->confirm($this->saveForHandoff(walkIn: true)));
+
+                    return redirect(SalesOrderResource::getUrl('view', ['record' => $order]));
+                }),
+        ];
+    }
+
+    private function saveForHandoff(bool $walkIn = false): CostEstimate
+    {
+        if (! ($this instanceof CreateCostEstimate || $this instanceof EditCostEstimate)) {
+            abort(403);
+        }
+        $data = $this->form->getState();
+        if (($this->record ?? null) instanceof CostEstimate && $this->record->status === 'converted') {
+            return $this->record;
+        }
+        if (! $walkIn && blank($data['partner_id'] ?? null)) {
+            throw ValidationException::withMessages(['data.partner_id' => 'Select or add a customer to issue the quotation.']);
+        }
+        if (($this->record ?? null) instanceof CostEstimate) {
+            $estimate = CostEstimate::query()->lockForUpdate()->findOrFail($this->record->id);
+            if ($estimate->status === 'converted') {
+                return $estimate;
+            }
+            Gate::authorize('update', $estimate);
+            $estimate->update($data);
+
+            return $estimate;
+        }
+        Gate::authorize('create', CostEstimate::class);
+
+        return CostEstimate::create($data);
     }
 
     public function estimatorCanEdit(): bool
@@ -164,6 +222,34 @@ trait HasEstimatorWorkspace
                 ? $this->estimatorResult
                 : $calculator->calculate([...$this->data, 'quantity' => $quantity], fresh: false),
         ])->values()->all();
+    }
+
+    public function applyPrintPreset(?string $preset): void
+    {
+        abort_unless($this->estimatorCanEdit(), 403);
+        $product = match ($preset) {
+            'label' => ['labels', 60, 40],
+            'carton' => ['packages', 120, 80],
+            'perfect','saddle' => ['books', 148, 210],
+            default => null,
+        };
+        if (! $product) {
+            return;
+        }
+        [$family,$width,$height] = $product;
+        $this->data['job_type'] = $family;
+        $this->data['services']['product']['width_mm'] = $width;
+        $this->data['services']['product']['height_mm'] = $height;
+        $this->applyEstimatorTemplate($family, $family === 'books' ? $preset : 'perfect');
+        if ($family === 'labels') {
+            foreach ($this->data['services']['components'] as $id => $part) {
+                if (($part['role'] ?? null) === 'stock') {
+                    $this->data['services']['components'][$id]['width_mm'] = $width;
+                    $this->data['services']['components'][$id]['height_mm'] = $height;
+                }
+            }
+        }
+        $this->clearEstimatorPreview();
     }
 
     public function applyEstimatorTemplate(string $type, string $binding = 'perfect'): void

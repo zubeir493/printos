@@ -45,7 +45,7 @@ class MaintenanceStoreEntryResource extends PermissionResource
             ->columns([
                 TextColumn::make('created_at')->label('Recorded')->dateTime()->sortable(),
                 TextColumn::make('inventoryItem.name')->label('Item')
-                    ->description(fn (MaintenanceStoreEntry $record): string => $record->inventoryItem->sku)
+                    ->description(fn (MaintenanceStoreEntry $record): ?string => $record->inventoryItem?->sku)
                     ->searchable(['name', 'sku']),
                 TextColumn::make('type')->badge()
                     ->formatStateUsing(fn (string $state): string => self::typeOptions()[$state]),
@@ -91,7 +91,7 @@ class MaintenanceStoreEntryResource extends PermissionResource
 
     private static function quantityWithUnit(float $quantity, MaintenanceStoreEntry $record): string
     {
-        return trim(Number::format($quantity, maxPrecision: 2).' '.$record->inventoryItem->unit);
+        return trim(Number::format($quantity, maxPrecision: 2).' '.($record->inventoryItem?->unit ?? ''));
     }
 
     /** @return array<string, string> */

@@ -12,9 +12,10 @@ table { border-collapse: collapse; width: 100%; }
 th, td { border: .65pt solid #333; text-align: left; padding: 1.4mm; vertical-align: top; word-wrap: break-word; }
 th { background: #eee; font-size: 7pt; }
 tr { page-break-inside: avoid; }
+.header { margin-bottom: 3mm; }
 .header td { border: 0; padding: 0; }
 .press { table-layout: fixed; font-size: 8pt; }
-.sign td { height: 14mm; width: 33%; }
+.sign td { height: 14mm; width: 33.33%; }
 </style>
 </head>
 <body>
@@ -32,7 +33,7 @@ Job Ticket
 <table class="press">
 <thead><tr><th style="width:24%">Part / stock</th><th style="width:22%">Press size / ups</th><th style="width:19%">Net + waste</th><th style="width:11%">Colors<br>F / B</th><th>Finishing<br>Plate / die</th></tr></thead>
 <tbody>
-@foreach($ticket['components'] as $component)
+@forelse($ticket['components'] as $component)
 <tr>
 <td><b>{{ $component['name'] }}</b><br>{{ $component['stock'] ?? '—' }}</td>
 <td>{{ $component['size'] ?? '—' }}<br>{{ $component['ups'] }} up @if($component['pages']) · {{ $component['pages'] }} pp @endif</td>
@@ -40,7 +41,9 @@ Job Ticket
 <td>{{ $component['colors'] }}</td>
 <td>{{ $component['finishing'] ?: '—' }}<br>{{ $component['tooling'] ?: '—' }}</td>
 </tr>
-@endforeach
+@empty
+<tr><td colspan="5">No components specified.</td></tr>
+@endforelse
 </tbody>
 </table>
 <h2>Binding and assembly</h2>

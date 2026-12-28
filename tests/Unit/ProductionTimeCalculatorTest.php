@@ -86,7 +86,73 @@ it('multiplies plates by signatures for multi-signature book text components', f
     $result = app(ProductionTimeCalculator::class)->calculate($press, $job, $text, 'printing');
 
     expect($result['planned_plates'])->toBe(8)
-        ->and($result['planned_rounds'])->toBe(2);
+        ->and($result['planned_rounds'])->toBe(8)
+        ->and($result['planned_setup_minutes'])->toBe(160)
+        ->and($result['planned_waste_sheets'])->toBe(440.0)
+        ->and($result['planned_quantity'])->toBe(2440.0)
+        ->and($result['planned_run_minutes'])->toBe(98);
+});
+
+it('respects perfecting_colors_per_side without double-counting front and back passes', function (): void {
+    $perfector = makePress([
+        'color_units' => 8,
+        'setup_time_minutes' => 20,
+        'setup_waste' => 50,
+        'run_waste_percent' => 2,
+        'production_speed' => 3000,
+    ]);
+    $perfector->update(['perfecting_colors_per_side' => 4]);
+
+    $job = JobOrder::factory()->create(['job_type' => 'labels', 'quantity' => 1000, 'reuse_tooling' => false]);
+    $part = $job->components()->firstOrFail();
+    $part->update(['net_sheets' => 1000, 'colors_front' => 4, 'colors_back' => 4, 'pages' => null]);
+
+    $calc = app(ProductionTimeCalculator::class);
+    $perfectResult = $calc->calculate($perfector, $job, $part, 'printing');
+
+    expect($perfectResult['planned_rounds'])->toBe(1)
+        ->and($perfectResult['planned_plates'])->toBe(8)
+        ->and($perfectResult['planned_setup_minutes'])->toBe(20);
+
+    $perfector->update(['perfecting_colors_per_side' => 2]);
+    $sheetwiseFallback = $calc->calculate($perfector->fresh(), $job, $part, 'printing');
+
+    expect($sheetwiseFallback['planned_rounds'])->toBe(2)
+        ->and($sheetwiseFallback['planned_setup_minutes'])->toBe(40);
+});
+
+it('normalizes speed_unit and enforces minimum_run_minutes floor', function (): void {
+    $laminator = makePress([
+        'name' => 'Roll Laminator',
+        'operation_type' => 'laminating',
+        'color_units' => null,
+        'setup_time_minutes' => 10,
+        'setup_waste' => 0,
+        'run_waste_percent' => 0,
+        'production_speed' => 100,
+    ]);
+    $laminator->update([
+        'speed_unit' => 'm2_per_hour',
+        'minimum_run_minutes' => 0,
+    ]);
+
+    $job = JobOrder::factory()->create(['quantity' => 100]);
+    $part = $job->components()->firstOrFail();
+    $part->update(['net_sheets' => 1000, 'flat_width' => 500, 'flat_height' => 700, 'colors_front' => 0, 'colors_back' => 0]);
+
+    $calc = app(ProductionTimeCalculator::class);
+    // 1000 sheets * (0.5 * 0.7 = 0.35 m2) = 350 m2 at 100 m2/h = 210 min
+    $m2Result = $calc->calculate($laminator, $job, $part, 'lamination');
+    expect($m2Result['planned_run_minutes'])->toBe(210);
+
+    $laminator->update([
+        'speed_unit' => 'sheets_per_minute',
+        'production_speed' => 1000,
+        'minimum_run_minutes' => 30,
+    ]);
+    $floorResult = $calc->calculate($laminator->fresh(), $job, $part, 'lamination');
+    expect($floorResult['planned_run_minutes'])->toBe(30)
+        ->and($floorResult['planned_minutes'])->toBe(40);
 });
 
 it('sets planned_plates to zero for repeat jobs reusing tooling and non-printing ops', function (): void {

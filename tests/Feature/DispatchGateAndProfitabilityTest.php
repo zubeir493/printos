@@ -3,6 +3,7 @@
 use App\Filament\Resources\Dispatches\Pages\CreateDispatch;
 use App\Filament\Resources\Dispatches\Pages\ViewDispatch;
 use App\Filament\Resources\SalesOrders\Pages\ViewSalesOrder;
+use App\Filament\Widgets\TrialBalanceDifferenceWidget;
 use App\Models\CostEstimate;
 use App\Models\Dispatch;
 use App\Models\InventoryBalance;
@@ -23,6 +24,7 @@ use App\Services\SalesOrders\JobProfitabilityService;
 use App\Support\DispatchPaymentGate;
 use App\UserRole;
 use Filament\Facades\Filament;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
 
@@ -228,4 +230,78 @@ it('calculates profitability for estimated and direct orders and restricts visib
     $this->actingAs(User::factory()->create(['role' => UserRole::Finance]));
     Livewire::test(ViewSalesOrder::class, ['record' => $directOrder->id])
         ->assertSee('— (Direct Order)');
+});
+
+it('computes extra waste cost with component inventory items under strict mode and renders trial balance widget', function (): void {
+    $partner = Partner::factory()->create(['is_customer' => true]);
+    $paper = InventoryItem::factory()->create(['category' => 'paper', 'average_cost' => 15.0]);
+    $machine = Machine::create([
+        'name' => 'Strict Press',
+        'code' => 'SP1',
+        'operation_type' => 'printing',
+        'hourly_cost' => 100,
+        'electricity_cost' => 0,
+        'is_active' => true,
+    ]);
+    $order = SalesOrder::create([
+        'partner_id' => $partner->id,
+        'order_date' => today(),
+        'payment_mode' => 'credit',
+        'status' => 'in_production',
+        'subtotal' => 2000,
+        'tax_amount' => 0,
+        'total' => 2000,
+    ]);
+    $job = JobOrder::factory()->create([
+        'partner_id' => $partner->id,
+        'sales_order_id' => $order->id,
+        'quantity' => 500,
+        'status' => 'production',
+    ]);
+    $job->components()->delete();
+    $component = $job->components()->create([
+        'name' => 'Cover',
+        'sort' => 1,
+        'inventory_item_id' => $paper->id,
+        'net_sheets' => 500,
+    ]);
+
+    $plan = ProductionPlan::create(['week_start' => today(), 'week_end' => today()->addDays(6), 'status' => 'approved']);
+    $pm = ProductionPlanMachine::create(['production_plan_id' => $plan->id, 'machine_id' => $machine->id]);
+    $planItem = ProductionPlanItem::create([
+        'production_plan_machine_id' => $pm->id,
+        'job_order_id' => $job->id,
+        'job_order_component_id' => $component->id,
+        'planned_quantity' => 500,
+        'planned_waste_sheets' => 20,
+        'planned_plates' => 4,
+        'planned_rounds' => 1,
+        'planned_minutes' => 60,
+    ]);
+    $report = ProductionReport::create(['production_plan_id' => $plan->id, 'status' => 'submitted']);
+    $rm = ProductionReportMachine::create(['production_report_id' => $report->id, 'production_plan_machine_id' => $pm->id]);
+    $rm->items()->create([
+        'production_plan_item_id' => $planItem->id,
+        'date' => today(),
+        'actual_quantity' => 500,
+        'actual_waste_sheets' => 30,
+        'plates_used' => 4,
+        'rounds' => 1,
+        'actual_minutes' => 60,
+        'is_completed' => true,
+    ]);
+
+    $wasStrict = Model::preventsLazyLoading();
+    Model::shouldBeStrict();
+
+    try {
+        $result = app(JobProfitabilityService::class)->forSalesOrder($order->fresh());
+        expect($result['actual_extra_cost'])->toBe(150.0);
+
+        Livewire::test(TrialBalanceDifferenceWidget::class)
+            ->assertOk()
+            ->assertSee('Trial Balance Difference');
+    } finally {
+        Model::shouldBeStrict($wasStrict);
+    }
 });

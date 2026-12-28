@@ -75,6 +75,8 @@ class SalesOrder extends Model
     {
         return [
             'id' => 'integer',
+            'proforma_id' => 'integer',
+            'created_by' => 'integer',
             'warehouse_id' => 'integer',
             'partner_id' => 'integer',
             'bank_id' => 'integer',

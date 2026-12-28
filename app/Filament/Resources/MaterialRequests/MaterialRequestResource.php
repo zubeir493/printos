@@ -148,7 +148,7 @@ class MaterialRequestResource extends PermissionResource
                     ->searchable(),
                 TextColumn::make('requested_quantity')
                     ->label('Qty')
-                    ->formatStateUsing(fn ($state, $record) => "{$record->issued_quantity} / {$state} {$record->inventoryItem->unit}")
+                    ->formatStateUsing(fn ($state, $record) => trim("{$record->issued_quantity} / {$state} ".($record->inventoryItem?->unit ?? '')))
                     ->description('Issued / Requested')
                     ->alignEnd(),
             ])
@@ -180,11 +180,11 @@ class MaterialRequestResource extends PermissionResource
             ->recordActions([
                 ActionGroup::make([
                     Action::make('issue')
-                        ->authorize(fn ($record): bool => Gate::allows('manageMaterials', $record->jobOrder) && ! $record->jobOrder->production_completed_at)
+                        ->authorize(fn ($record): bool => $record->jobOrder !== null && Gate::allows('manageMaterials', $record->jobOrder) && ! $record->jobOrder->production_completed_at)
                         ->label('Issue')
                         ->icon('heroicon-m-archive-box-arrow-down')
                         ->color('gray')
-                        ->modalHeading(fn (MaterialRequest $record): string => "Issue {$record->inventoryItem->name}")
+                        ->modalHeading(fn (MaterialRequest $record): string => 'Issue '.($record->inventoryItem?->name ?? 'Material'))
                         ->modalWidth('lg')
                         ->visible(fn ($record) => Permissions::allows('material-requests', 'issue', PanelAccess::legacyRoleIs('admin', 'warehouse')) && $record->issued_quantity < $record->requested_quantity && ! $record->pendingIssueApprovals()->exists())
                         ->form([

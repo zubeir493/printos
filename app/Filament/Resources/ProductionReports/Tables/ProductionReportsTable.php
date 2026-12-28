@@ -21,7 +21,9 @@ class ProductionReportsTable
             ->columns([
                 TextColumn::make('productionPlan.id')
                     ->label('Production Plan')
-                    ->formatStateUsing(fn ($record) => "Plan: {$record->productionPlan->week_start->format('M d')} - {$record->productionPlan->week_end->format('M d')}")
+                    ->formatStateUsing(fn (ProductionReport $record): string => $record->productionPlan?->week_start && $record->productionPlan?->week_end
+                        ? "Plan: {$record->productionPlan->week_start->format('M d')} - {$record->productionPlan->week_end->format('M d')}"
+                        : "Plan #{$record->production_plan_id}")
                     ->searchable()
                     ->sortable(),
                 TextColumn::make('created_at')

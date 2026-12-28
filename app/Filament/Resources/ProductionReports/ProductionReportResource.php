@@ -21,7 +21,7 @@ class ProductionReportResource extends PermissionResource
 
     protected static ?string $navigationLabel = 'Weekly Reports';
 
-    protected static ?string $navigationParentItem = 'Production Plans';
+    protected static ?string $navigationParentItem = 'Production Plan';
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedDocumentMagnifyingGlass;
 

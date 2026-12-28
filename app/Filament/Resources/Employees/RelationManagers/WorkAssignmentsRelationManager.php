@@ -54,7 +54,7 @@ class WorkAssignmentsRelationManager extends RelationManager
                         ->options(fn (): array => once(fn (): array => Shift::orderBy('start_time')->get()->mapWithKeys(fn (Shift $shift): array => [$shift->id => $shift->name.' ('.ShiftDisplay::time($shift->start_time).' - '.ShiftDisplay::time($shift->end_time).')'])->all())),
                 ])->default(fn (): array => self::defaultWeek())
                 ->afterStateHydrated(function (Repeater $component, ?EmployeeWorkAssignment $record): void {
-                    if ($record) {
+                    if ($record?->workSchedule) {
                         $component->state($record->workSchedule->load('days.shift', 'days.additionalShifts')->days->map(fn ($day): array => ['day_of_week' => $day->day_of_week, 'shift_ids' => $day->shift_ids])->all());
                     }
                 })->addable(false)->deletable(false)->reorderable(false)->minItems(7)->maxItems(7),
@@ -69,10 +69,10 @@ class WorkAssignmentsRelationManager extends RelationManager
     public function table(Table $table): Table
     {
         return $table->modifyQueryUsing(fn ($query) => $query->with('workSchedule.days.shift', 'workSchedule.days.additionalShifts'))->columns([
-            TextColumn::make('assignment_status')->label('Status')->state(fn (EmployeeWorkAssignment $record): string => $record->effective_from->gt(today()) ? 'Upcoming' : (($record->effective_to && $record->effective_to->lt(today())) ? 'Ended' : 'Current'))->badge()->color(fn (string $state): string => match ($state) {
+            TextColumn::make('assignment_status')->label('Status')->state(fn (EmployeeWorkAssignment $record): string => $record->effective_from?->gt(today()) ? 'Upcoming' : (($record->effective_to && $record->effective_to->lt(today())) ? 'Ended' : 'Current'))->badge()->color(fn (string $state): string => match ($state) {
                 'Current' => 'success', 'Upcoming' => 'info', default => 'gray'
             }),
-            TextColumn::make('shifts')->state(fn (EmployeeWorkAssignment $record): string => $record->workSchedule->days->flatMap(fn ($day) => $day->resolvedShifts()->pluck('name'))->unique()->join(' / ')),
+            TextColumn::make('shifts')->state(fn (EmployeeWorkAssignment $record): string => ($record->workSchedule?->days ?? collect())->flatMap(fn ($day) => $day->resolvedShifts()->pluck('name'))->unique()->join(' / ')),
             TextColumn::make('effective_from')->date(), TextColumn::make('effective_to')->date()->placeholder('Ongoing'), TextColumn::make('reason')->limit(40),
         ])->headerActions([
             CreateAction::make()->label('Assign shifts')->modalHeading('Assign shifts')->modalWidth('3xl')->authorize(fn (): bool => auth()->user()->can('update', $this->getOwnerRecord()))

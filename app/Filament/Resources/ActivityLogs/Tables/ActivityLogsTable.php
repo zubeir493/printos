@@ -23,7 +23,7 @@ class ActivityLogsTable
                     ->label('Activity')
                     ->weight('bold')
                     ->state(fn ($record): string => self::buildSentence($record))
-                    ->description(fn ($record): string => $record->created_at->format('M j, Y H:i'))
+                    ->description(fn ($record): string => $record->created_at?->format('M j, Y H:i') ?? '')
                     ->searchable(query: fn (Builder $query, string $search) => $query
                         ->whereHas('causer', fn ($q) => $q->where('name', 'like', "%{$search}%"))
                         ->orWhere('subject_type', 'like', "%{$search}%")

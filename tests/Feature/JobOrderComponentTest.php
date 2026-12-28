@@ -2,6 +2,7 @@
 
 use App\Models\InventoryItem;
 use App\Models\JobOrder;
+use App\Models\JobOrderComponent;
 use App\Services\JobOrderPrintPdf;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
@@ -22,4 +23,26 @@ it('prints a two stock book on one A5 sheet', function (): void {
     expect($pdf)->toStartWith('%PDF-')
         ->and(preg_match_all('~/Type\s*/Page\b~', $pdf))->toBe(1)
         ->and($pdf)->toMatch('~/MediaBox\s*\[\s*0(?:\.0+)?\s+0(?:\.0+)?\s+419\.\d+\s+595\.\d+~');
+});
+
+it('allows direct JobOrderComponent creation with job_order_id and polishes empty print tickets', function (): void {
+    $job = JobOrder::factory()->create(['job_type' => 'labels', 'quantity' => 100]);
+    $job->components()->delete();
+
+    $created = JobOrderComponent::create([
+        'job_order_id' => $job->id,
+        'name' => 'Sticker Stock',
+        'sort' => 1,
+        'net_sheets' => 50,
+    ]);
+
+    expect($created->job_order_id)->toBe($job->id);
+
+    $job->components()->delete();
+    $ticket = app(JobOrderPrintPdf::class)->dataFor($job->fresh());
+    $html = view('job-orders.print', compact('ticket'))->render();
+
+    expect($html)->toContain('No components specified.')
+        ->and($html)->toContain('.header { margin-bottom: 3mm; }')
+        ->and($html)->toContain('width: 33.33%;');
 });

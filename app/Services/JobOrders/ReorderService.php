@@ -331,11 +331,16 @@ class ReorderService
     {
         if ($source) {
             $services = $source->services ?? [];
-            if (($services['costing_version'] ?? null) === 'sheetfed-v2' && is_array($services['components'] ?? null)) {
-                $previousComponents = $jobOrder->components->values();
+            $isSheetfed = ($services['costing_version'] ?? null) === 'sheetfed-v2';
+            $previousComponents = $jobOrder->components->values();
+
+            if (is_array($services['components'] ?? null) && $services['components'] !== []) {
                 $cloned = [];
-                foreach (array_values($services['components']) as $index => $component) {
+                $index = 0;
+                foreach ($services['components'] as $key => $component) {
                     if (! is_array($component)) {
+                        $index++;
+
                         continue;
                     }
                     $match = $this->findMatchingComponent($previousComponents, $index, $component['name'] ?? null);
@@ -343,9 +348,16 @@ class ReorderService
                         $component['plate_reference'] = $component['plate_reference'] ?? $match->plate_reference;
                         $component['dieline_id'] = $component['dieline_id'] ?? $match->dieline_id;
                     }
-                    $cloned[(string) Str::uuid()] = $component;
+                    $cloned[$isSheetfed ? (string) Str::uuid() : $key] = $component;
+                    $index++;
                 }
                 $services['components'] = $cloned;
+            } elseif ($previousComponents->contains(fn (JobOrderComponent $part): bool => filled($part->plate_reference) || filled($part->dieline_id))) {
+                $services['components'] = $previousComponents->map(fn (JobOrderComponent $part): array => [
+                    'name' => $part->name,
+                    'plate_reference' => $part->plate_reference,
+                    'dieline_id' => $part->dieline_id,
+                ])->all();
             }
 
             return $services;
@@ -400,10 +412,7 @@ class ReorderService
         if ($source && $source->lines->isNotEmpty()) {
             $materialTotal = 0.0;
             foreach ($source->lines as $line) {
-                if ($line->category !== 'Material') {
-                    continue;
-                }
-                if (($line->snapshot['inventory']['category'] ?? null) === 'plate' || str_ends_with((string) $line->label, ' · plates')) {
+                if ($line->category !== 'Material' || CostEstimate::isToolingLine($line->toArray())) {
                     continue;
                 }
                 $materialTotal += (float) $line->total;
@@ -449,10 +458,19 @@ class ReorderService
      */
     private function componentsFromJobOrder(JobOrder $jobOrder, float $ratio, int $quantity): array
     {
-        return $jobOrder->components->values()->map(function (JobOrderComponent $part) use ($ratio, $quantity): array {
+        $components = $jobOrder->components->values();
+
+        return $components->map(function (JobOrderComponent $part) use ($jobOrder, $ratio, $quantity, $components): array {
             $baseNet = (int) $part->net_sheets > 0 ? (int) $part->net_sheets : $quantity;
             $scaledNet = $ratio === 1.0 ? $baseNet : (int) max(1, ceil((int) $part->net_sheets > 0 ? (int) $part->net_sheets * $ratio : $quantity));
-            $scaledWaste = $ratio === 1.0 ? (int) $part->waste_sheets : (int) max(0, ceil((int) $part->waste_sheets * $ratio));
+            $originalWaste = max(0, (int) $part->waste_sheets);
+            if ($ratio === 1.0 || $originalWaste === 0) {
+                $scaledWaste = $originalWaste;
+            } else {
+                $fixedSetupWaste = min($originalWaste, $this->resolveFixedSetupWaste($jobOrder, $part, $components->count()));
+                $variableWaste = max(0, $originalWaste - $fixedSetupWaste);
+                $scaledWaste = $fixedSetupWaste + (int) max(0, ceil($variableWaste * $ratio));
+            }
 
             return [
                 ...Arr::only($part->toArray(), [
@@ -464,6 +482,52 @@ class ReorderService
                 'waste_sheets' => $scaledWaste,
             ];
         })->all();
+    }
+
+    private function resolveFixedSetupWaste(JobOrder $jobOrder, JobOrderComponent $part, int $componentCount): int
+    {
+        $operations = $jobOrder->costEstimate?->calculation_snapshot['operations'] ?? null;
+        if (is_array($operations) && $operations !== []) {
+            $pressOps = array_values(array_filter(
+                $operations,
+                fn (mixed $op): bool => is_array($op) && array_key_exists('setup_waste_per_pass', $op),
+            ));
+
+            $expectedLabel = $part->name.' · press';
+            $matchedOps = array_values(array_filter(
+                $pressOps,
+                fn (array $op): bool => strcasecmp((string) ($op['label'] ?? ''), $expectedLabel) === 0,
+            ));
+
+            if ($matchedOps === [] && $componentCount === 1 && count($pressOps) === 1) {
+                $matchedOps = $pressOps;
+            }
+
+            if ($matchedOps !== []) {
+                $fixedWaste = 0;
+                foreach ($matchedOps as $op) {
+                    $setupWastePerPass = (int) ceil(max(0.0, (float) ($op['setup_waste_per_pass'] ?? 0)));
+                    $passesPerForm = max(1, (int) ($op['passes_per_form'] ?? 1));
+                    $forms = max(1, (int) ($op['forms'] ?? 1));
+                    $fixedWaste += $setupWastePerPass * $passesPerForm * $forms;
+                }
+
+                return $fixedWaste;
+            }
+        }
+
+        $jobOrder->loadMissing('productionPlanItems.machine');
+        $planItem = $jobOrder->productionPlanItems
+            ->where('job_order_component_id', $part->id)
+            ->where('operation_type', 'printing')
+            ->sortByDesc('id')
+            ->first();
+
+        if ($planItem?->machine) {
+            return (int) ceil(max(0.0, (float) $planItem->machine->setup_waste)) * max(1, (int) $planItem->planned_rounds);
+        }
+
+        return max(0, (int) $part->waste_sheets);
     }
 
     /**

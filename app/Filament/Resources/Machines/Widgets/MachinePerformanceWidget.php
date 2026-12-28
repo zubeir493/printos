@@ -46,7 +46,7 @@ class MachinePerformanceWidget extends ChartWidget
                 $query->where('machine_id', $machine->id);
             })
                 ->whereBetween('week_start', [$weekStart, $weekEnd])
-                ->with(['machines.items'])
+                ->with(['machines' => fn ($query) => $query->where('machine_id', $machine->id)->with('items')])
                 ->get()
                 ->sum(function ($plan) {
                     return $plan->machines->sum(function ($planMachine) {
@@ -65,7 +65,9 @@ class MachinePerformanceWidget extends ChartWidget
                 ->whereHas('productionPlan', function ($query) use ($weekStart, $weekEnd) {
                     $query->whereBetween('week_start', [$weekStart, $weekEnd]);
                 })
-                ->with(['machines.items'])
+                ->with(['machines' => fn ($query) => $query
+                    ->whereHas('productionPlanMachine', fn ($subQuery) => $subQuery->where('machine_id', $machine->id))
+                    ->with('items')])
                 ->get()
                 ->sum(function ($report) {
                     return $report->machines->sum(function ($reportMachine) {

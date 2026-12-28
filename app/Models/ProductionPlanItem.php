@@ -69,8 +69,11 @@ class ProductionPlanItem extends Model
 
             $setupMinutes = max(0, (int) $item->planned_setup_minutes);
             $runMinutes = max(0, (int) $item->planned_run_minutes);
-            if (($item->planned_minutes === null || (int) $item->planned_minutes === 0) && ($setupMinutes + $runMinutes) > 0) {
-                $item->planned_minutes = $setupMinutes + $runMinutes;
+            $componentTotal = $setupMinutes + $runMinutes;
+            $shouldRecalculateMinutes = ($item->isDirty(['planned_setup_minutes', 'planned_run_minutes']) && ! $item->isDirty('planned_minutes'))
+                || (($item->planned_minutes === null || (int) $item->planned_minutes === 0) && $componentTotal > 0);
+            if ($shouldRecalculateMinutes) {
+                $item->planned_minutes = $componentTotal;
             }
 
             if ($item->machine_id && (! $item->exists || $item->isDirty(['planned_minutes', 'machine_id']))) {

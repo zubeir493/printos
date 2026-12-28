@@ -101,7 +101,7 @@ class MaintenanceStoreActions
                 && WarehouseAccess::allows($record->warehouse_id))
             ->visible(fn (MaintenanceStoreEntry $record): bool => $record->type === MaintenanceStoreEntry::TYPE_TOOL_CHECKOUT
                 && $record->outstandingQuantity() > 0)
-            ->modalDescription(fn (MaintenanceStoreEntry $record): string => "Return {$record->inventoryItem->name} to {$record->warehouse->name}.")
+            ->modalDescription(fn (MaintenanceStoreEntry $record): string => 'Return '.($record->inventoryItem?->name ?? 'item').' to '.($record->warehouse?->name ?? 'warehouse').'.')
             ->schema([
                 TextInput::make('quantity')->label('Quantity returned')->integer()->minValue(1)
                     ->maxValue(fn (MaintenanceStoreEntry $record): float => $record->outstandingQuantity())

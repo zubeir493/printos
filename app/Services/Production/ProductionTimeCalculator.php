@@ -43,7 +43,9 @@ class ProductionTimeCalculator
         $colorsBack = ($component && ! $isAssembly) ? max(0, (int) $component->colors_back) : 0;
         $pages = ($component && ! $isAssembly) ? max(0, (int) $component->pages) : 0;
 
-        $passes = $this->calculatePasses($machine, $isPrinting, $colorsFront, $colorsBack);
+        $signatures = $this->calculateSignatures($isPrinting, $pages, $jobOrder, $component);
+        $passesPerSignature = $this->calculatePasses($machine, $isPrinting, $colorsFront, $colorsBack, 1);
+        $passes = $this->calculatePasses($machine, $isPrinting, $colorsFront, $colorsBack, $signatures);
         $plates = $this->calculatePlates($jobOrder, $component, $isPrinting, $colorsFront, $colorsBack, $pages);
 
         $setupWaste = max(0.0, (float) $machine->setup_waste);
@@ -58,10 +60,7 @@ class ProductionTimeCalculator
         }
 
         $setupMinutes = (int) ceil(max(0.0, (float) $machine->setup_time_minutes) * $passes);
-        $speed = (float) $machine->production_speed;
-        $runMinutes = $speed > 0
-            ? (int) ceil((($plannedQuantity * $passes) / $speed) * 60)
-            : 0;
+        $runMinutes = $this->calculateRunMinutes($machine, $component, $plannedQuantity, $passesPerSignature, $signatures);
         $totalMinutes = $setupMinutes + $runMinutes;
 
         $hourlyRate = max(0.0, (float) $machine->hourly_cost) + max(0.0, (float) $machine->electricity_cost);
@@ -252,17 +251,68 @@ class ProductionTimeCalculator
         return "{$hours}h {$remaining}m";
     }
 
-    private function calculatePasses(Machine $machine, bool $isPrinting, int $colorsFront, int $colorsBack): int
+    private function calculateSignatures(bool $isPrinting, int $pages, JobOrder $jobOrder, ?JobOrderComponent $component): int
+    {
+        if (! $isPrinting || $pages <= 0) {
+            return 1;
+        }
+
+        $signaturePages = $this->resolveSignaturePages($jobOrder, $component);
+
+        return max(1, (int) ceil($pages / $signaturePages));
+    }
+
+    private function calculatePasses(Machine $machine, bool $isPrinting, int $colorsFront, int $colorsBack, int $signatures = 1): int
     {
         $colorUnits = (int) ($machine->color_units ?? 0);
         if (! $isPrinting || $colorUnits < 1) {
             return 1;
         }
 
-        $frontPasses = $colorsFront > 0 ? (int) ceil($colorsFront / $colorUnits) : 0;
-        $backPasses = $colorsBack > 0 ? (int) ceil($colorsBack / $colorUnits) : 0;
+        $perfecting = max(0, (int) ($machine->perfecting_colors_per_side ?? 0));
+        if ($colorsBack > 0 && $perfecting > 0 && max($colorsFront, $colorsBack) <= $perfecting) {
+            $passesPerSignature = 1;
+        } else {
+            $frontPasses = $colorsFront > 0 ? (int) ceil($colorsFront / $colorUnits) : 0;
+            $backPasses = $colorsBack > 0 ? (int) ceil($colorsBack / $colorUnits) : 0;
+            $passesPerSignature = max(1, $frontPasses + $backPasses);
+        }
 
-        return max(1, $frontPasses + $backPasses);
+        return $passesPerSignature * max(1, $signatures);
+    }
+
+    private function calculateRunMinutes(
+        Machine $machine,
+        ?JobOrderComponent $component,
+        float $plannedQuantity,
+        int $passesPerSignature,
+        int $signatures,
+    ): int {
+        $speed = (float) $machine->production_speed;
+        if ($speed <= 0) {
+            return 0;
+        }
+
+        $speedUnit = (string) ($machine->speed_unit ?? 'sheets_per_hour');
+        $runQuantity = $plannedQuantity * max(1, $passesPerSignature);
+        if ($speedUnit === 'm2_per_hour' && $component && (float) $component->flat_width > 0 && (float) $component->flat_height > 0) {
+            $runQuantity *= ((float) $component->flat_width * (float) $component->flat_height) / 1_000_000;
+        } elseif ($speedUnit === 'm2_per_minute' && $component && (float) $component->flat_width > 0 && (float) $component->flat_height > 0) {
+            $runQuantity *= ((float) $component->flat_width * (float) $component->flat_height) / 1_000_000;
+        }
+
+        $rawMinutes = match ($speedUnit) {
+            'sheets_per_minute', 'products_per_minute', 'm2_per_minute' => $runQuantity / $speed,
+            default => ($runQuantity / $speed) * 60,
+        };
+
+        $runMinutes = (int) ceil(round($rawMinutes, 6));
+        $minimumRunMinutes = (int) ceil(max(0.0, (float) ($machine->minimum_run_minutes ?? 0)));
+        if ($minimumRunMinutes > 0 && $runQuantity > 0) {
+            $runMinutes = max($runMinutes, $minimumRunMinutes * max(1, $signatures));
+        }
+
+        return $runMinutes;
     }
 
     private function calculatePlates(

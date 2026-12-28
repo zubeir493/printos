@@ -21,7 +21,7 @@ class DispatchesTable
             ->columns([
                 TextColumn::make('jobOrder.job_order_number')
                     ->label('Job Order / Customer')
-                    ->description(fn ($record) => $record->jobOrder->partner?->name)
+                    ->description(fn ($record) => $record->jobOrder?->partner?->name)
                     ->weight('bold')
                     ->color('primary')
                     ->searchable()

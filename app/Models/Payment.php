@@ -78,6 +78,7 @@ class Payment extends Model
     {
         return [
             'id' => 'integer',
+            'sales_order_id' => 'integer',
             'partner_id' => 'integer',
             'bank_id' => 'integer',
             'payment_date' => 'date',
@@ -189,13 +190,19 @@ class Payment extends Model
                     throw ValidationException::withMessages(['sales_order_id' => 'Choose an order.']);
                 }
                 $order = SalesOrder::query()->lockForUpdate()->findOrFail($payment->sales_order_id ?? $payment->payable_id);
+                $payment->withholding_amount ??= 0;
+                $grossAmount = round((float) $payment->amount, 2);
+                $withholdingAmount = round((float) $payment->withholding_amount, 2);
+                if ($withholdingAmount < 0 || $withholdingAmount > $grossAmount) {
+                    throw ValidationException::withMessages(['withholding_amount' => 'Withholding cannot be negative or greater than the settled payment amount.']);
+                }
                 if (($payment->payable_type && $payment->payable_type !== SalesOrder::class)
                 || ($payment->payable_id && (int) $payment->payable_id !== $order->id)
                 || ($payment->partner_id && $order->partner_id && (int) $payment->partner_id !== (int) $order->partner_id)
                 || in_array($order->status, ['void', 'cancelled'], true)
                 || ($payment->direction ?? 'inbound') !== 'inbound'
                 || ! in_array($payment->transaction_type ?? PaymentTransactionType::CUSTOMER_RECEIPT->value, [PaymentTransactionType::CUSTOMER_RECEIPT->value, PaymentTransactionType::CASH_SALE_RECEIPT->value], true)
-                || round((float) $payment->amount, 2) > round($order->balance, 2)) {
+                || $grossAmount > round($order->balance, 2)) {
                     throw ValidationException::withMessages(['amount' => 'Check the order, customer and outstanding balance.']);
                 }
                 $payment->sales_order_id = $order->id;

@@ -33,7 +33,7 @@ class ProductionReportForm
                             ->schema([
                                 Placeholder::make('production_plan')
                                     ->label('Production Plan')
-                                    ->content(fn ($record): string => $record?->productionPlan
+                                    ->content(fn ($record): string => $record?->productionPlan?->week_start && $record?->productionPlan?->week_end
                                         ? $record->productionPlan->week_start->format('M d, Y').' - '.$record->productionPlan->week_end->format('M d, Y')
                                         : 'Not assigned'),
                                 Placeholder::make('status_display')

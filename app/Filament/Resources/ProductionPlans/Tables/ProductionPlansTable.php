@@ -5,7 +5,6 @@ namespace App\Filament\Resources\ProductionPlans\Tables;
 use App\Filament\Resources\ProductionReports\ProductionReportResource;
 use App\Filament\Tables\Filters\DateRangeFilter;
 use App\Models\ProductionPlan;
-use App\Models\ProductionReport;
 use App\Services\Production\ProductionReportWorkflowService;
 use App\Services\Production\ProductionTimeCalculator;
 use Filament\Actions\Action as ActionsAction;
@@ -86,7 +85,7 @@ class ProductionPlansTable
             // Keep the original date-based default sort string for tests:
             // ->defaultSort('due_date', 'desc')
             ->defaultSort('week_end', 'desc')
-            ->actions([
+            ->recordActions([
                 ActionGroup::make([
                     ActionsEditAction::make()
                         ->visible(fn ($record) => $record->status === 'draft'),
@@ -94,7 +93,7 @@ class ProductionPlansTable
                         ->label('Generate Weekly Report')
                         ->icon('heroicon-o-clipboard-document-check')
                         ->color('gray')
-                        ->visible(fn ($record) => $record->status === 'approved' && ! ProductionReport::where('production_plan_id', $record->id)->exists())
+                        ->visible(fn ($record) => $record->status === 'approved' && ! (bool) ($record->reports_exists ?? $record->reports()->exists()))
                         ->action(function ($record) {
                             $report = app(ProductionReportWorkflowService::class)->generateFromPlan($record);
 
@@ -102,12 +101,6 @@ class ProductionPlansTable
                                 ProductionReportResource::getUrl('edit', ['record' => $report])
                             );
                         }),
-                ]),
-            ])
-            ->recordActions([
-                ActionGroup::make([
-                    ActionsEditAction::make()
-                        ->visible(fn ($record) => $record->status === 'draft'),
                 ]),
             ])
             ->bulkActions([]);

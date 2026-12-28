@@ -102,11 +102,11 @@ class MaterialRequestsRelationManager extends RelationManager
                     EditAction::make(),
                     DeleteAction::make(),
                     Action::make('issue')
-                        ->authorize(fn ($record): bool => Gate::allows('manageMaterials', $record->jobOrder) && ! $record->jobOrder->production_completed_at)
+                        ->authorize(fn ($record): bool => $record->jobOrder !== null && Gate::allows('manageMaterials', $record->jobOrder) && ! $record->jobOrder->production_completed_at)
                         ->label('Issue')
                         ->icon('heroicon-o-archive-box-arrow-down')
                         ->color('gray')
-                        ->modalHeading(fn (MaterialRequest $record): string => "Issue {$record->inventoryItem->name}")
+                        ->modalHeading(fn (MaterialRequest $record): string => 'Issue '.($record->inventoryItem?->name ?? 'Material'))
                         ->modalWidth('lg')
                         ->visible(fn ($record) => $record->requested_quantity > $record->issued_quantity && ! $record->pendingIssueApprovals()->exists())
                         ->form([

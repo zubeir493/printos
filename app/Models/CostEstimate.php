@@ -138,6 +138,23 @@ class CostEstimate extends Model
     }
 
     /**
+     * @param  array<string, mixed>  $line
+     */
+    public static function isToolingLine(array $line): bool
+    {
+        if (in_array($line['category'] ?? null, ['Plate', 'Die', 'Tooling'], true)) {
+            return true;
+        }
+
+        $inventoryCategory = $line['snapshot']['inventory']['category'] ?? null;
+        $lineType = $line['snapshot']['line_type'] ?? null;
+
+        return in_array($inventoryCategory, ['plate', 'die'], true)
+            || in_array($lineType, ['plate', 'die'], true)
+            || ($line['snapshot']['cost_source'] ?? null) === 'reuse_tooling';
+    }
+
+    /**
      * @return array{
      *     previous_job_order_number: string,
      *     previous_unit_price: float|null,
@@ -169,10 +186,7 @@ class CostEstimate extends Model
         $currentLines = $current ? $current->lines : $this->lines->toArray();
         $materialTotal = 0.0;
         foreach ($currentLines as $line) {
-            if (($line['category'] ?? null) !== 'Material') {
-                continue;
-            }
-            if (($line['snapshot']['inventory']['category'] ?? null) === 'plate' || str_ends_with((string) ($line['label'] ?? ''), ' · plates')) {
+            if (($line['category'] ?? null) !== 'Material' || self::isToolingLine($line)) {
                 continue;
             }
             $materialTotal += (float) ($line['total'] ?? 0);

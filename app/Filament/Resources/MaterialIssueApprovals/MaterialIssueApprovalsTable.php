@@ -23,20 +23,20 @@ class MaterialIssueApprovalsTable
                 TextColumn::make('materialRequest.jobOrder.name')
                     ->label('Task')
                     ->weight('bold')
-                    ->description(fn ($record) => $record->materialRequest->jobOrder->job_order_number)
+                    ->description(fn ($record) => $record->materialRequest?->jobOrder?->job_order_number)
                     ->searchable(),
                 TextColumn::make('requester.name')
                     ->label('Requested')
                     ->weight('medium')
                     ->prefix('by ')
-                    ->description(fn ($record) => $record->created_at->since())
+                    ->description(fn ($record) => $record->created_at?->since())
                     ->placeholder('System'),
                 TextColumn::make('materialRequest.inventoryItem.name')
                     ->label('Material')
                     ->searchable(),
                 TextColumn::make('quantity')
                     ->numeric(decimalPlaces: 2)
-                    ->suffix(fn ($record) => ' '.$record->materialRequest->inventoryItem->unit),
+                    ->suffix(fn ($record) => ($unit = $record->materialRequest?->inventoryItem?->unit) ? ' '.$unit : ''),
                 TextColumn::make('status')
                     ->badge()
                     ->color(fn (string $state): string => match ($state) {

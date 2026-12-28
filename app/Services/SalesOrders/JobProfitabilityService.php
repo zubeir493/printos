@@ -3,6 +3,7 @@
 namespace App\Services\SalesOrders;
 
 use App\Models\CostEstimate;
+use App\Models\InventoryItem;
 use App\Models\JobOrder;
 use App\Models\MaterialRequest;
 use App\Models\ProductionReportItem;
@@ -31,7 +32,6 @@ class JobProfitabilityService
         $order->loadMissing([
             'salesOrderItems.costEstimate.lines',
             'jobOrders.costEstimate.lines',
-            'jobOrders.components.inventoryItem',
             'jobOrders.materialRequests.inventoryItem',
         ]);
 
@@ -137,9 +137,20 @@ class JobProfitabilityService
     private function productionCostsForJob(JobOrder $job): array
     {
         $reportItems = ProductionReportItem::query()
-            ->with(['productionPlanItem.machine', 'productionPlanItem.jobOrderComponent.inventoryItem'])
+            ->with(['productionPlanItem.machine', 'productionPlanItem.jobOrderComponent'])
             ->whereHas('productionPlanItem', fn ($query) => $query->where('job_order_id', $job->id))
             ->get();
+
+        $componentItemIds = $reportItems
+            ->pluck('productionPlanItem.jobOrderComponent.inventory_item_id')
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+
+        $componentUnitCosts = $componentItemIds === []
+            ? collect()
+            : InventoryItem::query()->whereIn('id', $componentItemIds)->pluck('average_cost', 'id');
 
         $machineCost = 0.0;
         $extraCost = 0.0;
@@ -161,7 +172,8 @@ class JobProfitabilityService
                 $extraWaste = max(0.0, (float) $item->actual_waste_sheets - (float) $planItem->planned_waste_sheets);
                 if ($extraWaste > 0) {
                     $extraWasteTotal += $extraWaste;
-                    $sheetUnitCost = (float) ($planItem->jobOrderComponent?->inventoryItem?->average_cost ?? 0);
+                    $itemId = $planItem->jobOrderComponent?->inventory_item_id;
+                    $sheetUnitCost = $itemId ? (float) ($componentUnitCosts->get($itemId) ?? 0) : 0.0;
                     $extraCost += $extraWaste * $sheetUnitCost;
                 }
 

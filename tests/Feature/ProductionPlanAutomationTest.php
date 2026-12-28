@@ -109,7 +109,7 @@ it('schedules a book cover on a 4C press and inner text on a 2C press independen
         ->and($coverItem->planned_plates)->toBe(4)
         ->and($textItem->production_plan_id)->toBe($plan->id)
         ->and($textItem->machine_id)->toBe($press2C->id)
-        ->and($textItem->planned_rounds)->toBe(2)
+        ->and($textItem->planned_rounds)->toBe(8)
         ->and($textItem->planned_plates)->toBe(8)
         ->and((float) $coverItem->planned_machine_cost)->toBe($coverPlan['planned_machine_cost'])
         ->and((float) $textItem->planned_machine_cost)->toBe($textPlan['planned_machine_cost']);
@@ -177,4 +177,47 @@ it('auto-selects a sole component and populates planned fields reactively in the
         ->assertCanSeeTableRecords([$plan])
         ->assertSee('Overbooked')
         ->assertSee('Late Risk');
+});
+
+it('recalculates planned_minutes and cost when setup or run minutes are updated unless overridden', function (): void {
+    $press = Machine::create([
+        'name' => 'Heidelberg Update Press',
+        'code' => 'HUP',
+        'operation_type' => 'printing',
+        'color_units' => 4,
+        'hourly_cost' => 100,
+        'electricity_cost' => 20,
+        'weekly_capacity_minutes' => 2640,
+        'is_active' => true,
+    ]);
+    $job = JobOrder::factory()->create(['status' => 'production']);
+    $plan = ProductionPlan::create([
+        'week_start' => today()->startOfWeek(),
+        'week_end' => today()->endOfWeek(),
+        'status' => 'draft',
+    ]);
+    $pm = ProductionPlanMachine::create(['production_plan_id' => $plan->id, 'machine_id' => $press->id]);
+    $item = ProductionPlanItem::create([
+        'production_plan_machine_id' => $pm->id,
+        'job_order_id' => $job->id,
+        'scheduled_date' => today(),
+        'planned_quantity' => 500,
+        'planned_setup_minutes' => 20,
+        'planned_run_minutes' => 40,
+    ]);
+
+    expect($item->planned_minutes)->toBe(60)
+        ->and((float) $item->planned_machine_cost)->toBe(120.0);
+
+    $item->update(['planned_run_minutes' => 70]);
+    expect($item->fresh()->planned_minutes)->toBe(90)
+        ->and((float) $item->fresh()->planned_machine_cost)->toBe(180.0);
+
+    $item->update(['planned_setup_minutes' => 30]);
+    expect($item->fresh()->planned_minutes)->toBe(100)
+        ->and((float) $item->fresh()->planned_machine_cost)->toBe(200.0);
+
+    $item->update(['planned_run_minutes' => 80, 'planned_minutes' => 150]);
+    expect($item->fresh()->planned_minutes)->toBe(150)
+        ->and((float) $item->fresh()->planned_machine_cost)->toBe(300.0);
 });

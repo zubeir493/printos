@@ -48,7 +48,7 @@ class PayrollOvertimeEntryResource extends PermissionResource
             ->deferLoading()
             ->columns([
                 TextColumn::make('date')->date()->sortable(),
-                TextColumn::make('employee.full_name')->label('Employee')->searchable(['first_name', 'last_name'])->description(fn (PayrollOvertimeEntry $record): string => 'AC No. '.$record->employee->attendance_device_id),
+                TextColumn::make('employee.full_name')->label('Employee')->searchable(['first_name', 'last_name'])->description(fn (PayrollOvertimeEntry $record): string => $record->employee?->attendance_device_id ? 'AC No. '.$record->employee->attendance_device_id : ''),
                 TextColumn::make('category_label')->label('Category'),
                 TextColumn::make('minutes')->suffix(' min')->numeric(),
                 TextColumn::make('hourly_rate')->label('Hourly base')->numeric(decimalPlaces: 2),

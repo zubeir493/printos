@@ -113,6 +113,9 @@ class SheetfedCostCalculator implements CostingCalculator
                 $consumableSpec = [...$row, 'unit_cost_override' => 0, 'override_reason' => 'Reused tooling'];
                 $consumableSnapshot['cost_source'] = 'reuse_tooling';
             }
+            if ($item?->category === 'die') {
+                $consumableSnapshot['line_type'] = 'die';
+            }
             $this->materialLine($label, $item, $coefficient * $multiplier, $consumableSpec, $context, $consumableSnapshot);
         }
 
@@ -294,7 +297,11 @@ class SheetfedCostCalculator implements CostingCalculator
                         'unit_cost_override' => $component['plate_cost_override'] ?? null,
                         'override_reason' => $component['plate_override_reason'] ?? null,
                     ];
-                $this->materialLine("{$label} · plates", $plateItem, $press['plates'], $plateSpec, $context, $reuseTooling ? ['cost_source' => 'reuse_tooling'] : []);
+                $plateSnapshot = ['line_type' => 'plate'];
+                if ($reuseTooling) {
+                    $plateSnapshot['cost_source'] = 'reuse_tooling';
+                }
+                $this->materialLine("{$label} · plates", $plateItem, $press['plates'], $plateSpec, $context, $plateSnapshot);
                 $ink = $items->get($component['ink_item_id'] ?? null);
                 $coverage = (float) ($component['ink_coverage_percent'] ?? 0);
                 $gramsPerM2 = (float) ($component['ink_grams_per_m2'] ?? $ink?->consumption_grams_per_m2 ?? 0);

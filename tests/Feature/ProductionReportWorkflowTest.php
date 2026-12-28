@@ -1,8 +1,13 @@
 <?php
 
+use App\Filament\Resources\Machines\Widgets\MachinePerformanceWidget;
+use App\Filament\Resources\ProductionPlans\Pages\ListProductionPlans;
 use App\Filament\Resources\ProductionPlans\Pages\ViewProductionPlan;
+use App\Filament\Resources\ProductionPlans\ProductionPlanResource;
 use App\Filament\Resources\ProductionReports\Pages\EditProductionReport;
+use App\Filament\Resources\ProductionReports\Pages\ListProductionReports;
 use App\Filament\Resources\ProductionReports\Pages\ViewProductionReport;
+use App\Filament\Resources\ProductionReports\ProductionReportResource;
 use App\Models\JobOrder;
 use App\Models\Machine;
 use App\Models\Partner;
@@ -14,7 +19,9 @@ use App\Models\SalesOrder;
 use App\Models\User;
 use App\Services\Production\ProductionReportWorkflowService;
 use App\UserRole;
+use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
 
@@ -232,4 +239,54 @@ it('supports the one-click Ran as Planned toggle in the report form', function (
         ->assertSet("data.machines.{$machineKey}.items.{$itemKey}.rounds", 1)
         ->assertSet("data.machines.{$machineKey}.items.{$itemKey}.actual_minutes", 60)
         ->assertSet("data.machines.{$machineKey}.items.{$itemKey}.is_completed", true);
+});
+
+it('nests Weekly Reports under the exact Production Plan sidebar label', function (): void {
+    expect(ProductionReportResource::getNavigationParentItem())
+        ->toBe(ProductionPlanResource::getNavigationLabel())
+        ->toBe('Production Plan');
+});
+
+it('loads weekly reports, plans, and machine performance widget cleanly under strict model mode', function (): void {
+    $fixture = seedWeeklyPlanFixture();
+    $fixture['plan']->update(['status' => 'approved']);
+    $report = app(ProductionReportWorkflowService::class)->generateFromPlan($fixture['plan']);
+
+    $wasStrict = Model::preventsLazyLoading();
+    Model::shouldBeStrict();
+
+    try {
+        Livewire::test(ListProductionReports::class)
+            ->call('loadTable')
+            ->assertCanSeeTableRecords([$report])
+            ->sortTable('productionPlan.id')
+            ->searchTable('1')
+            ->assertOk();
+
+        Livewire::test(ViewProductionReport::class, ['record' => $report->id])
+            ->assertOk();
+
+        Livewire::test(EditProductionReport::class, ['record' => $report->id])
+            ->assertOk();
+
+        $otherPlan = ProductionPlan::create([
+            'week_start' => today()->addWeek()->startOfWeek(),
+            'week_end' => today()->addWeek()->endOfWeek(),
+            'status' => 'approved',
+        ]);
+
+        Livewire::test(ListProductionPlans::class)
+            ->call('loadTable')
+            ->assertCanSeeTableRecords([$fixture['plan'], $otherPlan])
+            ->assertActionHidden(TestAction::make('report_week')->table($fixture['plan']))
+            ->assertActionVisible(TestAction::make('report_week')->table($otherPlan));
+
+        $widget = Livewire::test(MachinePerformanceWidget::class, ['record' => $fixture['press4C']])
+            ->assertOk();
+        $data = $widget->invade()->getData();
+        // Press 4C has 1 planned round this week (not Press 2C's 2 rounds)
+        expect(array_sum($data['datasets'][1]['data']))->toBe(1);
+    } finally {
+        Model::shouldBeStrict($wasStrict);
+    }
 });
